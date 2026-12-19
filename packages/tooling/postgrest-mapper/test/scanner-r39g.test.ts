@@ -62,8 +62,9 @@ describe('F5: a match key that is not a constant still decides whether anything 
     expect(failing(r)).toEqual([])
   })
 
+  // round 41 (F9): a key that cannot be read is still sent when its value is, and sends nothing when it is `undefined`
   it('keeps a key that cannot be read a definite finding', () => {
-    const r = rpc('{ [other()]: undefined }')
+    const r = rpc('{ [other()]: 1 }')
     expect(failing(r).filter(([kind]) => kind === 'discarded-widening')).toEqual([
       ['discarded-widening', 4],
     ])

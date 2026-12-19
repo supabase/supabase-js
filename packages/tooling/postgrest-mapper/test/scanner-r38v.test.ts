@@ -207,7 +207,8 @@ describe('F4: computed keys and followed undefined follow the same rule', () => 
     expect(selects(r)).toEqual(['f|*|f():GET|*', 'f|*|f():HEAD|*', 'f|*|f():POST|*'])
   })
 
-  it('reads a computed option name that nothing else reads', () => {
+  // round 41 (F13): an option name is proven only when it is written inline, so a name that a member supplies is not
+  it('does not prove a computed option name that a member supplies', () => {
     const r = scan(
       program(
         'async function f() {',
@@ -216,8 +217,8 @@ describe('F4: computed keys and followed undefined follow the same rule', () => 
         '}'
       )
     )
-    expect(escaped(r)).toEqual([])
-    expect(selects(r)).toEqual(['f|*|f():GET|*'])
+    expect(escaped(r)).toEqual([3])
+    expect(selects(r)).toEqual(['f|*|f():GET|*', 'f|*|f():HEAD|*', 'f|*|f():POST|*'])
   })
 
   it('warns for a referencedTable that a changed object holds as undefined', () => {

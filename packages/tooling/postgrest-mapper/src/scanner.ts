@@ -453,20 +453,21 @@ function optionsEvidence(
   const object = classify(options, scope, access)
   const widenedObject = object.via !== 'inline' && !object.asConst
   const flag = (name: string): boolean[] => {
-    const p = provenProperty(options, scope, name, access)
-    if (object.kind !== 'literal' || p === 'unknown' || p === 'changed') return [true, false]
+    const p = provenProperty(options, scope, name)
+    if (object.kind !== 'literal' || p === 'unknown') return [true, false]
     if (p === 'absent' || provenUndefined(p.value, p.scope, access)) return [false]
     const value = classify(p.value, p.scope, access)
     if (value.kind !== 'literal') return [true, false]
-    const widened = widenedObject || (value.via === 'member' && !value.asConst)
+    // a flag written `true as const` is not widened, whatever object holds it
+    const widened = !value.asConst && (widenedObject || value.via === 'member')
     return value.node.type === 'Literal' && typeof value.node.value === 'boolean' && !widened
       ? [value.node.value]
       : [true, false]
   }
   const written = (name: string): boolean => {
-    const p = provenProperty(options, scope, name, access)
+    const p = provenProperty(options, scope, name)
     if (p === 'absent') return true
-    if (p === 'unknown' || p === 'changed') return false
+    if (p === 'unknown') return false
     const { kind, node, scope: s } = classify(p.value, p.scope, access)
     return kind === 'literal' && isPrimitive(node, s)
   }
@@ -1398,7 +1399,10 @@ export class FileScanner {
       // one that is, and only the embed it may name is not read (precision loss: it is not a finding of an embed)
       const sent = this.matchEvidence(args[0], scope)
       if (!sent.stable) return undefined
-      if (sent.keys?.length === 0) return undefined
+      if (sent.keys?.length === 0 || sent.sends === 'none') return undefined
+      // a key that cannot be named still says whether anything is sent: some key sets send nothing when a value may be
+      // `undefined`, the same partial finding as a maybe-key
+      if (sent.sends === 'maybe') onlyMaybe = args[0]
       if (sent.keys) {
         const sure = sent.keys.filter((k) => !sent.maybe.includes(k))
         // a computed key that is not a constant may name an embed's column: a warning where a select of the request has
@@ -1458,10 +1462,22 @@ export class FileScanner {
   private matchEvidence(
     arg: Node,
     scope: Scope
-  ): { keys: string[] | null; maybe: string[]; stable: boolean; constant: boolean } {
+  ): {
+    keys: string[] | null
+    maybe: string[]
+    sends?: Sent['sends']
+    stable: boolean
+    constant: boolean
+  } {
     const sent = argumentKeys(arg, scope, this.access)
     if (sent.keys === null) {
-      return { keys: null, maybe: [], stable: sent.unstable === undefined, constant: false }
+      return {
+        keys: null,
+        maybe: [],
+        ...(sent.sends ? { sends: sent.sends } : {}),
+        stable: sent.unstable === undefined,
+        constant: false,
+      }
     }
     const { node, scope: s } = classify(arg, scope, this.access)
     const constant = (node.properties as Node[]).every(
@@ -1478,9 +1494,9 @@ export class FileScanner {
     if (provenUndefined(options, scope, this.access)) return true
     if (argumentKeys(options, scope, this.access).unstable !== undefined) return false
     return ['referencedTable', 'foreignTable'].every((name) => {
-      const p = provenProperty(options, scope, name, this.access)
+      const p = provenProperty(options, scope, name)
       if (p === 'absent') return true
-      if (p === 'unknown' || p === 'changed') return false
+      if (p === 'unknown') return false
       return (
         provenUndefined(p.value, p.scope, this.access) ||
         provenString(p.value, p.scope, this.access) !== undefined
@@ -1491,7 +1507,7 @@ export class FileScanner {
   /** Whether a stable options object (`tableStable`) names a table: a `referencedTable` (`foreignTable`) that is not undefined */
   private namesTable(options: Node, scope: Scope): boolean {
     return ['referencedTable', 'foreignTable'].some((name) => {
-      const p = provenProperty(options, scope, name, this.access)
+      const p = provenProperty(options, scope, name)
       return typeof p === 'object' && !provenUndefined(p.value, p.scope, this.access)
     })
   }

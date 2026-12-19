@@ -60,9 +60,11 @@ export interface RelationTarget {
  * that may be absent as well, because the scanner does not see their value (a parameter, a call, a `let`) and it may be
  * `undefined`: the request carries every `keys` entry that is not in `maybe`, and any subset of the rest. A key written
  * with a value that cannot be `undefined` (an array, an object, a literal) is sent whether or not the scanner proves
- * the value, a value read through a member of a `const` object literal is a key of its own for sure, a key written as
- * `undefined` is absent (the strict consumer types it so), also where an object that something else holds says so, with
- * the warning. They are the keys the object literal is written with: where something may change
+ * the value, a member read out of an object literal that nothing else reads is sent where it is written as a literal
+ * (`opts.p` of `{ p: 1 }`) and is a `maybe` key where it is not (a parameter, a member of a parameter), a function (a
+ * method too: the serialization drops it) is a `maybe` key, and a key written as `undefined` is absent (the strict
+ * consumer types it so), whatever holds the object: what holds a value never changes what the key is planned as, it only
+ * adds the warning. They are the keys the object literal is written with: where something may change
  * the object, a value or a computed key of it before the request sends it (or its keys cannot be recovered), the
  * scanner warns (`escaped-builder`) and the keys stay a plan, not a proof of what is sent.
  */
