@@ -748,7 +748,7 @@ export class FileScanner {
       case 'rpc': {
         if (!args[0]) return recv
         // the request starts here: a held schema name before it warned for it (`holdsName`)
-        this.startHeld(call, recv.held)
+        this.startHeld(call, recv.held, scope)
         const names = resolveStrings(args[0], scope)
         const a = args[1]
         const sent: Sent =
@@ -802,7 +802,7 @@ export class FileScanner {
       case 'delete': {
         if (recv.root?.type !== 'relation') return recv
         const created = recv.request ?? call
-        if (!recv.request) this.startHeld(created, recv.held)
+        if (!recv.request) this.startHeld(created, recv.held, scope)
         // the count option changes the response of the request (`MutM`), as the options of a select do
         const at = name === 'delete' ? 0 : 1
         const optionsArg = spreadUpTo(args, at) ?? args[at]
@@ -829,7 +829,7 @@ export class FileScanner {
         if (!recv.root) return recv
         const select = selectValues(args[0], scope, this.access)
         const request = recv.request ?? call
-        if (!recv.request) this.startHeld(request, recv.held)
+        if (!recv.request) this.startHeld(request, recv.held, scope)
         if (
           args[0] &&
           select &&
@@ -888,8 +888,13 @@ export class FileScanner {
     return typeof before === 'number' ? Math.min(arg.start, before) : arg.start
   }
 
-  /** The request a chain with a held name creates warns from the name (`holdsName`), or from its creation for a foreign one */
-  private startHeld(request: Node, held: Chain['held']): void {
+  /**
+   * The request a chain with a held name creates warns from the name (`holdsName`), or from its creation for a foreign
+   * one. A request created in another file warns at its use here instead (`isCaptured`): its nodes have no position in
+   * this file.
+   */
+  private startHeld(request: Node, held: Chain['held'], scope: Scope): void {
+    if (scope.file !== this.fileName) return
     if (held === 'foreign') {
       this.warn(
         request,
