@@ -387,7 +387,9 @@ export default class RealtimeChannel {
       ...params.config,
     }
 
-    this.channelAdapter = new ChannelAdapter(this.socket.socketAdapter, topic, this.params)
+    this.channelAdapter = new ChannelAdapter(this.socket.socketAdapter, topic, this.params, () =>
+      this.socket._shouldDeferChannelRejoin(this)
+    )
     this.presence = new RealtimePresence(this)
 
     this._onClose(() => {

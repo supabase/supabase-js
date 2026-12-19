@@ -10,16 +10,39 @@ import type {
   Params,
   ChannelState,
   Push,
+  SocketOnOpen,
   Timer,
 } from './types'
 
 export default class ChannelAdapter {
   private channel: Channel
   private socket: SocketAdapter
+  private originalOnOpen: SocketOnOpen | null = null
+  private shouldDeferOnOpenRejoin?: () => boolean
 
-  constructor(socket: SocketAdapter, topic: string, params: RealtimeChannelOptions) {
+  constructor(
+    socket: SocketAdapter,
+    topic: string,
+    params: RealtimeChannelOptions,
+    shouldDeferOnOpenRejoin?: () => boolean
+  ) {
     const phoenixParams = phoenixChannelParams(params)
+    this.shouldDeferOnOpenRejoin = shouldDeferOnOpenRejoin
+    const openCallbacks = socket.stateChangeCallbacks.open
+    const prevLength = openCallbacks.length
     this.channel = socket.getSocket().channel(topic, phoenixParams)
+    if (openCallbacks.length > prevLength) {
+      const entry = openCallbacks[openCallbacks.length - 1]
+      const [, originalOnOpen] = entry
+      this.originalOnOpen = originalOnOpen
+      entry[1] = () => {
+        if (this.state === CHANNEL_STATES.errored && this.shouldDeferOnOpenRejoin?.()) {
+          this.channel.rejoinTimer.reset()
+          return
+        }
+        originalOnOpen()
+      }
+    }
     this.socket = socket
   }
 
@@ -61,6 +84,10 @@ export default class ChannelAdapter {
 
   teardown() {
     this.channel.teardown()
+  }
+
+  triggerOpenRejoin() {
+    this.originalOnOpen?.()
   }
 
   onClose(callback: ChannelBindingCallback) {
