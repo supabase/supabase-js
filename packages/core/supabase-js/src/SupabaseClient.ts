@@ -99,6 +99,7 @@ export default class SupabaseClient<
 
   protected headers: Record<string, string>
   protected settings?: ResolvedSupabaseClientOptions<SchemaName>
+  private _unauthorizedRefreshPromise: Promise<string | null> | null = null
 
   /**
    * Create a new client for use in the browser.
@@ -367,6 +368,11 @@ export default class SupabaseClient<
       })
     }
 
+    const authFetchOptions = {
+      retryOnUnauthorized: settings.global.retryOnUnauthorized,
+      refreshAccessToken: this._refreshAccessToken.bind(this),
+    }
+
     // The fetch wrappers receive the raw session token (null when there is no session) and
     // decide the `Authorization` fallback themselves, so the API-key fallback lives in one place.
     this.fetch = fetchWithAuth(
@@ -374,7 +380,8 @@ export default class SupabaseClient<
       supabaseUrl,
       this._getSessionToken.bind(this),
       settings.global.fetch,
-      settings.tracePropagation
+      settings.tracePropagation,
+      authFetchOptions
     )
     // Edge Functions use a dedicated fetch that never falls back to a new-format API key in
     // the Authorization header (see `isNewApiKey` in ./lib/fetch). Other services use `this.fetch`.
@@ -384,7 +391,7 @@ export default class SupabaseClient<
       this._getSessionToken.bind(this),
       settings.global.fetch,
       settings.tracePropagation,
-      { omitApiKeyAsBearer: true }
+      { ...authFetchOptions, omitApiKeyAsBearer: true }
     )
     this.realtime = this._initRealtimeClient({
       headers: this.headers,
@@ -412,7 +419,8 @@ export default class SupabaseClient<
           supabaseUrl,
           this._getSessionToken.bind(this),
           fetch,
-          settings.tracePropagation
+          settings.tracePropagation,
+          authFetchOptions
         ),
       timeout: settings.db.timeout,
       urlLengthLimit: settings.db.urlLengthLimit,
@@ -658,6 +666,42 @@ export default class SupabaseClient<
 
   private async _getAccessToken() {
     return (await this._getSessionToken()) ?? this.supabaseKey
+  }
+
+  private _refreshAccessToken(failedToken: string | null): Promise<string | null> {
+    if (this._unauthorizedRefreshPromise) {
+      return this._unauthorizedRefreshPromise
+    }
+
+    let refreshPromise: Promise<string | null> | null = null
+    refreshPromise = (async () => {
+      try {
+        if (this.accessToken) {
+          return (await this.accessToken()) ?? null
+        }
+
+        const { data: sessionData } = await this.auth.getSession()
+        const currentToken = sessionData.session?.access_token ?? null
+        if (currentToken && currentToken !== failedToken) {
+          return currentToken
+        }
+
+        const { data, error } = await this.auth.refreshSession()
+        if (error) {
+          return null
+        }
+        return data.session?.access_token ?? null
+      } catch {
+        return null
+      } finally {
+        if (this._unauthorizedRefreshPromise === refreshPromise) {
+          this._unauthorizedRefreshPromise = null
+        }
+      }
+    })()
+
+    this._unauthorizedRefreshPromise = refreshPromise
+    return refreshPromise
   }
 
   private _initSupabaseAuthClient(
