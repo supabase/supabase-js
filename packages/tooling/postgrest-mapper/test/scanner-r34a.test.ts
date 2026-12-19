@@ -14,9 +14,6 @@ const failing = (r: Result): [string, number][] =>
 const escaped = (r: Result): number[] =>
   r.coverage.filter((c) => c.kind === 'escaped-builder').map((c) => c.location.line)
 
-const widening = (...lines: number[]): [string, number][] =>
-  lines.map((l) => ['discarded-widening', l])
-
 /** `lines` as a program: the first is line 1 */
 const program = (...lines: string[]): string => lines.join('\n')
 
@@ -247,9 +244,11 @@ describe('F4: a harmless read of an argument object is a warning, not a failure'
   it('keeps the key as the call sends it, and warns at the argument', () => {
     const r = scan(source("supabase.rpc('s106_pick', args, { get: true })"))
     expect(selects(r)).toEqual(['f|*|s106_pick(p):GET|*'])
-    const entry = r.coverage.find((c) => c.kind === 'discarded-widening')
-    expect(entry?.rpc).toMatchObject([{ keys: ['p'], method: 'GET' }])
-    expect(entry?.rpc?.[0]?.maybe).toBeUndefined()
+    // round 36: the warned request gets no discarded-widening finding, so the keys come from the recorded target
+    const target = r.selects[0]?.target
+    expect(target).toMatchObject({ kind: 'f', keys: ['p'], method: 'GET' })
+    expect(target?.kind === 'f' ? target.maybe : null).toBeUndefined()
+    expect(failing(r)).toEqual([])
     expect(escaped(r)).toEqual([3])
   })
 })
@@ -301,8 +300,9 @@ describe('F8: an argument object that may change', () => {
         '}'
       )
     )
-    const entry = r.coverage.find((c) => c.kind === 'discarded-widening')
-    expect(entry?.rpc).toMatchObject([{ keys: ['p'], maybe: ['p'] }])
+    // round 36: the argument warns, and a warned request gets no discarded-widening finding
+    expect(r.selects[0]?.target).toMatchObject({ kind: 'f', keys: ['p'], maybe: ['p'] })
+    expect(failing(r)).toEqual([])
     expect(escaped(r)).toEqual([4])
   })
 })

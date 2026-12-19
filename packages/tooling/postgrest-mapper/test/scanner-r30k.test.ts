@@ -2,7 +2,7 @@ import { scan } from './helpers'
 
 // The SDK drops a key whose value is `undefined` from the request, so the scanner records the keys a call can carry
 // (`keys`) and the ones of them that may be absent (`maybe`).
-const targetOf = (args: string) =>
+const scanOf = (args: string) =>
   scan(`
     async function f(name: string, other: number | undefined) {
       const absent = undefined
@@ -11,7 +11,14 @@ const targetOf = (args: string) =>
       q.limit(1)
       await q
     }
-  `).coverage.find((c) => c.rpc)?.rpc?.[0]
+  `)
+
+// An argument that is not a stable literal warns at the argument (round 36: the warned-request rule), so the keys
+// are read from the target the scanner records, not from a discarded-widening finding.
+const targetOf = (args: string) => {
+  const target = scanOf(args).selects[0]?.target
+  return target?.kind === 'f' ? target : undefined
+}
 
 describe('the keys an rpc call can carry', () => {
   it('leaves out a key that is undefined itself, or through an unannotated const', () => {

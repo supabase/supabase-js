@@ -252,20 +252,23 @@ export async function f(x: boolean) {
     const { failures, result } = await run({
       'src/app.ts': `import { supabase } from './client'
 export async function f(column: 'channels.id', x: boolean) {
-  const q = supabase.from('messages').select('id, channels(slug)')
+  const computed = supabase.from('messages').select('id, channels(slug)')
+  const literal = supabase.from('messages').select('id, channels(slug)')
   if (x) {
-    q.match({ [column]: 'a' })
-    q.match({ 'channels.slug': 'a' })
-    q.match({ id: 1 })
+    computed.match({ [column]: 'a' })
+    literal.match({ 'channels.slug': 'a' })
+    literal.match({ id: 1 })
   }
-  await q
+  await computed
+  await literal
 }
 `,
     })
-    // round 36: a computed key that is not a constant string (even an annotated parameter) is a warning
-    expect(failures).toEqual(['src/app.ts:6:7 discarded-widening'])
+    // round 36: a computed key that is not a constant string (even an annotated parameter) is a warning; it sits on
+    // its own request, because a warned request gets no discarded-widening finding for the literal key
+    expect(failures).toEqual(['src/app.ts:7:13 discarded-widening'])
     expect(result.warnings).toEqual([
-      expect.stringMatching(/^src\/app\.ts:5:\d+ escaped-builder: /),
+      expect.stringMatching(/^src\/app\.ts:6:\d+ escaped-builder: /),
     ])
   })
 

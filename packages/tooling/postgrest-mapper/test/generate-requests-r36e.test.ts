@@ -11,6 +11,14 @@ const SEVEN = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
 // migration 114: `s114_search(a..g)` (every argument defaults) and `s114_search(x)`
 const SEARCH = [sig([], SEVEN), sig(['x'], [])]
 
+describe('F6: an unknown key set and a whole-body overload', () => {
+  // migration 116: `s116_body(jsonb)` and `s116_body(text DEFAULT ...)`, both unnamed
+  it('is never listed for an unknown key set, whatever the other overloads', () => {
+    expect(canEnumerate(null, [], [sig([], [], true), sig([], ['q'])])).toBe(false)
+    expect(canEnumerate(null, [], [sig([], ['q']), sig(['x'], [])])).toBe(true)
+  })
+})
+
 describe('F5: more varying keys than the planner enumerates', () => {
   it('plans the call that omits the last two keys, whatever order the maybe-keys come in', () => {
     // five keys that are sure in practice (read from a const literal) and two declared `undefined`-able ones

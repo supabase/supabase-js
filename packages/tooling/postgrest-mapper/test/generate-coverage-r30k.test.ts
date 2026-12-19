@@ -84,12 +84,15 @@ describe('a key written with a literal value', () => {
 })
 
 describe('a call whose key sets cannot be listed', () => {
-  it('keeps the finding when the overloads of the function need the key set of the call', async () => {
+  // round 36: the spread is not a stable argument, so the request warns at it (`escaped-builder`, a warning, not a
+  // finding) and a warned request gets no discarded-widening finding; that the overloads of the function need the key
+  // set of the call is covered by test/generate-requests-r36e.test.ts (`canEnumerate` of an unknown key set)
+  it('is a warning, not a finding, when the overloads of the function need the key set of the call', async () => {
     expect(
       await findings(`  const q = supabase.rpc('s106_pick', { ...JSON.parse(name) })
   q.limit(0)
   await q`)
-    ).toEqual(['4 discarded-widening'])
+    ).toEqual([])
   }, 60_000)
 
   it('is not one for a function with one overload: whatever it is sent, it answers the same', async () => {

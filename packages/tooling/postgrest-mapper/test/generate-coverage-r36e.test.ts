@@ -35,12 +35,15 @@ describe('F6: an unknown argument object and a whole-body overload', () => {
 }
 `
 
-  it('keeps the finding of the wrapper next to a direct call that plans the key set', async () => {
-    expect(await findingsOf(WRAPPER + DIRECT)).toEqual(['4 discarded-widening'])
+  // round 36: the unknown object is not a stable argument, so the request warns at it and gets no finding (the
+  // warned-request rule); that an unknown key set is never listed for a whole-body overload is covered by
+  // test/generate-requests-r36e.test.ts (`canEnumerate`)
+  it('warns for the wrapper next to a direct call that plans the key set, with no finding', async () => {
+    expect(await findingsOf(WRAPPER + DIRECT)).toEqual([])
   }, 120_000)
 
-  it('keeps it without the direct call', async () => {
-    expect(await findingsOf(WRAPPER)).toEqual(['4 discarded-widening'])
+  it('warns without the direct call, with no finding', async () => {
+    expect(await findingsOf(WRAPPER)).toEqual([])
   }, 120_000)
 
   it('still skips the dispatch errors of named overloads that default every argument', async () => {

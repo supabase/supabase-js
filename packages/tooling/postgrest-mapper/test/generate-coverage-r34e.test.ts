@@ -69,13 +69,15 @@ describe('F9: a set whose other key sets are dispatch errors', () => {
     ).toEqual([])
   }, 120_000)
 
+  // round 36: an unknown object warns instead (the warned-request rule), so the key set is a stable literal whose key
+  // may be absent: `s106_pick()` answers with a row
   it('is one when an overload answers with a row', async () => {
     expect(
       await findings(
-        `  const q = supabase.rpc('s106_pick', args)
+        `  const q = supabase.rpc('s106_pick', { p })
   q.limit(0)
   return await q`,
-        'args: { p: number } | Record<string, never>'
+        'p: number | undefined'
       )
     ).toEqual(['4 discarded-widening'])
   }, 120_000)

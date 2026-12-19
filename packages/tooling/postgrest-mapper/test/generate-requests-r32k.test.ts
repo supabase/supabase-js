@@ -77,8 +77,11 @@ describe('F12: a POST request keeps the argument object it is given', () => {
         await q
       }
     `)
-  const keysOf = (declaration: string, rest = '') =>
-    scanned(declaration, rest).coverage.find((c) => c.rpc)?.rpc?.[0]?.keys
+  // round 36: an argument that warns leaves no discarded-widening finding, so the keys come from the recorded target
+  const keysOf = (declaration: string, rest = '') => {
+    const target = scanned(declaration, rest).selects[0]?.target
+    return target?.kind === 'f' ? target.keys : undefined
+  }
   const warned = (declaration: string, rest = '') =>
     scanned(declaration, rest).coverage.some(
       (c) => c.kind === 'escaped-builder' && c.reason.includes('argument object')
