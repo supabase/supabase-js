@@ -198,7 +198,7 @@ polyfillGlobalThis() // Make "globalThis" available
 
 const DEFAULT_OPTIONS: Omit<
   Required<GoTrueClientOptions>,
-  'fetch' | 'storage' | 'userStorage' | 'lock'
+  'fetch' | 'storage' | 'userStorage' | 'lock' | 'connectivity'
 > = {
   url: GOTRUE_URL,
   storageKey: STORAGE_KEY,
@@ -302,6 +302,13 @@ export default class GoTrueClient {
   protected autoRefreshTicker: ReturnType<typeof setInterval> | null = null
   protected autoRefreshTickTimeout: ReturnType<typeof setTimeout> | null = null
   protected visibilityChangedCallback: (() => Promise<any>) | null = null
+  protected connectivity?: {
+    subscribe: (onChange: () => void) => () => void
+    getSnapshot: () => 'online' | 'offline'
+  }
+  private connectivityUnsubscribe: (() => void) | null = null
+  private lastConnectivityState: 'online' | 'offline' = 'online'
+  private isDisposed = false
   protected refreshingDeferred: Deferred<CallRefreshTokenResult> | null = null
   /**
    * Cache of the most recent refresh failure, keyed by the refresh token
@@ -436,6 +443,8 @@ export default class GoTrueClient {
 
     this.persistSession = settings.persistSession
     this.autoRefreshToken = settings.autoRefreshToken
+    this.connectivity = settings.connectivity
+    this.lastConnectivityState = this.connectivity?.getSnapshot() ?? 'online'
     this.experimental = settings.experimental ?? {}
     this.admin = new GoTrueAdminApi({
       url: settings.url,
@@ -3074,7 +3083,11 @@ export default class GoTrueClient {
         currentSession.expires_at
       )
 
-      if (!hasExpired) {
+      const accessTokenStillValid = currentSession.expires_at
+        ? currentSession.expires_at * 1000 > Date.now()
+        : false
+
+      if (!hasExpired || (this._isOffline() && accessTokenStillValid)) {
         return { data: { session: await this._hydrateSessionUser(currentSession) }, error: null }
       }
 
@@ -4858,6 +4871,7 @@ export default class GoTrueClient {
         (attempt, error) => {
           const nextBackOffInterval = 200 * Math.pow(2, attempt)
           return (
+            !this._isOffline() &&
             error &&
             isAuthRetryableFetchError(error) &&
             // retryable only if the request can be sent before the backoff overflows the tick duration
@@ -4984,6 +4998,12 @@ export default class GoTrueClient {
 
       if (expiresWithMargin) {
         if (this.autoRefreshToken && currentSession.refresh_token) {
+          if (this._isOffline()) {
+            this._debug(debugName, 'offline, deferring initial refresh until online')
+            await this._notifyAllSubscribers('SIGNED_IN', currentSession)
+            return
+          }
+
           const { error } = await this._callRefreshToken(currentSession.refresh_token)
 
           if (error) {
@@ -5212,10 +5232,14 @@ export default class GoTrueClient {
         // receive it synchronously instead of firing another `/token`
         // call. Set after the optional `_removeSession` above (which
         // clears the cache as part of teardown) so the cache survives.
-        this.lastRefreshFailure = {
-          refreshToken,
-          result,
-          expiresAt: Date.now() + REFRESH_FAILURE_COOLDOWN_MS,
+        // Skip caching transient network failures while offline so coming
+        // back online refreshes immediately instead of hitting cooldown.
+        if (!(isAuthRetryableFetchError(error) && this._isOffline())) {
+          this.lastRefreshFailure = {
+            refreshToken,
+            result,
+            expiresAt: Date.now() + REFRESH_FAILURE_COOLDOWN_MS,
+          }
         }
 
         this.refreshingDeferred?.resolve(result)
@@ -5370,6 +5394,31 @@ export default class GoTrueClient {
     }
   }
 
+  private _isOffline(): boolean {
+    return this.connectivity?.getSnapshot() === 'offline'
+  }
+
+  private async _onConnectivityChange() {
+    const nextState = this.connectivity?.getSnapshot() ?? 'online'
+    const prevState = this.lastConnectivityState
+    this.lastConnectivityState = nextState
+
+    if (prevState === 'offline' && nextState === 'online') {
+      this.lastRefreshFailure = null
+      await this.initializePromise
+
+      if (
+        !this.isDisposed &&
+        this.autoRefreshToken &&
+        !this._isOffline() &&
+        this.autoRefreshTicker !== null &&
+        (!isBrowser() || document.visibilityState === 'visible')
+      ) {
+        await this._autoRefreshTokenTick()
+      }
+    }
+  }
+
   /**
    * This is the private implementation of {@link GoTrueClient.startAutoRefresh}. Use this
    * within the library.
@@ -5378,6 +5427,13 @@ export default class GoTrueClient {
     await this._stopAutoRefresh()
 
     this._debug('#_startAutoRefresh()')
+
+    if (this.connectivity) {
+      this.lastConnectivityState = this.connectivity.getSnapshot()
+      this.connectivityUnsubscribe = this.connectivity.subscribe(() => {
+        void this._onConnectivityChange()
+      })
+    }
 
     const ticker = setInterval(() => this._autoRefreshTokenTick(), AUTO_REFRESH_TICK_DURATION_MS)
     this.autoRefreshTicker = ticker
@@ -5403,7 +5459,9 @@ export default class GoTrueClient {
     // itself
     const timeout = setTimeout(async () => {
       await this.initializePromise
-      await this._autoRefreshTokenTick()
+      if (!this._isOffline()) {
+        await this._autoRefreshTokenTick()
+      }
     }, 0)
     this.autoRefreshTickTimeout = timeout
 
@@ -5422,6 +5480,11 @@ export default class GoTrueClient {
    */
   private async _stopAutoRefresh() {
     this._debug('#_stopAutoRefresh()')
+
+    if (this.connectivityUnsubscribe) {
+      this.connectivityUnsubscribe()
+      this.connectivityUnsubscribe = null
+    }
 
     const ticker = this.autoRefreshTicker
     this.autoRefreshTicker = null
@@ -5553,6 +5616,7 @@ export default class GoTrueClient {
    * ```
    */
   async dispose(): Promise<void> {
+    this.isDisposed = true
     this._removeVisibilityChangedCallback()
     await this._stopAutoRefresh()
     this.broadcastChannel?.close()
@@ -5565,6 +5629,11 @@ export default class GoTrueClient {
    */
   private async _autoRefreshTokenTick() {
     this._debug('#_autoRefreshTokenTick()', 'begin')
+
+    if (this._isOffline()) {
+      this._debug('#_autoRefreshTokenTick()', 'offline, skipping')
+      return
+    }
 
     if (this.lock != null) {
       // TODO(v3): remove legacy lock path. Uses `_acquireLock(0, ...)` which

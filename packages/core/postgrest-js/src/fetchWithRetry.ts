@@ -110,6 +110,7 @@ export async function fetchWithRetry(
       if (
         fetchError?.name === 'AbortError' ||
         fetchError?.code === 'ABORT_ERR' ||
+        fetchError?.name === 'OfflineError' ||
         (fetchError?.name === 'TimeoutError' && request.signal?.aborted)
       ) {
         throw fetchError

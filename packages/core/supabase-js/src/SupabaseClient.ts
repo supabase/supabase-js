@@ -23,7 +23,17 @@ import {
   DEFAULT_REALTIME_OPTIONS,
   DEFAULT_TRACE_PROPAGATION_OPTIONS,
 } from './lib/constants'
-import { checkApiKeyFormat, fetchWithAuth, resolveFetch } from './lib/fetch'
+import {
+  createConnectivityManager,
+  type ConnectivityManager,
+  type ConnectivityStore,
+} from './lib/connectivity'
+import {
+  checkApiKeyFormat,
+  fetchWithAuth,
+  resolveFetch,
+  wrapFetchWithConnectivityObserver,
+} from './lib/fetch'
 import {
   applySettingDefaults,
   checkTopLevelSchemaOption,
@@ -97,8 +107,13 @@ export default class SupabaseClient<
   protected changedAccessToken?: string
   protected accessToken?: () => Promise<string | null>
 
+  /**
+   * Shared connectivity status store (`subscribe` and `getSnapshot`) compatible with React's `useSyncExternalStore`.
+   */
+  readonly connection: ConnectivityStore
   protected headers: Record<string, string>
   protected settings?: ResolvedSupabaseClientOptions<SchemaName>
+  private _connectivityManager: ConnectivityManager
 
   /**
    * Create a new client for use in the browser.
@@ -346,12 +361,20 @@ export default class SupabaseClient<
 
     this.storageKey = settings.auth.storageKey ?? ''
     this.headers = settings.global.headers ?? {}
+    this._connectivityManager = createConnectivityManager(settings.connectivity)
+    this.connection = this._connectivityManager.store
 
     if (!settings.accessToken) {
       this.auth = this._initSupabaseAuthClient(
-        settings.auth ?? {},
+        {
+          ...(settings.auth ?? {}),
+          connectivity: this._connectivityManager.store,
+        },
         this.headers,
-        resolveFetch(settings.global.fetch)
+        wrapFetchWithConnectivityObserver(
+          resolveFetch(settings.global.fetch),
+          this._connectivityManager
+        )
       )
     } else {
       this.accessToken = settings.accessToken
@@ -374,7 +397,8 @@ export default class SupabaseClient<
       supabaseUrl,
       this._getSessionToken.bind(this),
       settings.global.fetch,
-      settings.tracePropagation
+      settings.tracePropagation,
+      { connectivity: this._connectivityManager }
     )
     // Edge Functions use a dedicated fetch that never falls back to a new-format API key in
     // the Authorization header (see `isNewApiKey` in ./lib/fetch). Other services use `this.fetch`.
@@ -384,12 +408,16 @@ export default class SupabaseClient<
       this._getSessionToken.bind(this),
       settings.global.fetch,
       settings.tracePropagation,
-      { omitApiKeyAsBearer: true }
+      { omitApiKeyAsBearer: true, connectivity: this._connectivityManager }
     )
     this.realtime = this._initRealtimeClient({
       headers: this.headers,
       accessToken: this._getAccessToken.bind(this),
       fetch: this.fetch,
+      connectivity: {
+        ...this._connectivityManager.store,
+        markOnline: this._connectivityManager.markOnline,
+      },
       ...settings.realtime,
     })
     if (this.accessToken) {
@@ -412,7 +440,8 @@ export default class SupabaseClient<
           supabaseUrl,
           this._getSessionToken.bind(this),
           fetch,
-          settings.tracePropagation
+          settings.tracePropagation,
+          { connectivity: this._connectivityManager }
         ),
       timeout: settings.db.timeout,
       urlLengthLimit: settings.db.urlLengthLimit,
@@ -675,6 +704,7 @@ export default class SupabaseClient<
       experimental,
       lockAcquireTimeout,
       skipAutoInitialize,
+      connectivity,
     }: SupabaseAuthClientOptions,
     headers?: Record<string, string>,
     fetch?: Fetch
@@ -700,6 +730,7 @@ export default class SupabaseClient<
       fetch,
       lockAcquireTimeout,
       skipAutoInitialize,
+      connectivity,
       // auth checks if there is a custom authorizaiton header using this flag
       // so it knows whether to return an error when getUser is called with no session
       hasCustomAuthorizationHeader: Object.keys(this.headers).some(
