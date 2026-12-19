@@ -290,9 +290,14 @@ describe('F2: a declaration about a stored column removes that column, not the N
     }
   })
 
-  it.failing('F2: keeps the NULL of the left join on the nullable-key sibling, in the row and in Returns', () => {
+  // one expected failure per generated surface, each asserting the exact NULL-preserving type: a correction that
+  // reaches only one of them leaves the other marker failing, and a merge that promotes both removes both markers
+  it.failing('F2: keeps the NULL of the left join on the nullable-key sibling, in the RPC row', () => {
     expect(rowOf(storedLabel.text, 's73_child_labels')).toBe(`label: ${STORED_VALUE} | null`)
-    expect(returnsOf(storedLabel.text, 's73_child_labels')).toContain(`${STORED_VALUE} | null`)
+  })
+
+  it.failing('F2: keeps the NULL of the left join on the nullable-key sibling, in Functions.Returns', () => {
+    expect(returnsOf(storedLabel.text, 's73_child_labels')).toBe(`{ label: ${STORED_VALUE} | null }[]`)
   })
 })
 
@@ -323,6 +328,41 @@ function embedRowOf(text: string, parent: string, fn: string): string {
   const row = /\n\s+row: (.*)\n/.exec(entry)
   expect(row).not.toBeNull()
   return shortened(row![1]!.trim())
+}
+
+/**
+ * The members of `Functions['<name>']['Returns']` of each overload of `name`, in printed order, keyed by the overload
+ * that returns them: `public` takes `public.users` (its argument type has `catchphrase`), `personal` takes
+ * `personal.users` (it has none). The same approach as `returnsOfOverloads` of generate-overrides-function-rows.test.ts
+ */
+function overloadReturns(text: string, name: string): { public: string[]; personal: string[] } {
+  const start = text.indexOf(`\n        ${name}: `)
+  expect(start).toBeGreaterThanOrEqual(0)
+  // the entry ends where the next function starts: the members of an overload are indented deeper
+  const end = text.slice(start + 1).search(/\n {8}\S/)
+  const entry = shortened(text.slice(start, end < 0 ? undefined : start + 1 + end))
+  const overloads = entry
+    .split(/\n {10}\| \{/)
+    .slice(1)
+    .map((overload) => {
+      const argument = /\bp: (.*)\n/.exec(overload)?.[1] ?? ''
+      const returns = /Returns: ([\s\S]*?)(?:\n {12}SetofOptions|\n {10}\}|$)/.exec(overload)?.[1]
+      expect(returns).toBeDefined()
+      const body = /^\{([\s\S]*)\}\[\]$/.exec(returns!.trim())?.[1]
+      expect(body).toBeDefined()
+      const members = body!
+        .split(/;|\n/)
+        .map((m) => m.trim())
+        .filter((m) => m !== '')
+      return { argument, members }
+    })
+  expect(overloads).toHaveLength(2)
+  const [stored, other] = overloads.sort(
+    (a, b) => Number(b.argument.includes('catchphrase')) - Number(a.argument.includes('catchphrase'))
+  )
+  expect(stored!.argument).toContain('catchphrase')
+  expect(other!.argument).not.toContain('catchphrase')
+  return { public: stored!.members, personal: other!.members }
 }
 
 // The embeds of a computed relationship are consumed through the relationship, not through `Functions` (an unnamed
@@ -395,6 +435,39 @@ describe('computed relationships: the embedded row in two states (plain, one dec
     expect(embedRowOf(declaredEmbeds.s23_rows!.text, 'users', 's23_rows')).toBe(
       s23RowWith('string')
     )
+  })
+
+  // the Returns of both overloads (frozen fixture published-rpc@d1ffcc21-r9.d.ts:7768-7791): `public.users` is the traced
+  // SQL overload (three proven fields), `personal.users` the PL/pgSQL one that prints every field nullable. The one
+  // declaration names `s23_rows(public.users)` alone: it must narrow that overload's `message` and nothing else
+  const PUBLIC_RETURNS = [
+    'id: number',
+    'data: Json | null',
+    'message: string | null',
+    'username: string',
+    'channel_id: number',
+  ]
+  const PERSONAL_RETURNS = [
+    'id: number | null',
+    'data: Json | null',
+    'message: string | null',
+    'username: string | null',
+    'channel_id: number | null',
+  ]
+
+  it('prints both Returns overloads of s23_rows exactly as the frozen fixture does when nothing is declared', () => {
+    expect(overloadReturns(plainEmbeds.s23_rows!.text, 's23_rows')).toEqual({
+      public: PUBLIC_RETURNS,
+      personal: PERSONAL_RETURNS,
+    })
+  })
+
+  it('narrows only message of the public.users Returns of s23_rows when it alone is declared: the personal.users overload is exactly preserved', () => {
+    expect(declaredEmbeds.s23_rows!.diagnostics).toEqual([])
+    expect(overloadReturns(declaredEmbeds.s23_rows!.text, 's23_rows')).toEqual({
+      public: PUBLIC_RETURNS.map((m) => (m === 'message: string | null' ? 'message: string' : m)),
+      personal: PERSONAL_RETURNS,
+    })
   })
 })
 
