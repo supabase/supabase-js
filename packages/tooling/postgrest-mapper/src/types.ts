@@ -127,7 +127,8 @@ export interface FallbackPair {
  *   `.from()` name, `.rpc()` name, or filter / order column (or `referencedTable`) does not resolve to a finite set of
  *   strings, so nothing is planned for it;
  * - `discarded-widening`: an expression statement drops the result of an operation that changes the builder in place
- *   but not its type (a dotted filter key on an embed, an embedded `limit` / `range` / `order`);
+ *   but not its type (a dotted filter key on an embed, an embedded `limit` / `range` / `order`, any filter, `limit`,
+ *   `range`, `order` or `select` of an rpc call, which may remove the one row of a call that answers with one);
  * - `unresolved-schema`: a `.schema()` argument that does not resolve; the chain is planned in every exposed schema;
  * - `unconnected-select`: a select on a builder the scanner could not trace to a relation or function;
  * - `speculative-select`: an unconnected select that was paired with the relations and functions of its file;

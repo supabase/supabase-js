@@ -186,7 +186,7 @@ export default class PostgrestFilterBuilder<
   eq<const C extends string, const V extends NonNullable<ValueOf<B, C>>>(
     column: ColArg<B, C>,
     value: V
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C> & EqFact<B, C, V>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C> & EqFact<B, C, V>>, M>
   eq(column: string, value: unknown): any {
     this.url.searchParams.append(column as string, `eq.${encodeValue(value)}`)
     return this
@@ -246,7 +246,7 @@ export default class PostgrestFilterBuilder<
   neq<const C extends string, const V extends NonNullable<ValueOf<B, C>>>(
     column: ColArg<B, C>,
     value: V
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   neq(column: string, value: unknown): any {
     this.url.searchParams.append(column as string, `neq.${encodeValue(value)}`)
     return this
@@ -303,7 +303,7 @@ export default class PostgrestFilterBuilder<
   gt<const C extends string>(
     column: ColArg<B, C>,
     value: NonNullable<ValueOf<B, C>>
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   gt(column: string, value: unknown): any {
     this.url.searchParams.append(column, `gt.${encodeValue(value)}`)
     return this
@@ -360,7 +360,7 @@ export default class PostgrestFilterBuilder<
   gte<const C extends string>(
     column: ColArg<B, C>,
     value: NonNullable<ValueOf<B, C>>
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   gte(column: string, value: unknown): any {
     this.url.searchParams.append(column, `gte.${encodeValue(value)}`)
     return this
@@ -413,7 +413,7 @@ export default class PostgrestFilterBuilder<
   lt<const C extends string>(
     column: ColArg<B, C>,
     value: NonNullable<ValueOf<B, C>>
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   lt(column: string, value: unknown): any {
     this.url.searchParams.append(column, `lt.${encodeValue(value)}`)
     return this
@@ -470,7 +470,7 @@ export default class PostgrestFilterBuilder<
   lte<const C extends string>(
     column: ColArg<B, C>,
     value: NonNullable<ValueOf<B, C>>
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   lte(column: string, value: unknown): any {
     this.url.searchParams.append(column, `lte.${encodeValue(value)}`)
     return this
@@ -523,7 +523,7 @@ export default class PostgrestFilterBuilder<
   like<const C extends string>(
     column: ColArg<B, C>,
     pattern: string
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   like(column: string, pattern: string): any {
     this.url.searchParams.append(column, `like.${pattern}`)
     return this
@@ -541,7 +541,7 @@ export default class PostgrestFilterBuilder<
   likeAllOf<const C extends string>(
     column: ColArg<B, C>,
     patterns: readonly string[]
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   likeAllOf(column: string, patterns: readonly string[]): any {
     this.url.searchParams.append(column, `like(all).${encodeValue(patterns)}`)
     return this
@@ -559,7 +559,7 @@ export default class PostgrestFilterBuilder<
   likeAnyOf<const C extends string>(
     column: ColArg<B, C>,
     patterns: readonly string[]
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   likeAnyOf(column: string, patterns: readonly string[]): any {
     this.url.searchParams.append(column, `like(any).${encodeValue(patterns)}`)
     return this
@@ -612,7 +612,7 @@ export default class PostgrestFilterBuilder<
   ilike<const C extends string>(
     column: ColArg<B, C>,
     pattern: string
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   ilike(column: string, pattern: string): any {
     this.url.searchParams.append(column, `ilike.${pattern}`)
     return this
@@ -630,7 +630,7 @@ export default class PostgrestFilterBuilder<
   ilikeAllOf<const C extends string>(
     column: ColArg<B, C>,
     patterns: readonly string[]
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   ilikeAllOf(column: string, patterns: readonly string[]): any {
     this.url.searchParams.append(column, `ilike(all).${encodeValue(patterns)}`)
     return this
@@ -648,7 +648,7 @@ export default class PostgrestFilterBuilder<
   ilikeAnyOf<const C extends string>(
     column: ColArg<B, C>,
     patterns: readonly string[]
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   ilikeAnyOf(column: string, patterns: readonly string[]): any {
     this.url.searchParams.append(column, `ilike(any).${encodeValue(patterns)}`)
     return this
@@ -664,7 +664,7 @@ export default class PostgrestFilterBuilder<
   regexMatch<const C extends string>(
     column: ColArg<B, C>,
     pattern: string
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   regexMatch(column: string, pattern: string): any {
     this.url.searchParams.append(column, `match.${pattern}`)
     return this
@@ -680,7 +680,7 @@ export default class PostgrestFilterBuilder<
   regexIMatch<const C extends string>(
     column: ColArg<B, C>,
     pattern: string
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   regexIMatch(column: string, pattern: string): any {
     this.url.searchParams.append(column, `imatch.${pattern}`)
     return this
@@ -746,7 +746,7 @@ export default class PostgrestFilterBuilder<
   ): PostgrestFilterBuilder<
     B,
     E,
-    F & Gate<B, OpFacts<B, C> & (V extends null ? ColFact<B, C, null> : {})>,
+    F & Gate<B, E, OpFacts<B, C> & (V extends null ? ColFact<B, C, null> : {})>,
     M
   >
   is(column: string, value: boolean | null): any {
@@ -770,7 +770,7 @@ export default class PostgrestFilterBuilder<
   isDistinct<const C extends string>(
     column: ColArg<B, C>,
     value: NonNullable<ValueOf<B, C>>
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   isDistinct(column: string, value: unknown): any {
     this.url.searchParams.append(column, `isdistinct.${encodeValue(value)}`)
     return this
@@ -827,7 +827,7 @@ export default class PostgrestFilterBuilder<
   in<const C extends string, const V extends NonNullable<ValueOf<B, C>>>(
     column: ColArg<B, C>,
     values: readonly V[]
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C> & EqFact<B, C, V>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C> & EqFact<B, C, V>>, M>
   in(column: string, values: readonly unknown[]): any {
     this.url.searchParams.append(column, `in.(${encodeInList(values)})`)
     return this
@@ -842,7 +842,7 @@ export default class PostgrestFilterBuilder<
   notIn<const C extends string, const V extends NonNullable<ValueOf<B, C>>>(
     column: ColArg<B, C>,
     values: readonly V[]
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   notIn(column: string, values: readonly unknown[]): any {
     this.url.searchParams.append(column, `not.in.(${encodeInList(values)})`)
     return this
@@ -980,7 +980,7 @@ export default class PostgrestFilterBuilder<
   contains<const C extends string>(
     column: ColArg<B, C>,
     value: string | readonly unknown[] | Record<string, unknown>
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   contains(column: string, value: string | readonly unknown[] | Record<string, unknown>): any {
     // a string is a range literal and goes as is, an array becomes an array literal, an object JSON
     this.url.searchParams.append(column, `cs.${encodeValue(value)}`)
@@ -1120,7 +1120,7 @@ export default class PostgrestFilterBuilder<
   containedBy<const C extends string>(
     column: ColArg<B, C>,
     value: string | readonly unknown[] | Record<string, unknown>
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   containedBy(column: string, value: string | readonly unknown[] | Record<string, unknown>): any {
     // a string is a range literal and goes as is, an array becomes an array literal, an object JSON
     this.url.searchParams.append(column, `cd.${encodeValue(value)}`)
@@ -1186,7 +1186,7 @@ export default class PostgrestFilterBuilder<
   rangeGt<const C extends string>(
     column: ColArg<B, C>,
     range: string
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   rangeGt(column: string, range: string): any {
     this.url.searchParams.append(column, `sr.${range}`)
     return this
@@ -1252,7 +1252,7 @@ export default class PostgrestFilterBuilder<
   rangeGte<const C extends string>(
     column: ColArg<B, C>,
     range: string
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   rangeGte(column: string, range: string): any {
     this.url.searchParams.append(column, `nxl.${range}`)
     return this
@@ -1316,7 +1316,7 @@ export default class PostgrestFilterBuilder<
   rangeLt<const C extends string>(
     column: ColArg<B, C>,
     range: string
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   rangeLt(column: string, range: string): any {
     this.url.searchParams.append(column, `sl.${range}`)
     return this
@@ -1382,7 +1382,7 @@ export default class PostgrestFilterBuilder<
   rangeLte<const C extends string>(
     column: ColArg<B, C>,
     range: string
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   rangeLte(column: string, range: string): any {
     this.url.searchParams.append(column, `nxr.${range}`)
     return this
@@ -1447,7 +1447,7 @@ export default class PostgrestFilterBuilder<
   rangeAdjacent<const C extends string>(
     column: ColArg<B, C>,
     range: string
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   rangeAdjacent(column: string, range: string): any {
     this.url.searchParams.append(column, `adj.${range}`)
     return this
@@ -1548,7 +1548,7 @@ export default class PostgrestFilterBuilder<
   overlaps<const C extends string>(
     column: ColArg<B, C>,
     value: string | readonly unknown[]
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   overlaps(column: string, value: string | readonly unknown[]): any {
     // a string is a range literal and goes as is, an array becomes an array literal
     this.url.searchParams.append(column, `ov.${encodeValue(value)}`)
@@ -1663,7 +1663,7 @@ export default class PostgrestFilterBuilder<
     column: ColArg<B, C>,
     query: string,
     options?: TextSearchOptions
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OpFacts<B, C>>, M>
   textSearch(column: string, query: string, { config, type }: TextSearchOptions = {}): any {
     let typePart = ''
     if (type === 'plain') {
@@ -1724,7 +1724,7 @@ export default class PostgrestFilterBuilder<
    */
   match<const Q extends Record<string, unknown>>(
     query: MatchArg<B, Q>
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, MultiOpFacts<B, keyof Q & string>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, MultiOpFacts<B, keyof Q & string>>, M>
   match(query: Record<string, unknown>): any {
     // every value is encoded before any is appended, so a value that throws leaves the builder unchanged
     const filters = Object.entries(query)
@@ -1805,6 +1805,7 @@ export default class PostgrestFilterBuilder<
     F &
       Gate<
         B,
+        E,
         OpFacts<B, C> & (Op extends 'is' ? (V extends null ? NotNullFact<B, E, C> : {}) : {})
       >,
     M
@@ -2037,7 +2038,7 @@ export default class PostgrestFilterBuilder<
   ): PostgrestFilterBuilder<
     B,
     E,
-    F & Gate<B, (HitsRoot<O> extends true ? MultiOpFacts<B, OrColumns<N>> : {}) & RefFacts<O>>,
+    F & Gate<B, E, (HitsRoot<O> extends true ? MultiOpFacts<B, OrColumns<N>> : {}) & RefFacts<O>>,
     M
   >
   or(
@@ -2179,7 +2180,7 @@ export default class PostgrestFilterBuilder<
   ): PostgrestFilterBuilder<
     B,
     E,
-    F & Gate<B, (HitsRoot<O> extends true ? OpFacts<B, C> : {}) & RefFilterFacts<O, C>>,
+    F & Gate<B, E, (HitsRoot<O> extends true ? OpFacts<B, C> : {}) & RefFilterFacts<O, C>>,
     M
   >
   filter(

@@ -5,7 +5,14 @@ import type { InvalidMethodError } from './PostgrestFilterBuilder'
 import { serializeColumns } from './selectColumns'
 import type { ColumnName, ListArg, ListDesc } from './types/planner/columns'
 import type { ColumnsArg, Selected } from './types/planner/distribute'
-import type { Gate, OrderFacts, RefFacts, ReselectFacts } from './types/planner/facts'
+import type {
+  Gate,
+  NoDrops,
+  OrderFacts,
+  ProjectionDrops,
+  RefFacts,
+  ReselectFacts,
+} from './types/planner/facts'
 import type { PgrstFeature } from './types/planner/globals'
 import type {
   BState,
@@ -149,7 +156,7 @@ export default class PostgrestTransformBuilder<
   ): PostgrestFilterBuilder<
     Reselect<B, Selected<Q>>,
     Descs<B, Selected<Q>>,
-    ReselectFacts<F>,
+    ReselectFacts<F> & ProjectionDrops<B, Descs<B, Selected<Q>>, Selected<Q>>,
     SetM<M, { op: SelOp<B, M, O>; ret: true; count: OrCount<M['count'], SelCount<O>> }>
   >
   /**
@@ -179,7 +186,7 @@ export default class PostgrestTransformBuilder<
   ): PostgrestFilterBuilder<
     Reselect<B, Selected<Q>>,
     Descs<B, Selected<Q>>,
-    ReselectFacts<F>,
+    ReselectFacts<F> & ProjectionDrops<B, Descs<B, Selected<Q>>, Selected<Q>>,
     SetM<M, { op: SelOp<B, M, O>; ret: true; count: OrCount<M['count'], SelCount<O>> }>
   >
   select(columns?: string | readonly string[], options?: SelectOptions): any {
@@ -395,7 +402,7 @@ export default class PostgrestTransformBuilder<
     // a rest tuple: an optional parameter would drop `undefined` from the inferred `O`, and an option bag that may be
     // absent orders the root
     ...options: [] | [options: O]
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OrderFacts<B, E, C, O>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OrderFacts<B, E, C, O>>, M>
   order(
     column: string,
     {
@@ -524,7 +531,7 @@ export default class PostgrestTransformBuilder<
   limit<const O extends RefOpts = {}>(
     rows: number,
     options?: O
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, RefFacts<O>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, RefFacts<O>>, M>
   limit(rows: number, { foreignTable, referencedTable = foreignTable }: RefOpts = {}): any {
     const key = typeof referencedTable === 'undefined' ? 'limit' : `${referencedTable}.limit`
     this.url.searchParams.set(key, `${rows}`)
@@ -589,7 +596,7 @@ export default class PostgrestTransformBuilder<
     from: number,
     to: number,
     options?: O
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, RefFacts<O>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, RefFacts<O>>, M>
   range(
     from: number,
     to: number,
@@ -833,7 +840,7 @@ export default class PostgrestTransformBuilder<
   geojson(): PostgrestBuilder<
     B,
     Desc<Record<string, unknown>, {}, {}, 'one'>,
-    F,
+    NoDrops<F>,
     SetM<
       M,
       { op: KeepHead<M['op']>; ret: true; base: 'one'; card: 'default'; fmt: 'json'; strip: false }
@@ -944,7 +951,7 @@ export default class PostgrestTransformBuilder<
   ): PostgrestBuilder<
     B,
     Desc<ExplainBody<O, M>, {}, {}, 'one'>,
-    F,
+    NoDrops<F>,
     SetM<
       M,
       { op: KeepHead<M['op']>; ret: true; base: 'one'; card: 'default'; fmt: 'json'; strip: false }

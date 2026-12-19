@@ -1271,6 +1271,17 @@ declare global {
         },
       ]
     }
+    'f|public|get_address|city': {
+      calls: [
+        {
+          keys: 'id'
+          method: 'POST'
+          form: 'single-row'
+          row: PgrstObject<{ city: string | null }>
+          source: { row: PgrstObject<Address>; sources: Ident<'street' | 'city'> }
+        },
+      ]
+    }
     // RETURNS TABLE: rows
     'f|public|rank_users|*': {
       calls: [
