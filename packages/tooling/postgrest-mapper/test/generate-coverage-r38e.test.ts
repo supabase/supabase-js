@@ -13,28 +13,31 @@ beforeAll(async () => {
   acquired = await acquireFromStack()
 }, 120_000)
 
-async function findings(body: string, params: string): Promise<string[]> {
+async function outcome(
+  body: string,
+  params: string
+): Promise<{ findings: string[]; warnings: string[] }> {
   const source = `declare const supabase: any
 export async function f(${params}) {
 ${body}
 }
 `
-  const { coverage } = await generateResult(acquired, source)
-  return coverage.map((c) => `${c.line} ${c.kind}`)
+  const { coverage, warnings } = await generateResult(acquired, source)
+  return { findings: coverage.map((c) => `${c.line} ${c.kind}`), warnings }
 }
 
 describe('F10: seven varying keys', () => {
   // `s114_search(a..g)` (every argument defaults) and `s114_search(x)` both return a set of rows. All seven keys are
   // parameters that may be `undefined`, so they are all maybe-keys: every key set of the call answers a set (or, for
   // the ones no overload takes, an error), and none of them depends on which keys are present (no warning either).
-  it('is no finding when both overloads return sets', async () => {
+  it('is no finding and no warning when both overloads return sets', async () => {
     expect(
-      await findings(
+      await outcome(
         `  const q = supabase.rpc('s114_search', { a, b, c, d, e, f, g })
   q.limit(1)
   return await q`,
         'a?: number, b?: number, c?: number, d?: number, e?: number, f?: number, g?: number'
       )
-    ).toEqual([])
+    ).toEqual({ findings: [], warnings: [] })
   }, 120_000)
 })
