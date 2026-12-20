@@ -1130,25 +1130,6 @@ function isProtoSetter(p: Node): boolean {
   )
 }
 
-/**
- * The own keys of an object literal (following an unannotated `const`), sorted and unique. `undefined` when the object has
- * a spread, a computed key that doesn't resolve, or isn't an object literal at all. `__proto__: v` is no own key, and what
- * reads the keys (`match`) reads own keys only.
- */
-export function objectKeys(node: Node, scope: Scope): string[] | undefined {
-  const { node: n, scope: s } = followConst(node, scope)
-  if (n.type !== 'ObjectExpression') return undefined
-  const keys = new Set<string>()
-  for (const p of n.properties as Node[]) {
-    if (p.type !== 'Property') return undefined
-    if (isProtoSetter(p)) continue
-    const k = propertyKey(p, s)
-    if (k === undefined) return undefined
-    keys.add(k)
-  }
-  return [...keys].sort()
-}
-
 /** What an rpc `args` object (or a `match` object, or an options object) is read to send. */
 export interface Sent {
   /** The keys the request may send, sorted; `null` when they are not known */
@@ -1398,34 +1379,6 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     ...(unstable ? { unstable } : {}),
     ...(object.recovered ? { open: true } : {}),
   }
-}
-
-/**
- * The string-literal `column` of every condition in an `or([...])` tree: an array literal (following an unannotated
- * `const`) of conditions, `{ and: [...] }` / `{ or: [...] }` groups and `{ not: ... }` objects. Anything that isn't
- * literal (a spread, an identifier that isn't a `const`, a call, a column that doesn't resolve) is skipped.
- */
-export function treeColumns(node: Node, scope: Scope, seen = new Set<Node>()): string[] {
-  const { node: n, scope: s } = followConst(node, scope)
-  // a `const` array that holds itself has no end
-  if (seen.has(n)) return []
-  seen.add(n)
-  if (n.type === 'ArrayExpression') {
-    return (n.elements as (Node | null)[]).flatMap((e) =>
-      e && e.type !== 'SpreadElement' ? treeColumns(e, s, seen) : []
-    )
-  }
-  if (n.type !== 'ObjectExpression') return []
-  const out: string[] = []
-  for (const key of ['and', 'or', 'not']) {
-    const p = objectProperty(n, s, key)
-    if (p !== 'absent' && p !== 'unknown') out.push(...treeColumns(p.value, p.scope, seen))
-  }
-  const column = objectProperty(n, s, 'column')
-  if (column !== 'absent' && column !== 'unknown') {
-    out.push(...(resolveStrings(column.value, column.scope) ?? []))
-  }
-  return out
 }
 
 /** How many spreads deep `objectProperty` follows an object before it gives up (`const a = { ...a }` has no end). */
