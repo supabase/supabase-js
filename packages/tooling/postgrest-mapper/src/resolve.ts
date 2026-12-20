@@ -1790,8 +1790,9 @@ function mayBeHook(p: Node, scope: Scope): boolean {
  * (`mayBeUndefined`: a binary or unary operator, a `new`). It is absent when it is written `undefined` (the SDK drops
  * it). Anything else may be either: a conditional or a logical expression, a name, a parameter, a member, a call, a value
  * the scanner does not see, a getter, and a function (a method too), which the serialization drops.
- * Precision loss: a member that is not proven (`opts.p` of a held object, a nested member) and a function may be either,
- * though the member may be sent as written.
+ * Precision loss: a member read out of an object the scanner does not read (`opts.p` of an opaque `opts`) and a function
+ * may be either, though the member may be sent as written. A member of a held object the scanner reads is answered from
+ * what is written there; the held source only warns.
  */
 function presence(value: Classified | undefined, unsent: boolean): Presence {
   if (!value || unsent || value.recovered) return 'maybe'
