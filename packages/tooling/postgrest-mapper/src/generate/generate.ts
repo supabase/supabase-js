@@ -1158,6 +1158,12 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       ...(k.signature ? { signature: k.signature } : {}),
       ...(k.select === '*' ? {} : { star: outcomeOf(callIdOf(k, '*')) }),
     })
+    // the group of an entry with ranges exists whatever became of its key sets' plans (a host failure leaves no outcome):
+    // its ranges are printed from it, opaque when no end was verified
+    for (const k of rpcKeys) {
+      if (rpcRanges.has(k.entry) && !rpcEntries.has(k.entry))
+        rpcEntries.set(k.entry, { select: k.select, calls: [], ranges: [] })
+    }
     for (const k of rpcKeys) {
       const outcome = outcomeOf(k.id)
       if (
