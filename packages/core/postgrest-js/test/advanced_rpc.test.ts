@@ -811,13 +811,10 @@ describe('advanced rpc', () => {
   })
 
   test('polymorphic function with unnamed int param', async () => {
-    const res = await postgrest.rpc(
-      // @ts-expect-error PGRST202: a single unnamed integer parameter is not callable
-      'polymorphic_function_with_unnamed_integer',
-      {
-        '': 1,
-      }
-    )
+    // a name of no function leaves the checker the union of every function, too complex to reduce: that error is
+    // reported where the call starts, so the call stays on one line under the directive
+    // @ts-expect-error PGRST202: a single unnamed integer parameter is not callable
+    const res = await postgrest.rpc('polymorphic_function_with_unnamed_integer', { '': 1 })
     expect(res).toMatchInlineSnapshot(`
       {
         "count": null,
