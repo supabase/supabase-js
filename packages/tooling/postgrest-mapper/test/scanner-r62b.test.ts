@@ -183,7 +183,8 @@ describe('F9: a match key, an embedded order and an or tree are read with discov
     expect(r.coverage).toEqual([])
   })
 
-  it('records the column of an or condition a defaulted parameter names, and reports it unresolved', () => {
+  // round 64 (scope4 §3): a partial structured column keeps its candidate and warns at the column
+  it('records the column of an or condition a defaulted parameter names, and warns there', () => {
     const r = scan(
       program(
         'declare const supabase: any',
@@ -193,7 +194,8 @@ describe('F9: a match key, an embedded order and an or tree are read with discov
       )
     )
     expect(operands(r)).toEqual(['r|*|users|*|data->>theme'])
-    expect(failing(r)).toEqual([['unresolved-operand', 3]])
+    expect(failing(r)).toEqual([])
+    expect(escaped(r)).toEqual([3])
   })
 })
 

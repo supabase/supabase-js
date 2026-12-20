@@ -319,8 +319,9 @@ describe('order columns', () => {
         )
       ).toContain('{ ok: true }')
       expect(entry('order@messages|r|public|users|username|id')).toContain('error: "PGRST108: ')
-      // a table the type can't pin to one embed has no entry of its own
-      expect(result.text).not.toMatch(/'order@[^']*\|nope'/)
+      // round 64 (scope4 §2 F13): each table the option may name has an entry; the consumer leaves a table its type
+      // can't pin to one embed unchecked, so the entry of `nope` is never read
+      expect(entry('order@messages|r|public|users|username, messages(id)|nope')).toContain('error:')
       expect(entry('order@users|r|public|messages|id, users(username)|data->theme')).toContain(
         '{ ok: true }'
       )

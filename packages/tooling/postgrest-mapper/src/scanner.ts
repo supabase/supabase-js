@@ -30,23 +30,23 @@ import {
   discover,
   discoverStrings,
   explainUnresolved,
-  followConst,
   isPrimitive,
   isUndefinedLiteral,
-  objectProperty,
   propertyKey,
   provenProperty,
   provenString,
   plainContainer,
   propertyRead,
   provenUndefined,
-  resolveStrings,
   staticKey,
   union,
   unwrapReceiver,
   unwrapValue,
   writtenKey,
   type Access,
+  type Alternative,
+  type Discovery,
+  type Gap,
   type Reach,
   type Sent,
 } from './resolve'
@@ -137,41 +137,37 @@ interface Chain {
  * relation, so it plans like the star: nothing in it names an embed, a cast or a JSON path. The argument is read at each
  * alternative it was written as (`discover`: an annotated alias, a `let`, a destructured name, a tuple element, a
  * default, each element of a loop, each alternative of a conditional, each export a namespace key names, a property
- * established absent), each a selection of its own: a candidate, never a proof, and `found` records whether the
- * candidates are all the selections (an alternative that does not resolve is left out, and the result is incomplete).
- * `active` is the stack of aliases followed up to here, so a conditional that names itself
- * (`const columns = true ? 'id' : columns`) ends, where independent alternatives that read one alias each
- * (`flag ? base : base`) still resolve.
+ * established absent), each a selection of its own: a candidate, never a proof. `complete` says whether the candidates
+ * are all the selections (an alternative that does not resolve is left out, and the result is incomplete), and
+ * `unresolved` whether one did not resolve, a cause of its own that no warning at a key explains. Each reader of the
+ * select (`apply`, `unprovenSelect`, `recordSelect`) projects this one result (`FileScanner.selection`).
  */
-function selectValues(
-  arg: Node | undefined,
-  scope: Scope,
-  active = new Set<Binding>(),
-  found = { complete: true }
-): string[] | undefined {
-  if (!arg) return ['*']
-  const discovered = discover(arg, scope, active)
-  if (!discovered.complete) found.complete = false
-  const parts: string[][] = []
-  for (const alt of discovered.alternatives) {
+interface Selection {
+  values: string[] | undefined
+  complete: boolean
+  unresolved: boolean
+  found: Discovery
+  /** What each alternative selects, `undefined` where it does not resolve */
+  parts: { alt: Alternative; values: string[] | undefined }[]
+}
+
+function selectValues(arg: Node, scope: Scope): Selection {
+  const found = discover(arg, scope)
+  const state = { complete: found.complete }
+  const parts = found.alternatives.map((alt) => {
     // `undefined` (the star, an absent property too) and a list of columns are selections too: read here, where
     // `undefined` is no string
-    if (
+    const star =
       alt.absent ||
       isUndefinedLiteral(alt.node, alt.scope) ||
       alt.node.type === 'ArrayExpression' ||
       alt.node.type === COLUMN_LIST
-    ) {
-      parts.push(['*'])
-      continue
-    }
-    const values = alternativeStrings(alt, active, found)
-    if (values) parts.push(values)
-    else found.complete = false
-  }
-  const values = parts.length > 0 ? union(parts) : undefined
-  if (!values) found.complete = false
-  return values
+    return { alt, values: star ? ['*'] : alternativeStrings(alt, new Set(), state) }
+  })
+  const resolved = parts.flatMap((p) => (p.values ? [p.values] : []))
+  const values = resolved.length > 0 ? union(resolved) : undefined
+  const unresolved = values === undefined || resolved.length < parts.length
+  return { values, complete: state.complete && !unresolved, unresolved, found, parts }
 }
 
 const EMPTY: Chain = { schemas: undefined, root: undefined, select: ['*'], request: undefined }
@@ -755,66 +751,70 @@ function refTableOf(options: Node | undefined, scope: Scope, access: Access): Re
 }
 
 /**
- * The keys a `match` object sends, sorted: every key a computed key may name is a candidate (`discoverStrings`), and
- * `complete` says whether they are all its keys. `undefined` for what is no object literal, has a spread, or has a
- * computed key with no candidate at all. `__proto__: v` is no own key (`propertyKey`).
+ * The keys a `match` object sends, sorted, over every object it may be (`discover`): every key a computed key may name
+ * is a candidate (`discoverStrings`), and `complete` says whether they are all its keys. An alternative that is no
+ * object literal, a spread and a computed key with no candidate at all make it incomplete. `__proto__: v` is no own
+ * key (`propertyKey`).
  */
-function matchKeys(node: Node, scope: Scope): { keys: string[]; complete: boolean } | undefined {
-  const { node: n, scope: s } = followConst(node, scope)
-  if (n.type !== 'ObjectExpression') return undefined
+function matchKeys(node: Node, scope: Scope): { keys: string[]; complete: boolean } {
+  const found = discover(node, scope)
   const keys = new Set<string>()
-  let complete = true
-  for (const p of n.properties as Node[]) {
-    if (p.type !== 'Property') return undefined
-    if (p.computed) {
-      const found = discoverStrings(p.key as Node, s)
-      if (found.values.length === 0) return undefined
-      for (const k of found.values) keys.add(k)
-      complete &&= found.complete
-    } else {
-      const k = propertyKey(p, s)
-      if (k !== undefined) keys.add(k)
+  let complete = found.complete
+  for (const { node: n, scope: s } of found.alternatives) {
+    if (n.type !== 'ObjectExpression') {
+      complete = false
+      continue
+    }
+    for (const p of n.properties as Node[]) {
+      if (p.type !== 'Property') complete = false
+      else if (p.computed) {
+        const key = discoverStrings(p.key as Node, s)
+        for (const k of key.values) keys.add(k)
+        complete &&= key.complete
+      } else {
+        const k = propertyKey(p, s)
+        if (k !== undefined) keys.add(k)
+      }
     }
   }
   return { keys: [...keys].sort(), complete }
 }
 
+/** The column of one condition of an `or([...])` tree: what it reads (`node`, in `scope`) and its candidates. */
+interface TreeColumn {
+  node: Node
+  scope: Scope
+  values: string[]
+  complete: boolean
+}
+
 /**
- * The column of every condition in an `or([...])` tree: an array literal (following an unannotated `const`) of
- * conditions, `{ and: [...] }` / `{ or: [...] }` groups and `{ not: ... }` objects. Every column a condition may name is
- * a candidate (`discoverStrings`), and `complete` is false where one may name more. Precision loss: a column with no
- * candidate at all, a spread, an identifier that is not a `const` and a call are skipped, as an `or(filters)` is no tree.
+ * The column of every condition in an `or([...])` tree, over every value each part may be (`discover`): an array of
+ * conditions, `{ and: [...] }` / `{ or: [...] }` groups and `{ not: ... }` objects, each projected as a member is
+ * (`propertyRead`). Every column a condition may name is a candidate (`discoverStrings`). Precision loss: a column with
+ * no candidate at all, a spread and a part discovery does not see (a call, a parameter) are skipped, as an
+ * `or(filters)` is no tree.
  */
-function treeOperands(
+function treeColumns(
   node: Node,
   scope: Scope,
+  out: TreeColumn[] = [],
   seen = new Set<Node>()
-): { columns: string[]; complete: boolean } {
-  const out = { columns: [] as string[], complete: true }
-  const { node: n, scope: s } = followConst(node, scope)
-  // a `const` array that holds itself has no end
-  if (seen.has(n)) return out
-  seen.add(n)
-  const add = (part: { columns: string[]; complete: boolean }): void => {
-    out.columns.push(...part.columns)
-    out.complete &&= part.complete
-  }
-  if (n.type === 'ArrayExpression') {
-    for (const e of n.elements as (Node | null)[]) {
-      if (e && e.type !== 'SpreadElement') add(treeOperands(e, s, seen))
+): TreeColumn[] {
+  for (const { node: n, scope: s, absent } of discover(node, scope).alternatives) {
+    // an array that holds itself has no end
+    if (absent || seen.has(n)) continue
+    seen.add(n)
+    if (n.type === 'ArrayExpression') {
+      for (const e of n.elements as (Node | null)[]) {
+        if (e && e.type !== 'SpreadElement') treeColumns(e, s, out, seen)
+      }
+    } else if (n.type === 'ObjectExpression') {
+      for (const key of ['and', 'or', 'not']) treeColumns(propertyRead(n, key), s, out, seen)
+      const column = propertyRead(n, 'column')
+      const found = discoverStrings(column, s)
+      if (found.values.length > 0) out.push({ node: column, scope: s, ...found })
     }
-    return out
-  }
-  if (n.type !== 'ObjectExpression') return out
-  for (const key of ['and', 'or', 'not']) {
-    const p = objectProperty(n, s, key)
-    if (p !== 'absent' && p !== 'unknown') add(treeOperands(p.value, p.scope, seen))
-  }
-  const column = objectProperty(n, s, 'column')
-  if (column !== 'absent' && column !== 'unknown') {
-    const found = discoverStrings(column.value, column.scope)
-    out.columns.push(...found.values)
-    if (found.values.length > 0) out.complete &&= found.complete
   }
   return out
 }
@@ -823,6 +823,8 @@ function treeOperands(
 export class FileScanner {
   private readonly lines: LineIndex
   private readonly memo = new WeakMap<Node, Chain | 'pending'>()
+  /** The one discovery of each select argument, which `apply`, `unprovenSelect` and `recordSelect` project */
+  private readonly selections = new WeakMap<Node, Selection>()
   /** Initializers being followed through identifiers: an alias cycle (`const a = b; const b = a`) is not a builder */
   private readonly aliasing = new Set<Node>()
   private readonly relations = new Map<string, NameUse>()
@@ -1166,8 +1168,14 @@ export class FileScanner {
     const recv = this.chainOf(receiver, scope)
     switch (name) {
       case 'schema': {
-        const schemas = args[0] ? (resolveStrings(args[0], scope) ?? 'unresolved') : undefined
-        return { ...recv, schemas, held: this.holdsName(args[0], scope, 'schema name', recv.held) }
+        if (!args[0]) return { ...recv, schemas: undefined }
+        // every candidate is planned, as for `from`; one that may be another warns (`holdsName`)
+        const found = discoverStrings(args[0], scope)
+        return {
+          ...recv,
+          schemas: found.values.length > 0 ? found.values : 'unresolved',
+          held: this.holdsName(args[0], scope, 'schema name', recv.held, found),
+        }
       }
       case 'from': {
         if (!args[0]) return recv
@@ -1179,13 +1187,7 @@ export class FileScanner {
           root: { type: 'relation', names, method: 'GET' },
           select: ['*'],
           request: undefined,
-          held: this.holdsName(
-            args[0],
-            scope,
-            'relation name',
-            recv.held,
-            names !== undefined && !found.complete
-          ),
+          held: this.holdsName(args[0], scope, 'relation name', recv.held, found),
         }
       }
       case 'rpc': {
@@ -1291,7 +1293,7 @@ export class FileScanner {
       }
       case 'select': {
         if (!recv.root) return recv
-        const select = selectValues(args[0], scope)
+        const select = args[0] ? this.selection(args[0], scope).values : ['*']
         const request = recv.request ?? call
         if (!recv.request) this.startHeld(request, recv.held, scope)
         // whether or not the candidate resolves (`select(columns[0])` of a held array does not): a warned request is
@@ -1305,9 +1307,15 @@ export class FileScanner {
             request,
             'the select string may differ from what is written: it is read out of an object that something else holds'
           )
-        } else if (arg && scope.file === this.fileName) {
+        }
+        if (arg && scope.file === this.fileName) {
+          // a key warns where it is written beside a changed select, a cause of its own; an incomplete key leaves the
+          // failure of an alternative that does not resolve for any other reason (`independent`)
           const unproven = this.unprovenSelect(arg, scope)
-          if (unproven) this.warn(unproven.at ?? arg, request, unproven.reason, arg.start)
+          if (unproven && (kind !== 'changed' || unproven.at)) {
+            const by = unproven.independent ? undefined : request
+            this.warn(unproven.at ?? arg, by, unproven.reason, arg.start)
+          }
         }
         // each select the request has counts, the ones that follow a filter too: `decideWarnings` asks
         if (mayEmbed(select)) this.embedding.add(request)
@@ -1344,13 +1352,19 @@ export class FileScanner {
    *   the annotation is what the call is typed by;
    * - a member of a namespace read through a key that names several exports: each is planned, which one is read is not
    *   seen. The warning is at the key where it is written in this file.
-   * Each is read off the one discovery of the argument (`discover`): an alternative's path says whether an annotated alias
-   * was followed, its keys which computed keys selected it.
+   * Each is read off the one selection of the argument (`selection`): an alternative's path says whether an annotated
+   * alias was followed, its keys which computed keys selected it. A key that may hold a name the scanner does not see
+   * explains the gaps it leaves: another cause of an incomplete selection, an alternative that does not resolve or a gap
+   * elsewhere, is `independent`, and keeps its own failure (`recordSelect`).
    */
-  private unprovenSelect(arg: Node, scope: Scope): { reason: string; at?: Node } | undefined {
-    const found = discover(arg, scope)
+  private unprovenSelect(
+    arg: Node,
+    scope: Scope
+  ): { reason: string; at?: Node; independent?: true } | undefined {
+    const selection = this.selection(arg, scope)
+    const found = selection.found
     const opaque = classify(arg, scope, this.access).kind === 'opaque'
-    for (const alt of found.alternatives) {
+    for (const { alt, values } of selection.parts) {
       const annotated = alt.followed.some((b) => b.annotated)
       const unseen = alt.absent === true || isUndefinedLiteral(alt.node, alt.scope)
       // a member's `undefined` is unproven where the argument is (precision loss: an argument that is opaque for
@@ -1363,11 +1377,7 @@ export class FileScanner {
       }
       // planning the initializer of an annotated alias must not silence the unresolved select it replaces: the call is
       // typed by the annotation (`string`), not by the initializer that is planned
-      if (
-        annotated &&
-        !unseen &&
-        selectValues(alt.node, alt.scope, new Set(alt.followed)) !== undefined
-      ) {
+      if (annotated && !unseen && values !== undefined) {
         return {
           reason:
             'the select is read through a constant with a type annotation: what it was initialized with is planned, which is not the type the call sees',
@@ -1375,9 +1385,7 @@ export class FileScanner {
       }
     }
     // not where an export is no string: the select does not resolve, which is a finding of its own
-    const walk = { complete: true }
-    const values = selectValues(arg, scope, undefined, walk)
-    if (!values) return undefined
+    if (!selection.values) return undefined
     for (const key of found.alternatives.flatMap((alt) => alt.keys)) {
       const object =
         key.member.type === 'MemberExpression' ? unwrapValue(key.member.object as Node) : undefined
@@ -1385,11 +1393,12 @@ export class FileScanner {
         object?.type === 'Identifier' ? key.scope.resolve(object.name)?.namespace : undefined
       if (namespace === undefined) continue
       const at = key.scope.file === this.fileName ? { at: key.node } : {}
+      // how many exports the key names (precision loss: the key's strings are a discovery of the key of their own)
       const names = discoverStrings(key.node, key.scope)
       const exported = names.values.filter(
         (n) => key.scope.host?.exportOf(namespace, n) !== undefined
       )
-      if (walk.complete && exported.length > 1) {
+      if (selection.complete && exported.length > 1) {
         return {
           reason:
             'the select is read out of a namespace through a key that names several exports: each is planned as written, which one the key holds is not seen',
@@ -1399,16 +1408,21 @@ export class FileScanner {
       // a namespace key that may hold a name discovery does not see (a default, a variable written again): the exports
       // it does name are planned
       if (!names.complete) {
+        // the gaps the key leaves are at its member or at the key (precision loss: so is the gap of an export that is
+        // written again, which the key's warning then explains)
+        const explained = (g: Gap): boolean => g.node === key.member || g.node === key.node
+        const independent = selection.unresolved || !found.gaps.every(explained)
         return {
           reason:
             'the select is read out of a namespace through a key that may hold a name the scanner does not see: the exports it finds are planned, another may be read',
           ...at,
+          ...(independent ? { independent: true as const } : {}),
         }
       }
     }
     // a name with no initializer of its own (a `let`, a destructured name, a loop variable): what it was written as is
     // planned, which may not be the type the call sees (precision loss: a destructured `as const` element warns too)
-    if (walk.complete && found.alternatives.some((alt) => alt.followed.some((b) => !b.init))) {
+    if (selection.complete && found.alternatives.some((alt) => alt.followed.some((b) => !b.init))) {
       return {
         reason:
           'the select is read through a variable with no constant initializer: what it was written as is planned, which may not be the type the call sees',
@@ -1427,13 +1441,13 @@ export class FileScanner {
    * incomplete (`partial`: a default, a variable written again) warns the same way, for the names it does find.
    */
   private holdsName(
-    arg: Node | undefined,
+    arg: Node,
     scope: Scope,
     what: string,
     before: Chain['held'],
-    partial = false
+    found: { values: string[]; complete: boolean }
   ): Chain['held'] {
-    if (!arg) return before
+    const partial = found.values.length > 0 && !found.complete
     // a module the scan walks is read as its own walk reads it (`reachIn` that file): a name it holds warns there, and the
     // request made from it here carries that evidence (`'walked'`); the other files of the program are `public` to it
     const file = scope.file
@@ -1445,7 +1459,7 @@ export class FileScanner {
       file !== undefined &&
       file !== this.fileName &&
       !walked &&
-      (partial || !resolveStrings(arg, scope))
+      (partial || found.values.length === 0)
     const changed = classify(arg, scope, access).kind === 'changed'
     if (!unseen && !changed && !partial) return before
     if (scope.file !== this.fileName) {
@@ -1641,8 +1655,8 @@ export class FileScanner {
    * not traced further: what the scanner finds out about it from `at` on is no finding (`traced`).
    *
    * Where a proof is withheld, one rule: withholding it never loses a recoverable candidate and never silences a verdict.
-   * Discovery keeps every candidate the resolvers recover whether or not it is proven (`resolveStrings`, `followConst`,
-   * `objectProperty`: `selectValues`, `namespaceMember`, `optionsEvidence`), and grading warns, here, wherever the verdict
+   * Discovery keeps every candidate it recovers whether or not it is proven (`discover`: `selectValues`,
+   * `namespaceMember`, `optionsEvidence`), and grading warns, here, wherever the verdict
    * depends on the evidence that is missing (`checkExplain`, the select of `apply`, `holdsKey`, `discardedWidening`),
    * rather than proving what it does not see or failing hard on what it can plan.
    */
@@ -2270,16 +2284,14 @@ export class FileScanner {
       // a spread in the place of the column stands for any number of values, the column among them or not: a warning
       // of its own, which an embedding select does not decide (precision loss: a tuple the scanner could read warns too)
       if (args[0].type === 'SpreadElement') warn(args[0], 'a spread may hold the column or move it')
-      else if (
-        NARROWING_METHODS.has(name) &&
-        classify(args[0], scope, this.access).kind === 'changed'
-      ) {
-        // the consumer narrows what the column names, wherever the select has an embed or not: the column it is planned
-        // for is the one written, which the object that something else holds may have changed
+      else if (classify(args[0], scope, this.access).kind === 'changed') {
+        // the consumer looks up the column it sees, and narrows on it for some filters, wherever the select has an embed
+        // or not: the column it is planned for is the one written, which the object that something else holds may have
+        // changed
         this.warn(
           args[0],
           recv.request,
-          `the column of \`${name}\` may differ from what is written: it is read out of an object that something else holds, and the consumer narrows on it`
+          `the column of \`${name}\` may differ from what is written: it is read out of an object that something else holds, and the consumer looks up the column it sees`
         )
       } else if (provenString(args[0], scope, this.access) === undefined) {
         ifEmbedding(args[0], differs(`the column of \`${name}\``))
@@ -2682,7 +2694,10 @@ export class FileScanner {
     if (call.typeArguments != null) this.checkTypeArguments(call, name, args, scope)
     switch (name) {
       case 'schema': {
-        if (args[0] && !resolveStrings(args[0], scope)) this.unresolvedUse('schema', args[0], scope)
+        // the schemas `apply` discovered for the call
+        if (args[0] && this.chainOf(call, scope).schemas === 'unresolved') {
+          this.unresolvedUse('schema', args[0], scope)
+        }
         return
       }
       case 'from':
@@ -2870,11 +2885,20 @@ export class FileScanner {
     return false
   }
 
+  /** The one discovery of a select argument (`selectValues`), made once whichever reader asks first. */
+  private selection(arg: Node, scope: Scope): Selection {
+    const cached = this.selections.get(arg)
+    if (cached) return cached
+    const selection = selectValues(arg, scope)
+    this.selections.set(arg, selection)
+    return selection
+  }
+
   private recordSelect(call: Node, args: Node[], recv: Chain, scope: Scope): void {
     const arg = args[0]
     const bare = !arg || provenUndefined(arg, scope, this.access)
-    const walk = { complete: true }
-    const values = selectValues(arg, scope, undefined, walk)
+    const walk = arg ? this.selection(arg, scope) : { values: ['*'], complete: true }
+    const values = walk.values
     const at = bare ? this.locateCall(call) : this.locateNode(arg)
     const root = recv.root
     // a select that creates its request (a bare relation builder) is that request's call, as the chain takes it
@@ -2991,7 +3015,10 @@ export class FileScanner {
     }
     // with a referencedTable the column belongs to the embed; unknown options might hold one, so the column stays
     const columnIsRoot = 'tables' in ref ? ref.root : !('unresolved' in ref)
-    if (COLUMN_METHOD_SET.has(name) && columnIsRoot && args[0]) {
+    // the embeds an order's column may belong to, each planned: the consumer checks the one the table narrows to, and
+    // leaves a table that stays a union unchecked
+    const embeds = name === 'order' && 'tables' in ref ? ref.tables : []
+    if (COLUMN_METHOD_SET.has(name) && (columnIsRoot || embeds.length > 0) && args[0]) {
       // every candidate is planned; one that may not be every column is unresolved (`complete`)
       const columns = discoverStrings(args[0], scope)
       const at = this.locateNode(args[0])
@@ -2999,52 +3026,41 @@ export class FileScanner {
       if (!columns.complete) {
         this.unresolvedOperand(recv.request, args[0], explainUnresolved(args[0], scope))
       }
-      for (const c of columns.values) candidates.push({ operand: c, via, at })
-    } else if (
-      name === 'order' &&
-      'tables' in ref &&
-      !ref.root &&
-      ref.tables.length === 1 &&
-      args[0]
-    ) {
-      // the one embed the column can belong to: the consumer checks it there. Any other option leaves it unchecked
-      const at = this.locateNode(args[0])
-      const columns = discoverStrings(args[0], scope)
-      if (!columns.complete) {
-        this.unresolvedOperand(recv.request, args[0], explainUnresolved(args[0], scope))
-      }
       for (const c of columns.values) {
-        candidates.push({ operand: c, via: 'order', at, table: ref.tables[0]! })
+        if (columnIsRoot) candidates.push({ operand: c, via, at })
+        for (const table of embeds) candidates.push({ operand: c, via: 'order', at, table })
       }
     } else if (MATCH_METHOD_SET.has(name) && args[0]) {
       const at = this.locateNode(args[0])
       const keys = matchKeys(args[0], scope)
-      if (!keys || !keys.complete) {
+      if (!keys.complete) {
         this.unresolvedOperand(
           recv.request,
           args[0],
-          keys
-            ? 'a computed key of the object may name a key the scanner does not see'
-            : followConst(args[0], scope).node.type === 'ObjectExpression'
-              ? 'the object has a spread or a computed key that does not resolve'
-              : explainUnresolved(args[0], scope)
+          keys.keys.length > 0
+            ? 'the object may send a key the scanner does not see: a computed key, a spread or another object'
+            : explainUnresolved(args[0], scope)
         )
       }
-      for (const c of keys?.keys ?? []) {
-        candidates.push({ operand: c, via: 'column', at })
-      }
+      for (const c of keys.keys) candidates.push({ operand: c, via: 'column', at })
     } else if (name === 'or' && columnIsRoot && args[0]) {
-      // the structured form: the column of every condition of the tree. A string records nothing
+      // the structured form: the column of every condition of the tree. A string records nothing. A column that may
+      // name another, or that something else holds, warns where it is written (or at the tree, read out of another
+      // module); its candidates are planned
       const at = this.locateNode(args[0])
-      const tree = treeOperands(args[0], scope)
-      if (!tree.complete) {
-        this.unresolvedOperand(
-          recv.request,
-          args[0],
-          'a column of the tree may not be one the scanner sees'
-        )
+      for (const column of treeColumns(args[0], scope)) {
+        const changed = classify(column.node, column.scope, this.access).kind === 'changed'
+        if (!column.complete || changed) {
+          this.warn(
+            column.scope.file === this.fileName ? column.node : args[0],
+            recv.request,
+            changed
+              ? 'a column of the tree may differ from what is written: it is read out of an object that something else holds, and the consumer looks up the column it sees'
+              : 'a column of the tree may be one the scanner does not see: the ones it finds are planned'
+          )
+        }
+        for (const c of column.values) candidates.push({ operand: c, via: 'column', at })
       }
-      for (const c of tree.columns) candidates.push({ operand: c, via: 'column', at })
     }
 
     // `*` holds no embed: on an rpc or a mutation builder it is the select that `.select(q)` has yet to set, which

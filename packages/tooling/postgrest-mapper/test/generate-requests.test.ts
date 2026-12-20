@@ -339,7 +339,9 @@ describe('order requests', () => {
     ])
   })
 
-  it('plans no order column when the option does not name one literal table', () => {
+  // round 64 (scope4 §1, referencedTable; §2 F13): every table the option may name is planned, one that resolves to
+  // none is not
+  it('plans an order column on each table the option may name', () => {
     expect(
       requestsOf(
         `declare const t: string
@@ -347,7 +349,16 @@ describe('order requests', () => {
            .order('a', { referencedTable: t })
            .order('b', { referencedTable: c ? 'channels' : 'other' })`
       )
-    ).toEqual([])
+    ).toEqual([
+      [
+        'order@channels|r|public|messages|id, channels(id)|b',
+        '/messages?select=id%2Cchannels(id)&channels.order=b.asc&channels.b=is.null',
+      ],
+      [
+        'order@other|r|public|messages|id, channels(id)|b',
+        '/messages?select=id%2Cchannels(id)&other.order=b.asc&other.b=is.null',
+      ],
+    ])
   })
 
   it('plans the embed order of an rpc call', () => {

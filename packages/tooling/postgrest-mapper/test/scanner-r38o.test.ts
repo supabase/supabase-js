@@ -112,12 +112,12 @@ describe('F1: evidence that may differ, on a request whose later select embeds',
     expect(escaped(r)).toEqual([5])
   })
 
-  // round 39 (F4): `eq` narrows the consumer's type on its column, so a held column warns wherever the select goes; these
-  // test the evidence that waits for an embed, which a filter that does not narrow (`neq`) still is
+  // round 64 (scope4 §3): the consumer looks up the column of every filter, so a held column warns wherever the select
+  // goes, whether the filter narrows (`eq`) or not (`neq`)
   it.each([
     ['a later select without an embed', "await q.select('id, name')"],
     ['no later select', 'await q.throwOnError()'],
-  ])('stays silent where no select of the request embeds: %s', (_, use) => {
+  ])('warns at a held neq column where no select of the request embeds: %s', (_, use) => {
     const r = scan(
       program(
         'async function f() {',
@@ -129,10 +129,10 @@ describe('F1: evidence that may differ, on a request whose later select embeds',
       )
     )
     expect(failing(r)).toEqual([])
-    expect(escaped(r)).toEqual([])
+    expect(escaped(r)).toEqual([5])
   })
 
-  it('stays silent for a request whose embedding select belongs to another request', () => {
+  it('warns at a held neq column of a request whose embedding select belongs to another request', () => {
     const r = scan(
       program(
         'async function f() {',
@@ -146,7 +146,7 @@ describe('F1: evidence that may differ, on a request whose later select embeds',
       )
     )
     expect(failing(r)).toEqual([])
-    expect(escaped(r)).toEqual([])
+    expect(escaped(r)).toEqual([6])
   })
 })
 

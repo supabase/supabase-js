@@ -42,9 +42,14 @@ describe('a parameter annotated with string literal types', () => {
         return supabase.from(t).select('id, x(id), y(id)').order('id', { referencedTable: e })
       }
     `)
+    // round 64 (scope4 §3): the order is planned on every table the option may name
     expect(operands(r)).toEqual([
+      'r|*|a|id, x(id), y(id)|x#id',
+      'r|*|a|id, x(id), y(id)|y#id',
       'r|*|a|id, x(id), y(id)|@x',
       'r|*|a|id, x(id), y(id)|@y',
+      'r|*|b|id, x(id), y(id)|x#id',
+      'r|*|b|id, x(id), y(id)|y#id',
       'r|*|b|id, x(id), y(id)|@x',
       'r|*|b|id, x(id), y(id)|@y',
     ])

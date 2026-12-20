@@ -1,5 +1,5 @@
 import { FAILING_COVERAGE } from '../src'
-import { scan, selects } from './helpers'
+import { operands, scan, selects } from './helpers'
 
 // Round 39, one rule for the evidence that a value was held: it dominates. A value is `changed` when ANY binding it was
 // reached through is held (an object read again, exported, or another file's): every member base on the way, and every
@@ -280,7 +280,8 @@ describe('F4: a changed name or a narrowing operand is a warning, with no embed 
     }
   )
 
-  it('stays quiet for a discarded ordinary root filter that narrows nothing (control)', () => {
+  // round 64 (scope4 §3): the consumer looks up the column of a filter that narrows nothing too
+  it('warns at the held column of a discarded ordinary root filter that narrows nothing', () => {
     const r = inFunction([
       "const config = { col: 'message' as const }",
       "Object.assign(config, { col: 'id' })",
@@ -288,8 +289,10 @@ describe('F4: a changed name or a narrowing operand is a warning, with no embed 
       "q.neq(config.col, 'x')",
       'return await q.throwOnError()',
     ])
-    expect(escaped(r)).toEqual([])
+    expect(escaped(r)).toEqual([5])
     expect(failing(r)).toEqual([])
+    // the column as written is still planned for the strict lookup
+    expect(operands(r)).toContain('r|*|messages|id, actual:message|message')
   })
 
   it('stays quiet for a parameter column and for a column nothing else holds (control)', () => {

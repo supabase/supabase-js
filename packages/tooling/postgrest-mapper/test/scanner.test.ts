@@ -409,6 +409,7 @@ describe('operands', () => {
   })
 
   it('follows a const tree and skips what is not literal in an or tree', () => {
+    // round 64 (scope4 §1, structured or): a column written before a spread is a candidate, planned with a warning
     const r = scan(`
       const tree = [{ column: 'l', operator: 'eq', value: 1 }]
       supabase.from('t').select('a').or(tree)
@@ -422,7 +423,7 @@ describe('operands', () => {
         null,
       ])
     `)
-    expect(operands(r)).toEqual(['r|*|t|a|l'])
+    expect(operands(r)).toEqual(['r|*|t|a|l', 'r|*|t|b|p', 'r|*|t|b|q'])
   })
 
   it('records no column for a string or', () => {
@@ -530,14 +531,22 @@ describe('operands', () => {
     ])
   })
 
-  it('records the column of no order whose table is not one literal', () => {
+  // round 64 (scope4 §3): an order is planned on every table it may name, the root one kept
+  it('records the column of an order on each table it may name', () => {
     const r = scan(`
       supabase.from('t').select('a')
         .order('x', { referencedTable: c ? 'e' : 'f' })
         .order('y', { referencedTable: c ? '' : 'e' })
         .order('z', { referencedTable: dyn })
     `)
-    expect(operands(r)).toEqual(['r|*|t|a|y', 'r|*|t|a|@e', 'r|*|t|a|@f'])
+    expect(operands(r)).toEqual([
+      'r|*|t|a|e#x',
+      'r|*|t|a|f#x',
+      'r|*|t|a|e#y',
+      'r|*|t|a|y',
+      'r|*|t|a|@e',
+      'r|*|t|a|@f',
+    ])
   })
 
   it('reads an option written after a spread as definite, and one before it as unknown', () => {
@@ -615,7 +624,13 @@ describe('operands', () => {
         .filter('e.id', 'eq', 1, { referencedTable: '' })
         .order('x', { referencedTable: c ? '' : 'e' })
     `)
-    expect(operands(r)).toEqual(['r|*|t|a, e(id)|e.id', 'r|*|t|a, e(id)|x', 'r|*|t|a, e(id)|@e'])
+    // round 64 (scope4 §3): the order is planned on the embed too, the root entry kept
+    expect(operands(r)).toEqual([
+      'r|*|t|a, e(id)|e.id',
+      'r|*|t|a, e(id)|e#x',
+      'r|*|t|a, e(id)|x',
+      'r|*|t|a, e(id)|@e',
+    ])
     expect(r.operands.find((o) => o.operand === 'e.id')?.via).toBe('column')
   })
 
