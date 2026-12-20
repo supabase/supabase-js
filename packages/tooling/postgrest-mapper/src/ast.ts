@@ -1,3 +1,5 @@
+import { visitorKeys } from 'oxc-parser'
+
 // Minimal ESTree / TS-ESTree view of oxc-parser's AST, plus the lexical scopes the resolvers need.
 
 /** An AST node. oxc-parser's node types are a large union; the scanner reads a handful of fields by name. */
@@ -17,13 +19,20 @@ export interface Binding {
    */
   init?: Node
   /**
+   * The identifier that declares the variable (every `const`, `let`, `var`, parameter, loop variable, function and class,
+   * a name of a destructuring pattern included): what the scanner counts the reads of, and the writes through, since an
+   * initializer is shared by every name a pattern declares. Absent for an import and a namespace, which are read in the
+   * module they come from, and for a default export, which no name declares.
+   */
+  id?: Node
+  /**
    * What initialized the variable at run time, whatever `init` holds of it: the initializer of any `const`, `let` or `var`
    * (an annotated one, one with literal types and one with `as T` included), the expression a destructured name is read
-   * out of (a member of the initializer, `?? default` for a default), a declared function or class. `id` is the
-   * identifier that declares it, which is what a read counts against (`init` is shared by every name a pattern declares).
-   * Absent for what nothing in the program gives a value: a parameter, a loop variable, an import, a `let` without one.
+   * out of (a member of the initializer, `?? default` for a default), the default of a parameter, the element of the
+   * iterable of a `for...of`, a declared function or class, the expression of a default export. Absent for what nothing in
+   * the program gives a value: a parameter with no default, a `for...in` variable, an import, a `let` without one.
    */
-  source?: { node: Node; id: Node }
+  source?: Node
   /** declared with an explicit type annotation: the literal type is gone */
   annotated: boolean
   /** the scope the initializer is evaluated in */
@@ -74,8 +83,8 @@ export class Scope {
     return this.types.has(name) || (this.parent?.hasType(name) ?? false)
   }
 
-  declare(name: string, init?: Node, annotated = false, source?: Binding['source']): void {
-    this.bindings.set(name, { init, annotated, scope: this, source })
+  declare(name: string, id: Node, init?: Node, annotated = false, source?: Node): void {
+    this.bindings.set(name, { id, init, annotated, scope: this, source })
   }
 
   declareImport(name: string, specifier: string, imported: string): void {
@@ -163,16 +172,21 @@ function declareParam(scope: Scope, param: Node, constraints: ReadonlyMap<string
   let type = param.typeAnnotation?.typeAnnotation as Node | undefined
   const values = literalTypes(type)
   if (values) {
-    scope.declare(param.name, { type: LITERAL_TYPES, start: param.start, end: param.end, values })
+    scope.declare(param.name, param, {
+      type: LITERAL_TYPES,
+      start: param.start,
+      end: param.end,
+      values,
+    })
     return
   }
   if (type?.type === 'TSTypeReference' && type.typeName?.type === 'Identifier') {
     type = constraints.get(type.typeName.name as string) ?? type
   }
   if (isColumnListType(type, scope)) {
-    scope.declare(param.name, { type: COLUMN_LIST, start: param.start, end: param.end })
+    scope.declare(param.name, param, { type: COLUMN_LIST, start: param.start, end: param.end })
   } else {
-    scope.declare(param.name)
+    scope.declare(param.name, param)
   }
 }
 
@@ -193,6 +207,11 @@ function memberOf(from: Node, key: Node, computed: boolean): Node {
   }
 }
 
+/** An element of an array or an iterable, whichever: a numeric index is no key (`from[0]`, read as a computed one). */
+function elementOf(from: Node, index: number): Node {
+  return memberOf(from, { type: 'Literal', start: from.start, end: from.end, value: index }, true)
+}
+
 /**
  * The identifiers a pattern declares, each with the expression it takes its value from when `from`, the expression the
  * pattern destructures, is given: a member of it, `?? default` where the pattern has a default, and the whole of it for a
@@ -210,23 +229,24 @@ function bound(pattern: Node | null | undefined, from?: Node): { id: Node; from?
       )
     case 'ArrayPattern':
       return (pattern.elements as (Node | null)[]).flatMap((e, i) =>
-        bound(
-          e,
-          from &&
-            memberOf(from, { type: 'Literal', start: from.start, end: from.end, value: i }, true)
-        )
+        bound(e, from && elementOf(from, i))
       )
     case 'AssignmentPattern':
+      // a pattern with no expression to read (a parameter) is given what its default writes: that is what the names hold
+      // when nothing is passed. Precision loss: a value that is passed is unseen, so a name with a default is no more
+      // than that default.
       return bound(
         pattern.left,
-        from && {
-          type: 'LogicalExpression',
-          start: from.start,
-          end: from.end,
-          operator: '??',
-          left: from,
-          right: pattern.right,
-        }
+        from
+          ? {
+              type: 'LogicalExpression',
+              start: from.start,
+              end: from.end,
+              operator: '??',
+              left: from,
+              right: pattern.right,
+            }
+          : (pattern.right as Node)
       )
     case 'RestElement':
       return bound(pattern.argument, from)
@@ -244,13 +264,96 @@ export function patternIds(pattern: Node | null | undefined): Node[] {
 
 function declarePattern(scope: Scope, pattern: Node | null | undefined, from?: Node): void {
   for (const { id, from: source } of bound(pattern, from)) {
-    // `from` is null where the parser writes no initializer (`let { a }`, a parameter): no source, not a null one
-    scope.declare(id.name, undefined, false, source ? { node: source, id } : undefined)
+    scope.declare(id.name, id, undefined, false, source)
   }
 }
 
-/** Declares what the statements bind in `scope` itself (lexical declarations, functions, classes, imports). */
-export function declareStatements(scope: Scope, statements: readonly Node[]): void {
+/**
+ * Declares the variables of a declaration in `scope`. `from` is what a declaration that writes no initializer is given
+ * (the element of a `for...of`); a `const` that is an identifier with one carries it as its value too.
+ */
+function declareVariables(scope: Scope, declaration: Node, from?: Node): void {
+  for (const d of declaration.declarations as Node[]) {
+    const id = d.id as Node
+    // the parser writes `null` where there is no initializer (`let { a }`, a loop variable): no source, not a null one
+    const init = (d.init as Node | null) ?? undefined
+    const types =
+      declaration.kind === 'const' && id.type === 'Identifier'
+        ? literalTypes(id.typeAnnotation)
+        : undefined
+    if (types) {
+      // the declared type wins over the initializer (`const t: 'a' | 'b' = 'a'` is `'a' | 'b'`); what ran is the
+      // initializer, which `source` keeps
+      scope.declare(
+        id.name,
+        id,
+        { type: LITERAL_TYPES, start: id.start, end: id.end, values: types },
+        false,
+        init
+      )
+    } else if (declaration.kind === 'const' && id.type === 'Identifier' && init) {
+      scope.declare(id.name, id, init, id.typeAnnotation != null, init)
+    } else {
+      declarePattern(scope, id, init ?? from)
+    }
+  }
+}
+
+/** The nodes that are a function or a module of their own: a `var` below one is theirs, not the enclosing one's. */
+const VAR_SCOPES = new Set([
+  'FunctionDeclaration',
+  'FunctionExpression',
+  'ArrowFunctionExpression',
+  'TSDeclareFunction',
+  'ClassDeclaration',
+  'ClassExpression',
+  'StaticBlock',
+  'TSModuleBlock',
+])
+
+/**
+ * What a `for...in` or `for...of` declares its variable from: an element of the iterable, for `of` only. Precision loss:
+ * the element is whatever the iterable holds, so a variable that is read again is held where the iterable may hold an object.
+ */
+function loopElement(loop: Node): Node | undefined {
+  return loop.type === 'ForOfStatement' ? elementOf(loop.right as Node, 0) : undefined
+}
+
+/**
+ * Declares in `scope`, the scope of a function or a module, the `var`s the statements hold wherever they nest (a block, a
+ * branch, a loop, a `try`, a `switch`, a label, a loop header), since a `var` belongs to the function, not to the block it is
+ * written in. Not into a nested function, class or namespace: theirs. Block level functions are not hoisted: a module is
+ * strict, where they are block scoped. Precision loss: the initializer of a `var` is read from `scope`, where a name that
+ * only its block declares is not found, so such a `var` is opaque.
+ */
+function hoistVars(scope: Scope, node: Node): void {
+  if (VAR_SCOPES.has(node.type) || !/(Statement|Declaration|Clause|Case)$/.test(node.type)) return
+  if (node.type === 'VariableDeclaration') {
+    if (node.kind === 'var') declareVariables(scope, node)
+    return
+  }
+  if (node.type === 'ForInStatement' || node.type === 'ForOfStatement') {
+    const left = node.left as Node
+    if (left.type === 'VariableDeclaration' && left.kind === 'var') {
+      declareVariables(scope, left, loopElement(node))
+    }
+    return hoistVars(scope, node.body as Node)
+  }
+  for (const key of visitorKeys[node.type] ?? []) {
+    const child: unknown = node[key]
+    for (const c of Array.isArray(child) ? child : [child]) if (isNode(c)) hoistVars(scope, c)
+  }
+}
+
+/**
+ * Declares what the statements bind in `scope` itself (lexical declarations, functions, classes, imports). A `var` is not
+ * one of them but the function's: `hoist` says `scope` is the function's or the module's, which declares those of the
+ * statements too (`hoistVars`).
+ */
+export function declareStatements(scope: Scope, statements: readonly Node[], hoist = false): void {
+  if (hoist) {
+    for (const stmt of statements) hoistVars(scope, stmt)
+  }
   for (const raw of statements) {
     const stmt =
       (raw.type === 'ExportNamedDeclaration' || raw.type === 'ExportDefaultDeclaration') &&
@@ -259,32 +362,11 @@ export function declareStatements(scope: Scope, statements: readonly Node[]): vo
         : raw
     switch (stmt.type) {
       case 'VariableDeclaration':
-        for (const d of stmt.declarations as Node[]) {
-          const id = d.id as Node
-          const types =
-            stmt.kind === 'const' && id.type === 'Identifier'
-              ? literalTypes(id.typeAnnotation)
-              : undefined
-          const source = d.init ? { node: d.init as Node, id } : undefined
-          if (types) {
-            // the declared type wins over the initializer (`const t: 'a' | 'b' = 'a'` is `'a' | 'b'`); what ran is the
-            // initializer, which `source` keeps
-            scope.declare(
-              id.name,
-              { type: LITERAL_TYPES, start: id.start, end: id.end, values: types },
-              false,
-              source
-            )
-          } else if (stmt.kind === 'const' && id.type === 'Identifier' && d.init) {
-            scope.declare(id.name, d.init as Node, id.typeAnnotation != null, source)
-          } else {
-            declarePattern(scope, id, d.init as Node | undefined)
-          }
-        }
+        if (stmt.kind !== 'var') declareVariables(scope, stmt)
         break
       case 'FunctionDeclaration':
         if (stmt.id?.type === 'Identifier') {
-          scope.declare(stmt.id.name, undefined, false, { node: stmt, id: stmt.id })
+          scope.declare(stmt.id.name, stmt.id, undefined, false, stmt)
         }
         break
       case 'ClassDeclaration':
@@ -294,9 +376,10 @@ export function declareStatements(scope: Scope, statements: readonly Node[]): vo
         if (stmt.id?.type === 'Identifier') {
           scope.declare(
             stmt.id.name,
+            stmt.id,
             undefined,
             false,
-            stmt.type === 'ClassDeclaration' ? { node: stmt, id: stmt.id } : undefined
+            stmt.type === 'ClassDeclaration' ? stmt : undefined
           )
           scope.types.add(stmt.id.name)
         }
@@ -315,7 +398,7 @@ export function declareStatements(scope: Scope, statements: readonly Node[]): vo
             stmt.importKind === 'type' ||
             s.importKind === 'type'
           ) {
-            scope.declare(s.local.name)
+            scope.declare(s.local.name, s.local)
           } else if (s.type === 'ImportDefaultSpecifier') {
             scope.declareImport(s.local.name, specifier, 'default')
           } else if (s.type === 'ImportNamespaceSpecifier') {
@@ -337,14 +420,14 @@ export function declareStatements(scope: Scope, statements: readonly Node[]): vo
 /** The scope `node`'s children live in: a new one for scope-creating nodes, `parent` otherwise. */
 export function enterScope(node: Node, parent: Scope): Scope {
   switch (node.type) {
-    case 'Program': {
-      const s = new Scope(parent)
-      declareStatements(s, node.body)
-      return s
-    }
-    case 'BlockStatement':
+    case 'Program':
     case 'StaticBlock':
     case 'TSModuleBlock': {
+      const s = new Scope(parent)
+      declareStatements(s, node.body, true)
+      return s
+    }
+    case 'BlockStatement': {
       const s = new Scope(parent)
       declareStatements(s, node.body)
       return s
@@ -361,7 +444,11 @@ export function enterScope(node: Node, parent: Scope): Scope {
       }
       for (const p of node.params as Node[]) declareParam(s, p, constraints)
       if (node.type === 'FunctionExpression' && node.id?.type === 'Identifier') {
-        s.declare(node.id.name)
+        s.declare(node.id.name, node.id)
+      }
+      // the `var`s of the body are the function's, declared where its parameters are
+      if (node.body?.type === 'BlockStatement') {
+        for (const stmt of node.body.body as Node[]) hoistVars(s, stmt)
       }
       return s
     }
@@ -373,8 +460,9 @@ export function enterScope(node: Node, parent: Scope): Scope {
     case 'ForInStatement':
     case 'ForOfStatement': {
       const s = new Scope(parent)
-      if (node.left?.type === 'VariableDeclaration') {
-        for (const d of node.left.declarations as Node[]) declarePattern(s, d.id)
+      // a `var` is the function's (`hoistVars`)
+      if (node.left?.type === 'VariableDeclaration' && node.left.kind !== 'var') {
+        declareVariables(s, node.left, loopElement(node))
       }
       return s
     }

@@ -173,11 +173,13 @@ export function followConst(node: Node, scope: Scope, active = new Set<Binding>(
 }
 
 /**
- * How far a `const` is read, which is how far something else may reach what it holds: by the one use being resolved
- * only (`once`), by the file elsewhere too (`shared`), or by the world (`public`: an export, or a binding of another
- * file, which anything may read and change).
+ * How far a variable is read, which is how far something else may reach what it holds: by the one use being resolved
+ * only (`once`), by the file elsewhere too (`shared`), by the file's own visible write through it (`written`: an
+ * assignment to a member, `delete`, `Object.assign`, whatever the variable is, so also a parameter or a call result, whose
+ * value nothing else says), or by the world (`public`: an export, or a binding of another file or of no variable, which
+ * anything may read and change).
  */
-export type Reach = 'once' | 'shared' | 'public'
+export type Reach = 'once' | 'shared' | 'written' | 'public'
 
 /** How far the file reads the `const` a binding is, as the scanner counts the reads of a file */
 export type Access = (binding: Binding) => Reach
@@ -266,11 +268,16 @@ function proof(
   access: Access,
   { node: end, scope: endScope, followed, via }: Followed
 ): 'literal' | 'opaque' {
-  if (via === 'member') return directMember(node, scope)
+  if (via === 'member') return directMember(node, scope, access)
+  // the grammar is required, not assumed: a primitive is a proof through any variable the file declares and reads (a
+  // primitive does not change), an object through variables this use alone reads. A variable that records no declaration
+  // (a default export, an import) is neither, whatever else the scanner knows of it
   if (isPrimitive(end, endScope)) {
-    return followed.every((b) => access(b) !== 'public') ? 'literal' : 'opaque'
+    return followed.every((b) => ['once', 'shared'].includes(access(b))) ? 'literal' : 'opaque'
   }
-  return end.type === 'ObjectExpression' ? 'literal' : 'opaque'
+  return end.type === 'ObjectExpression' && followed.every((b) => access(b) === 'once')
+    ? 'literal'
+    : 'opaque'
 }
 
 /**
@@ -298,7 +305,7 @@ function mayBeObject(node: Node, scope: Scope, seen = new Set<Node>()): boolean 
       return mayBeObject(n.object, s, seen)
     case 'Identifier': {
       const b = s.resolve(n.name)
-      return b?.source !== undefined && mayBeObject(b.source.node, b.scope, seen)
+      return b?.source !== undefined && mayBeObject(b.source, b.scope, seen)
     }
     default:
       return false
@@ -371,12 +378,14 @@ function heldSource(
   // the variable's initializer at run time (`Binding.source`), not the one the proof follows: an annotated `const`, one
   // with literal types, a `let`, a destructured name and `as T` are no proof, and are as held as any other
   const b = node.type === 'Identifier' ? scope.resolve(node.name) : exportedBinding(node, scope)
+  // the file writes through it (`Reach`): held, whatever the scanner knows of what it holds (a parameter, a call result)
+  if (b && access(b) === 'written') return true
   if (b?.source) {
     const demands = seen.get(b) ?? new Set<string | undefined>()
     seen.set(b, demands)
     if (demands.has(demand)) return false
     demands.add(demand)
-    const init = b.source.node
+    const init = b.source
     return (
       (access(b) !== 'once' && mayBeObject(init, b.scope)) ||
       heldSource(init, b.scope, access, own, seen, demand)
@@ -421,13 +430,19 @@ function heldSource(
  * out of an object literal that is (b), not out of a member read: `literal`; any other member is `opaque`
  * (`provenProperty`).
  */
-function directMember(node: Node, scope: Scope): 'literal' | 'opaque' {
+function directMember(node: Node, scope: Scope, access: Access): 'literal' | 'opaque' {
   const member = unwrapValue(node)
   if (member.type !== 'MemberExpression') return 'opaque'
   const key = staticKey(member)
   if (key === undefined) return 'opaque'
   const object = followConst(member.object as Node, scope)
-  if (object.node.type !== 'ObjectExpression' || object.via === 'member') return 'opaque'
+  if (
+    object.node.type !== 'ObjectExpression' ||
+    object.via === 'member' ||
+    !object.followed.every((b) => access(b) === 'once')
+  ) {
+    return 'opaque'
+  }
   const p = provenProperty(object.node, object.scope, key)
   return p !== 'absent' && p !== 'unknown' && isPrimitive(p.value, p.scope) ? 'literal' : 'opaque'
 }
@@ -691,22 +706,26 @@ const FUNCTIONS = new Set([
 
 /**
  * Whether a value is no data the request sends, whatever the proof reads of it (`Binding.source`): a function or a class,
- * which the serialization drops, and an object with an explicit `toJSON`, which replaces it. Not the function body: it is
- * a maybe-key and a warning, as for a function written in place. Precision loss: a `toJSON` that a spread writes, and a
- * function behind `as T`, are not seen.
+ * which the serialization drops, and an object with an explicit `toJSON`, which replaces it, written in the object or
+ * copied by a spread of one (`spread`: a spread copies the properties of what it spreads, so only a `toJSON` counts, not a
+ * function that is spread). A name is read at what it holds, a namespace member at the export it names. Not the function
+ * body: it is a maybe-key and a warning, as for a function written in place. Precision loss: a function behind `as T` is
+ * not seen, and neither is a `toJSON` that a computed key, a call or a property of a parameter writes.
  */
-function callable(node: Node, scope: Scope, seen = new Set<Node>()): boolean {
+function callable(node: Node, scope: Scope, seen = new Set<Node>(), spread = false): boolean {
   const { node: n, scope: s } = followConst(node, scope)
   if (seen.has(n)) return false
   seen.add(n)
-  if (FUNCTIONS.has(n.type)) return true
+  if (FUNCTIONS.has(n.type)) return !spread
   if (n.type === 'ObjectExpression') {
-    return (n.properties as Node[]).some(
-      (p) => p.type === 'Property' && propertyKey(p, s) === 'toJSON'
+    return (n.properties as Node[]).some((p) =>
+      p.type === 'SpreadElement'
+        ? callable(p.argument as Node, s, seen, true)
+        : p.type === 'Property' && propertyKey(p, s) === 'toJSON'
     )
   }
-  const b = n.type === 'Identifier' ? s.resolve(n.name) : undefined
-  return b?.source !== undefined && callable(b.source.node, b.scope, seen)
+  const b = n.type === 'Identifier' ? s.resolve(n.name) : exportedBinding(n, s)
+  return b?.source !== undefined && callable(b.source, b.scope, seen, spread)
 }
 
 /**
