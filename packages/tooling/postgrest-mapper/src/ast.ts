@@ -39,11 +39,10 @@ export interface Binding {
    */
   partial?: true
   /**
-   * A `var` declared where it is hoisted (the function's or the module's scope) that is not yet known where it is written:
-   * `scope` is the hoisting scope until the walk reaches the declaration (`enterScope` moves it to the scope the
-   * initializer is evaluated in, a block's), so a discovery walk that reads it before is incomplete
+   * The initializers of the declarations of a `var` after its first (`var a = 1; if (f) { var a = 2 }`): one variable,
+   * which holds any of them, each evaluated in the scope it is written in
    */
-  hoisted?: true
+  redeclared?: { source: Node; scope: Scope }[]
   /** declared with an explicit type annotation: the literal type is gone */
   annotated: boolean
   /** the scope the initializer is evaluated in */
@@ -100,6 +99,7 @@ export class Scope {
     return this.types.has(name) || (this.parent?.hasType(name) ?? false)
   }
 
+  /** `evaluated` is the scope the initializer is evaluated in, when it is not this one (a `var` written in a block). */
   declare(
     name: string,
     id: Node,
@@ -107,17 +107,27 @@ export class Scope {
     annotated = false,
     source?: Node,
     partial = false,
-    hoisted = false
+    evaluated: Scope = this
   ): void {
     this.bindings.set(name, {
       id,
       init,
       annotated,
-      scope: this,
+      scope: evaluated,
       source,
       ...(partial ? { partial } : {}),
-      ...(hoisted ? { hoisted } : {}),
     })
+  }
+
+  /**
+   * A `var` this scope already holds, declared again: its initializer is one more value the variable may hold
+   * (`Binding.redeclared`). `false` when the scope holds none of that name.
+   */
+  redeclare(name: string, source: Node | undefined, evaluated: Scope): boolean {
+    const b = this.bindings.get(name)
+    if (!b) return false
+    if (source) (b.redeclared ??= []).push({ source, scope: evaluated })
+    return true
   }
 
   declareImport(name: string, specifier: string, imported: string): void {
@@ -287,6 +297,8 @@ function bound(pattern: Node | null | undefined, from?: Node): { id: Node; from?
               operator: '??',
               left: from,
               right: pattern.right,
+              // a default the pattern writes, not a logical expression of the program: discovery reads both sides
+              default: true,
             }
           : (pattern.right as Node)
       )
@@ -304,24 +316,26 @@ export function patternIds(pattern: Node | null | undefined): Node[] {
   return bound(pattern).map((b) => b.id)
 }
 
+/** `evaluated`: a `var` hoisted into `scope` from the scope its initializer is evaluated in (`hoistVars`). */
 function declarePattern(
   scope: Scope,
   pattern: Node | null | undefined,
   from?: Node,
   partial = false,
-  hoisted = false
+  evaluated?: Scope
 ): void {
   for (const { id, from: source } of bound(pattern, from)) {
-    scope.declare(id.name, id, undefined, false, source, partial, hoisted)
+    if (evaluated && scope.redeclare(id.name, source, evaluated)) continue
+    scope.declare(id.name, id, undefined, false, source, partial, evaluated)
   }
 }
 
 /**
  * Declares the variables of a declaration in `scope`. `from` is what a declaration that writes no initializer is given
- * (the element of a `for...of`); a `const` that is an identifier with one carries it as its value too. `hoisted`: a `var`
- * that `scope` is not the scope written in (`Binding.hoisted`).
+ * (the element of a `for...of`); a `const` that is an identifier with one carries it as its value too. `evaluated`: a
+ * `var`, hoisted from the scope its initializer is evaluated in.
  */
-function declareVariables(scope: Scope, declaration: Node, from?: Node, hoisted = false): void {
+function declareVariables(scope: Scope, declaration: Node, from?: Node, evaluated?: Scope): void {
   for (const d of declaration.declarations as Node[]) {
     const id = d.id as Node
     // the parser writes `null` where there is no initializer (`let { a }`, a loop variable): no source, not a null one
@@ -343,7 +357,7 @@ function declareVariables(scope: Scope, declaration: Node, from?: Node, hoisted 
     } else if (declaration.kind === 'const' && id.type === 'Identifier' && init) {
       scope.declare(id.name, id, init, id.typeAnnotation != null, init)
     } else {
-      declarePattern(scope, id, init ?? from, false, hoisted)
+      declarePattern(scope, id, init ?? from, false, evaluated)
     }
   }
 }
@@ -366,7 +380,7 @@ const VAR_SCOPES = new Set([
 
 /**
  * What a `for...in` or `for...of` declares its variable from: an element of the iterable, for `of` only, marked `loop`:
- * every element, not the first (`writtenValues`). Precision loss: the element is whatever the iterable holds, so a
+ * every element, not the first (`discover`). Precision loss: the element is whatever the iterable holds, so a
  * variable that is read again is held where the iterable may hold an object.
  */
 function loopElement(loop: Node): Node | undefined {
@@ -379,45 +393,29 @@ function loopElement(loop: Node): Node | undefined {
  * Declares in `scope`, the scope of a function or a module, the `var`s the statements hold wherever they nest (a block, a
  * branch, a loop, a `try`, a `switch`, a label, a loop header), since a `var` belongs to the function, not to the block it is
  * written in. Not into a nested function, class or namespace: theirs. Block level functions are not hoisted: a module is
- * strict, where they are block scoped. `written` says `scope` is also the lexical scope of `node` (a statement of a
- * module's own list): elsewhere the initializer is evaluated in the block the `var` is written in, which `scope` does not
- * see, so the `var` is `hoisted` until the walk reaches it (`enterScope`).
+ * strict, where they are block scoped. `lexical` is the scope `node` is written in: the initializer of a `var` is evaluated
+ * in the block it is written in, which this builds as the walk does (`enterScope`), so every binding has its initializer's
+ * scope when it is declared, whichever module or use reads it first. A `var` declared again is one variable
+ * (`Scope.redeclare`).
  */
-function hoistVars(scope: Scope, node: Node, written = false): void {
+function hoistVars(scope: Scope, node: Node, lexical: Scope): void {
   if (VAR_SCOPES.has(node.type) || !/(Statement|Declaration|Clause|Case)$/.test(node.type)) return
   if (node.type === 'VariableDeclaration') {
-    if (node.kind === 'var') declareVariables(scope, node, undefined, !written)
+    if (node.kind === 'var') declareVariables(scope, node, undefined, lexical)
     return
   }
+  const inner = enterScope(node, lexical)
   if (node.type === 'ForInStatement' || node.type === 'ForOfStatement') {
     const left = node.left as Node
     if (left.type === 'VariableDeclaration' && left.kind === 'var') {
-      declareVariables(scope, left, loopElement(node), !written)
+      declareVariables(scope, left, loopElement(node), inner)
     }
-    return hoistVars(scope, node.body as Node)
+    return hoistVars(scope, node.body as Node, inner)
   }
-  // `export var` is a statement of the list it is written in
-  const exported = written && node.type.startsWith('Export')
   for (const key of visitorKeys[node.type] ?? []) {
     const child: unknown = node[key]
     for (const c of Array.isArray(child) ? child : [child]) {
-      if (isNode(c)) hoistVars(scope, c, exported)
-    }
-  }
-}
-
-/**
- * Where the walk reaches a `var` (`enterScope`), the scope its initializer is evaluated in: the binding `hoistVars`
- * declared for it is no longer `hoisted`. Only the binding this declaration declares (`Binding.id`), never a same-named
- * one of an enclosing scope.
- */
-function placeVars(declaration: Node, scope: Scope): void {
-  for (const d of declaration.declarations as Node[]) {
-    for (const id of patternIds(d.id as Node)) {
-      const b = scope.lookup(id.name as string)
-      if (b?.id !== id) continue
-      b.scope = scope
-      delete b.hoisted
+      if (isNode(c)) hoistVars(scope, c, childScope(node, key, inner, lexical))
     }
   }
 }
@@ -429,7 +427,7 @@ function placeVars(declaration: Node, scope: Scope): void {
  */
 export function declareStatements(scope: Scope, statements: readonly Node[], hoist = false): void {
   if (hoist) {
-    for (const stmt of statements) hoistVars(scope, stmt, true)
+    for (const stmt of statements) hoistVars(scope, stmt, scope)
   }
   for (const raw of statements) {
     const stmt =
@@ -552,9 +550,6 @@ export function enterScope(node: Node, parent: Scope): Scope {
       )
       return s
     }
-    case 'VariableDeclaration':
-      if (node.kind === 'var') placeVars(node, parent)
-      return parent
     default:
       return parent
   }
@@ -571,7 +566,8 @@ export function childScope(node: Node, key: string, scope: Scope, outer: Scope):
   if (node.type === 'SwitchStatement' && key === 'discriminant') return outer
   if (key === 'body' && FUNCTIONS.has(node.type) && node.body?.type === 'BlockStatement') {
     const vars = new Scope(scope)
-    for (const stmt of node.body.body as Node[]) hoistVars(vars, stmt)
+    const body = enterScope(node.body as Node, vars)
+    for (const stmt of node.body.body as Node[]) hoistVars(vars, stmt, body)
     return vars
   }
   return scope
