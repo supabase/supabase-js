@@ -27,6 +27,7 @@ import {
   argumentKeys,
   classify,
   explainUnresolved,
+  exportAlternatives,
   followConst,
   isPrimitive,
   isUndefinedLiteral,
@@ -157,6 +158,14 @@ function selectValues(
       const a = selectValues(node.consequent as Node, s, active)
       const b = a && selectValues(node.alternate as Node, s, active)
       return a && b ? union([a, b]) : undefined
+    }
+    // a namespace member whose key names several exports (`columns[key]`): each export is a selection of its own, as an
+    // alternative of a conditional is (`exportAlternatives`: the one mechanism `resolveStrings` reads them with)
+    if (node.type === 'MemberExpression') {
+      const alternatives = exportAlternatives(node, s, active, true, (init, scope) =>
+        selectValues(init, scope, active)
+      )
+      if (alternatives) return alternatives
     }
     return resolveStrings(node, s, active)
   } finally {
@@ -652,7 +661,7 @@ function optionsEvidence(
   // `true` too, and so is a destructured or `let` name written `true`: each warns
   const candidate = objectProperty(options, scope, 'get', true)
   const candidateNode =
-    typeof candidate === 'object' ? writtenValue(candidate.value, candidate.scope) : undefined
+    typeof candidate === 'object' ? writtenValue(candidate.value, candidate.scope).node : undefined
   return {
     methods: [...methods].sort(),
     unstable:
@@ -674,18 +683,51 @@ function optionsEvidence(
 
 /**
  * What a value was written as, for discovery: where `followConst` follows (an annotated `const` too), and from a name it
- * does not follow (one that is destructured, or a `let`) what it was given (`Binding.source`), whether or not anything
- * proves it still holds that. A candidate, never a proof.
+ * does not follow (one that is destructured, or a `let`) what it was given (`Binding.source`), and from a numeric
+ * index (a tuple's element, `const [read] = [true]`: no key `followConst` follows) the element of the array it reads,
+ * whether or not anything proves it still holds that. A candidate, never a proof. Precision loss: an index past a spread,
+ * a hole or an array that is no literal ends the walk at the member, which is no candidate.
  */
-function writtenValue(node: Node, scope: Scope): Node {
-  const seen = new Set<Binding>()
+function writtenValue(
+  node: Node,
+  scope: Scope,
+  seen = new Set<Binding | Node>()
+): { node: Node; scope: Scope } {
   let end = followConst(node, scope, new Set(), true)
   for (;;) {
-    const b = end.node.type === 'Identifier' ? end.scope.resolve(end.node.name) : undefined
-    if (!b?.source || seen.has(b)) return end.node
-    seen.add(b)
-    end = followConst(b.source, b.scope, new Set(), true)
+    let next: { node: Node; scope: Scope } | undefined
+    if (end.node.type === 'Identifier') {
+      const b = end.scope.resolve(end.node.name)
+      if (b?.source && !seen.has(b)) {
+        seen.add(b)
+        next = { node: b.source, scope: b.scope }
+      }
+    } else if (end.node.type === 'MemberExpression' && !seen.has(end.node)) {
+      seen.add(end.node)
+      next = writtenElement(end.node, end.scope, seen)
+    }
+    if (!next) return end
+    end = followConst(next.node, next.scope, new Set(), true)
   }
+}
+
+/** The element `array[i]` reads when `array` is written as an array literal and nothing before `i` shifts the index. */
+function writtenElement(
+  member: Node,
+  scope: Scope,
+  seen: Set<Binding | Node>
+): { node: Node; scope: Scope } | undefined {
+  const index = (member.property as Node).value
+  if (!member.computed || typeof index !== 'number' || !Number.isInteger(index) || index < 0) {
+    return undefined
+  }
+  const array = writtenValue(member.object as Node, scope, seen)
+  if (array.node.type !== 'ArrayExpression') return undefined
+  const elements = array.node.elements as (Node | null)[]
+  const element = elements[index]
+  return element && !elements.slice(0, index + 1).some((e) => e?.type === 'SpreadElement')
+    ? { node: element, scope: array.scope }
+    : undefined
 }
 
 /**
@@ -948,9 +990,23 @@ export class FileScanner {
     return chain
   }
 
-  /** The chain a variable holds: the builder it was initialized with, when the scanner follows it (not an annotated one). */
+  /**
+   * Whether a variable is declared in a module that no walk covers (`'foreign'`, `Chain.held`): nothing warns there, so
+   * what it holds is read, and warned, at its use here.
+   */
+  private isUnwalked(b: Binding): boolean {
+    const file = b.scope.file
+    return file !== undefined && file !== this.fileName && !this.walked.has(file)
+  }
+
+  /**
+   * The chain a variable holds: the builder it was initialized with, when the scanner follows it. An annotated one is not
+   * followed (the walk of its own file warns where the annotation hides the builder), except in a module no walk covers: the
+   * annotation keeps the evidence there as it does not for the unannotated alias, which warns at each use here
+   * (`checkUse`). Precision loss: an annotated alias of a builder in such a module warns at its uses, as the plain one does.
+   */
   private chainOfBinding(b: Binding | undefined): Chain {
-    if (!b?.init || b.annotated || this.aliasing.has(b.init)) return EMPTY
+    if (!b?.init || (b.annotated && !this.isUnwalked(b)) || this.aliasing.has(b.init)) return EMPTY
     this.aliasing.add(b.init)
     try {
       return this.chainOf(b.init, b.scope)
@@ -983,7 +1039,7 @@ export class FileScanner {
     if (namespace === undefined) return undefined
     const bindings = memberKeys(member, scope)
       .map((key) => scope.host?.exportOf(namespace, key))
-      .filter((b): b is Binding => !!b?.init && !b.annotated)
+      .filter((b): b is Binding => !!b?.init && (!b.annotated || this.isUnwalked(b)))
     if (bindings.length === 0) return undefined
     return {
       bindings,
@@ -1259,7 +1315,7 @@ export class FileScanner {
       if (
         node.type === 'MemberExpression' &&
         (this.namespaceMember(node, s)?.bindings.length ?? 0) > 1 &&
-        resolveStrings(node, s) !== undefined
+        selectValues(node, s, active) !== undefined
       ) {
         return {
           reason:
@@ -1449,8 +1505,7 @@ export class FileScanner {
     if (!chain.root) return
     // a request of a module the scan does not walk is reported at its use whether or not its names resolve: no walk of that
     // module does. Any other request whose names do not resolve is reported where it is made (`unresolved-relation`)
-    const file = binding?.scope.file
-    const unwalked = file !== undefined && file !== this.fileName && !this.walked.has(file)
+    const unwalked = binding !== undefined && this.isUnwalked(binding)
     if (!chain.root.names && !(unwalked && chain.request)) return
     const what = chain.root.names?.join(' | ') ?? 'a relation or function the scan does not resolve'
     const how =

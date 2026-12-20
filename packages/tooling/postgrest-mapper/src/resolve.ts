@@ -334,6 +334,17 @@ export function classify(node: Node, scope: Scope, access: Access): Classified {
   const kind = heldSource(node, scope, access, own)
     ? 'changed'
     : proof(node, scope, access, followed)
+  // The cut withholds a proof, never a recoverable candidate: where it ended the chain at a member whose key is held, the
+  // object the key resolves to is still the one planning reads (`argumentKeys`: `values[choice.key]` plans the keys of the
+  // export it names, and warns, as the member does). The grade is the member's (`changed`, above). Precision loss: a
+  // property value that is an object export read through a held key is planned as written, sent for sure, where the cut
+  // member was one that may be absent; the key's warning is the same either way (`mayBeObject`)
+  if (kind === 'changed' && end.type === 'MemberExpression') {
+    const open = followConst(node, scope)
+    if (open.node.type === 'ObjectExpression') {
+      return { kind, node: open.node, scope: open.scope, via: open.via, asConst: open.asConst }
+    }
+  }
   return { kind, node: end, scope: endScope, via, asConst }
 }
 
@@ -620,15 +631,18 @@ export function union(parts: string[][]): string[] | undefined {
  * product of their values; more than `MAX_RESOLVED_VALUES` strings count as unresolved, a type of literals (a
  * `const` or a parameter annotated with them) included. Concatenation (`a + b`,
  * `.join()`) is not resolved: TypeScript has no literal type for it.
+ * `annotated` reads an annotated `const` at the candidate it was initialized with (`const key: string = 'toJSON'`), which
+ * keeps no literal type: for a caller that only discovers (`mayBeHook`, `selectValues`), never one that proves.
  */
 export function resolveStrings(
   node: Node,
   scope: Scope,
-  active = new Set<Binding>()
+  active = new Set<Binding>(),
+  annotated = false
 ): string[] | undefined {
-  const { node: n, scope: s, followed } = followConst(node, scope, active)
+  const { node: n, scope: s, followed } = followConst(node, scope, active, annotated)
   try {
-    return resolveFollowed(n, s, active)
+    return resolveFollowed(n, s, active, annotated)
   } finally {
     // a stack, not a visited set: `flag ? q : q` resolves `q` twice
     for (const b of followed) active.delete(b)
@@ -636,15 +650,56 @@ export function resolveStrings(
 }
 
 /** A template substitution's values: a resolvable string, or a number or boolean literal (`${1}`). */
-function substitution(node: Node, scope: Scope, active: Set<Binding>): string[] | undefined {
-  const { node: n } = followConst(node, scope)
+function substitution(
+  node: Node,
+  scope: Scope,
+  active: Set<Binding>,
+  annotated: boolean
+): string[] | undefined {
+  const { node: n } = followConst(node, scope, undefined, annotated)
   if (n.type === 'Literal' && (typeof n.value === 'number' || typeof n.value === 'boolean')) {
     return [String(n.value)]
   }
-  return resolveStrings(node, scope, active)
+  return resolveStrings(node, scope, active, annotated)
 }
 
-function resolveFollowed(n: Node, s: Scope, active: Set<Binding>): string[] | undefined {
+/**
+ * The values of a namespace member whose key names several exports (`followConst` follows one): those of each of them
+ * (`read`), as those of the alternatives of a conditional. The one mechanism of the readers that resolve strings
+ * (`resolveStrings`) and selections (`selectValues`: `undefined` is the star there). Precision loss: an export that is
+ * not read (`read` leaves it unresolved), or that the module does not have, leaves the member unresolved.
+ */
+export function exportAlternatives(
+  member: Node,
+  scope: Scope,
+  active: Set<Binding>,
+  annotated: boolean,
+  read: (init: Node, scope: Scope) => string[] | undefined
+): string[] | undefined {
+  const named = namedExports(member, scope, active)
+  if (named.length < 2) return undefined
+  const values: string[][] = []
+  for (const b of named) {
+    const found = b?.init && (annotated || !b.annotated) && !active.has(b) ? b : undefined
+    if (!found) return undefined
+    active.add(found)
+    try {
+      const strings = read(found.init as Node, found.scope)
+      if (!strings) return undefined
+      values.push(strings)
+    } finally {
+      active.delete(found)
+    }
+  }
+  return union(values)
+}
+
+function resolveFollowed(
+  n: Node,
+  s: Scope,
+  active: Set<Binding>,
+  annotated: boolean
+): string[] | undefined {
   switch (n.type) {
     case LITERAL_TYPES:
       return n.values.length > MAX_RESOLVED_VALUES ? undefined : (n.values as string[])
@@ -660,37 +715,21 @@ function resolveFollowed(n: Node, s: Scope, active: Set<Binding>): string[] | un
         out = out.map((prefix) => prefix + cooked)
         const expression = expressions[i]
         if (!expression) continue
-        const values = substitution(expression, s, active)
+        const values = substitution(expression, s, active, annotated)
         if (!values || out.length * values.length > MAX_RESOLVED_VALUES) return undefined
         out = out.flatMap((prefix) => values.map((v) => prefix + v))
       }
       return [...new Set(out)]
     }
     case 'ConditionalExpression': {
-      const a = resolveStrings(n.consequent, s, active)
-      const b = a && resolveStrings(n.alternate, s, active)
+      const a = resolveStrings(n.consequent, s, active, annotated)
+      const b = a && resolveStrings(n.alternate, s, active, annotated)
       return a && b ? union([a, b]) : undefined
     }
-    // a namespace member whose key names several exports (`followConst` follows one): the strings of each of them, as
-    // those of the alternatives of a conditional. Precision loss: one that is no string, or none, leaves it unresolved
-    case 'MemberExpression': {
-      const named = namedExports(n, s, active)
-      if (named.length < 2) return undefined
-      const values: string[][] = []
-      for (const b of named) {
-        const found = b?.init && !b.annotated && !active.has(b) ? b : undefined
-        if (!found) return undefined
-        active.add(found)
-        try {
-          const strings = resolveStrings(found.init as Node, found.scope, active)
-          if (!strings) return undefined
-          values.push(strings)
-        } finally {
-          active.delete(found)
-        }
-      }
-      return union(values)
-    }
+    case 'MemberExpression':
+      return exportAlternatives(n, s, active, annotated, (init, scope) =>
+        resolveStrings(init, scope, active, annotated)
+      )
     default:
       return undefined
   }
@@ -717,7 +756,7 @@ export function explainUnresolved(node: Node, scope: Scope, depth = 0): string {
     }
     case 'TemplateLiteral': {
       for (const e of n.expressions as Node[]) {
-        if (!substitution(e, s, new Set())) {
+        if (!substitution(e, s, new Set(), false)) {
           return `a template substitution: ${explainUnresolved(e, s, depth + 1)}`
         }
       }
@@ -896,11 +935,12 @@ function callable(
 /**
  * Whether a property may be named `toJSON`: it is written so, or a computed key may name it (`resolveStrings`: any of the
  * finite alternatives of the key, not only a key that names exactly one string, which `propertyKey` requires). Hook
- * detection only: the visible evidence of a hook is a warning, whichever alternative the key holds.
+ * detection only: the visible evidence of a hook is a warning, whichever alternative the key holds. An annotated key
+ * (`const key: string = 'toJSON'`) is read at its initializer: the annotation hides no hook the code shows.
  */
 function mayBeHook(p: Node, scope: Scope): boolean {
   return p.computed
-    ? (resolveStrings(p.key as Node, scope)?.includes('toJSON') ?? false)
+    ? (resolveStrings(p.key as Node, scope, undefined, true)?.includes('toJSON') ?? false)
     : propertyKey(p, scope) === 'toJSON'
 }
 

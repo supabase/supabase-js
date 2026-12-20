@@ -20,7 +20,7 @@ export interface ParsedModule {
 
 type ExportEntry =
   | { kind: 'local'; local: string }
-  | { kind: 'default'; node: Node }
+  | { kind: 'default'; node: Node; binding?: Binding }
   | { kind: 'from'; specifier: string; name: string }
 
 interface ExportTable {
@@ -161,8 +161,15 @@ export class ModuleGraph implements ModuleHost {
       const scope = this.moduleScope(file)
       switch (entry.kind) {
         case 'default':
-          // no variable declares it, so no read of the file counts (`reachIn`: public); `source` is what it holds
-          return { init: entry.node, annotated: false, scope, source: entry.node }
+          // no variable declares it, so no read of the file counts (`reachIn`: public); `source` is what it holds.
+          // One identity per export: the `active` guards of the resolvers are sets of Bindings, so a default export
+          // that reads itself (through another module) must meet the same Binding again to end the walk.
+          return (entry.binding ??= {
+            init: entry.node,
+            annotated: false,
+            scope,
+            source: entry.node,
+          })
         case 'local': {
           const b = scope.lookup(entry.local)
           return b?.imported ? this.resolveImport(b) : b
