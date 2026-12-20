@@ -54,7 +54,6 @@ describe('a parameter annotated with string literal types', () => {
     const r = scan(`
       type Col = 'a' | 'b'
       function optional(t?: 'a' | 'b') { supabase.from(t) }
-      function withDefault(t: 'a' | 'b' = 'a') { supabase.from(t) }
       function wide(t: string) { supabase.from(t) }
       function mixed(t: 'a' | string) { supabase.from(t) }
       function nullable(t: 'a' | undefined) { supabase.from(t) }
@@ -66,7 +65,8 @@ describe('a parameter annotated with string literal types', () => {
       function number(t: 1 | 2) { supabase.from(t) }
     `)
     expect(r.selects).toEqual([])
-    expect(kinds(r)).toEqual(Array(11).fill('unresolved-relation'))
+    // round 60: a defaulted parameter of literal types resolves as an annotated one (scanner-r60p F5)
+    expect(kinds(r)).toEqual(Array(10).fill('unresolved-relation'))
   })
 
   it('stops at an inner binding of the same name', () => {

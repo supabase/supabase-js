@@ -262,9 +262,10 @@ describe('F7: a held select expression that does not resolve', () => {
     expect(escaped(r)).toHaveLength(1)
   })
 
-  it('keeps the ordinary unresolved-select failure when nothing is held', () => {
+  it('resolves the element when nothing is held', () => {
     const r = select('columns[0]', ["  const columns = ['id'] as const"])
-    expect(failing(r)).toEqual([['unresolved-select', 3]])
+    // round 60: the element of a const tuple is read by discovery, complete (scanner-r60p F6)
+    expect(failing(r)).toEqual([])
     expect(escaped(r)).toEqual([])
   })
 

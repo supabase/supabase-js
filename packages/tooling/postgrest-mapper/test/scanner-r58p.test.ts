@@ -212,7 +212,8 @@ describe('F4: the object a held key names is contents, not presence', () => {
       ],
       { 'values.ts': 'export const payload = { n: 1, extra: 2 }' }
     )
-    expect(selects(r)).toEqual(['f|*|s119_wide(extra,n):POST|*'])
+    // round 60: an argument recovered through a held key keeps every key set planned (scanner-r60p F3)
+    expect(selects(r)).toEqual(['f|*|s119_wide(extra,n):POST|*', 'f|*|s119_wide(?):POST|*'])
     expect(escaped(r)).toEqual([5])
   })
 })
@@ -380,7 +381,10 @@ describe('F10: the active path survives the probe of a template substitution', (
       ],
       { 'columns.ts': "export const compact = 'username'" }
     )
-    expect(failing(r)).toEqual([['unresolved-select', 4]])
+    // round 60: the key is incomplete, the export it names is planned and the key warns (scanner-r60p F5)
+    expect(failing(r)).toEqual([])
+    expect(selects(r)).toEqual(['r|*|users|username'])
+    expect(escaped(r)).toEqual([4])
   })
 
   it('resolves a substitution of another key that reads the namespace (control)', () => {

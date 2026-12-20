@@ -200,7 +200,7 @@ describe('string resolution', () => {
     expect(r.coverage.map((c) => c.kind)).toEqual(['unresolved-select'])
   })
 
-  it('leaves identifiers, calls, concatenation and let unresolved, and plans an annotated const with a warning', () => {
+  it('leaves identifiers, calls and concatenation unresolved, and plans an annotated const and a let with a warning', () => {
     const r = scan(`
       let a = 'x'
       const b: string = 'y'
@@ -210,17 +210,20 @@ describe('string resolution', () => {
       supabase.from('t').select(a)
       supabase.from('t').select(b)
     `)
-    // the annotated const is discovered as initialized (never proven): its unresolved select is a warning now
-    expect(r.selects.map((x) => x.select)).toEqual(['y'])
+    // the annotated const is discovered as initialized (never proven): its unresolved select is a warning now; so is
+    // the `let`, read at what it was written as (round 60: discovery keeps the initializer, the call sees `string`)
+    expect(r.selects.map((x) => x.select)).toEqual(['x', 'y'])
     expect(r.coverage.map((c) => c.kind)).toEqual([
-      ...Array(4).fill('unresolved-select'),
+      ...Array(3).fill('unresolved-select'),
+      'escaped-builder',
       'escaped-builder',
     ])
   })
 
   it('leaves a conditional with an unresolvable branch unresolved', () => {
     const r = scan(`supabase.from('t').select(cond ? 'a' : other)`)
-    expect(r.selects).toEqual([])
+    // round 60: discovery plans the alternative it resolves; the incomplete select still fails
+    expect(r.selects.map((x) => x.select)).toEqual(['a'])
     expect(r.coverage.map((c) => c.kind)).toEqual(['unresolved-select'])
   })
 

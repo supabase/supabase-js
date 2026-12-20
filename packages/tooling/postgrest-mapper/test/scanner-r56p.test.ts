@@ -54,7 +54,8 @@ describe('F2: a held computed key keeps the object it names for planning', () =>
 
   it('plans the keys of the exported object and warns at the argument (the witness)', () => {
     const r = rpc('values[choice.key]')
-    expect(selects(r)).toEqual([`f|*|${FUNCTION}(extra,n):POST|*`])
+    // round 60: an argument recovered through a held key keeps every key set planned (scanner-r60p F3)
+    expect(selects(r)).toEqual([`f|*|${FUNCTION}(extra,n):POST|*`, `f|*|${FUNCTION}(?):POST|*`])
     expect(escaped(r)).toEqual([line()])
     expect(failing(r)).toEqual([])
   })
@@ -62,7 +63,7 @@ describe('F2: a held computed key keeps the object it names for planning', () =>
   it('plans the keys through an alias of the member', () => {
     const setup = ['const args = values[choice.key]']
     const r = rpc('args', setup)
-    expect(selects(r)).toEqual([`f|*|${FUNCTION}(extra,n):POST|*`])
+    expect(selects(r)).toEqual([`f|*|${FUNCTION}(extra,n):POST|*`, `f|*|${FUNCTION}(?):POST|*`])
     expect(escaped(r)).toEqual([line(setup)])
     expect(failing(r)).toEqual([])
   })
