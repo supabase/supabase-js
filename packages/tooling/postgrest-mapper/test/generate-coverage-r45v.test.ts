@@ -107,24 +107,6 @@ export async function load({ p } = opts) {
     expect(out.keys).toEqual(["'p'", 'never'])
   })
 
-  it('plans both key sets and warns at a parameter that is written', async () => {
-    const out = await run({
-      'src/app.ts': `import { supabase } from './client'
-export async function load(opts: { p?: number }) {
-  Object.assign(opts, { p: undefined })
-  return await ${read('opts.p')}
-}
-`,
-    })
-    expect(out.findings).toEqual([])
-    expect(out.warnings).toEqual([
-      expect.stringMatching(
-        /^src\/app.ts.* escaped-builder: the argument object of s106_pick may change/
-      ),
-    ])
-    expect(out.keys).toEqual(["'p'", 'never'])
-  })
-
   it('stays quiet at a parameter that is only read (control)', async () => {
     const out = await run({
       'src/app.ts': `import { supabase } from './client'

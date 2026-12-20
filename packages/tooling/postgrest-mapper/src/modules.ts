@@ -211,9 +211,10 @@ export class ModuleGraph implements ModuleHost {
           break
         case 'ExportDefaultDeclaration': {
           const d = stmt.declaration as Node
-          if (d.type === 'FunctionDeclaration' || d.type === 'ClassDeclaration') {
-            if (d.id) table.named.set('default', { kind: 'local', local: d.id.name })
+          if (d.id && (d.type === 'FunctionDeclaration' || d.type === 'ClassDeclaration')) {
+            table.named.set('default', { kind: 'local', local: d.id.name })
           } else {
+            // an anonymous function or class is no local: it is the expression itself (`callable` reads it)
             table.named.set('default', { kind: 'default', node: d })
           }
           break

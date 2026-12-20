@@ -239,7 +239,8 @@ describe('F12: a callable value is not sent', () => {
         "supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n: 1, extra() { return 2 } })"
       )
     )
-    expect(targetOf(r)).toMatchObject({ keys: ['extra', 'n'], maybe: ['extra'] })
+    // round 48 (scope2 D): an object with a method is no plain data, so no key of it is proven present (`isPlain`)
+    expect(targetOf(r)).toMatchObject({ keys: ['extra', 'n'], maybe: ['extra', 'n'] })
     expect(escaped(r)).toEqual([1])
   })
 

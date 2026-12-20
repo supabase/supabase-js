@@ -174,12 +174,10 @@ export function followConst(node: Node, scope: Scope, active = new Set<Binding>(
 
 /**
  * How far a variable is read, which is how far something else may reach what it holds: by the one use being resolved
- * only (`once`), by the file elsewhere too (`shared`), by the file's own visible write through it (`written`: an
- * assignment to a member, `delete`, `Object.assign`, whatever the variable is, so also a parameter or a call result, whose
- * value nothing else says), or by the world (`public`: an export, or a binding of another file or of no variable, which
- * anything may read and change).
+ * only (`once`), by the file elsewhere too (`shared`), or by the world (`public`: an export, or a binding of another file
+ * or of no variable, which anything may read and change). A write is a read of the variable, whatever it writes through.
  */
-export type Reach = 'once' | 'shared' | 'written' | 'public'
+export type Reach = 'once' | 'shared' | 'public'
 
 /** How far the file reads the `const` a binding is, as the scanner counts the reads of a file */
 export type Access = (binding: Binding) => Reach
@@ -240,6 +238,8 @@ export function isUndefinedLiteral(node: Node, scope: Scope): boolean {
  * the question most of them have.
  * Precision loss: an object read again is `changed` though the read may not change it, and an exported or imported
  * primitive, an array or a nested member is `opaque` though it cannot change.
+ * Trust boundary: a value is as TypeScript types it, and a value the scanner does not see (`opaque`) is assumed to serialize
+ * ordinarily (`callable`); a `literal` needs positive evidence (plain data, one read), never the absence of a visible write.
  */
 export interface Classified {
   kind: 'literal' | 'changed' | 'opaque'
@@ -275,9 +275,28 @@ function proof(
   if (isPrimitive(end, endScope)) {
     return followed.every((b) => ['once', 'shared'].includes(access(b))) ? 'literal' : 'opaque'
   }
-  return end.type === 'ObjectExpression' && followed.every((b) => access(b) === 'once')
+  return end.type === 'ObjectExpression' &&
+    isPlain(end) &&
+    followed.every((b) => access(b) === 'once')
     ? 'literal'
     : 'opaque'
+}
+
+/**
+ * Whether an object literal is made of plain data, which (b) and (c) require, positively: static own data properties and
+ * spreads (a spread copies data). A getter, a setter, a method and a colon-form `__proto__` run code or replace the
+ * prototype when the object is read, so one read of the name is no longer one read of the value: nothing is proven from
+ * such an object (a property, its presence, its stability). The check closes the class by construction, whatever the
+ * accessor does: the scanner does not read its body.
+ * Precision loss: an object with a method (a data property whose value is a function) is no proof either, so no key of an
+ * rpc argument object with one is proven present.
+ */
+function isPlain(object: Node): boolean {
+  return (object.properties as Node[]).every(
+    (p) =>
+      p.type === 'SpreadElement' ||
+      (p.type === 'Property' && p.kind === 'init' && !p.method && !isProtoSetter(p))
+  )
 }
 
 /**
@@ -359,6 +378,11 @@ export function writtenKey(p: Node, scope: Scope): string | undefined {
  * Precision loss: a variable that is read again and may hold an object (an element of an array, whatever a `let` was
  * given) is held though what it holds may never change.
  *
+ * Trust boundary: the consumer is as sound as TypeScript's view of the request. A write that contradicts the static type of
+ * what it writes (`Object.assign(opts, { p: undefined })` over `p: number`) is not looked for: it is no part of this walk,
+ * and a write TypeScript allows is a read of the variable (`Access`). This walk keeps the evidence for the stronger claims
+ * (`proof`), which also need plain data (`isPlain`).
+ *
  * Two cuts keep what the scanner does not read out of the walk. `own` is the object literal the expression ends at,
  * whose values are read one by one by the caller: only its spreads and computed keys are walked, as the presence of a
  * value is not the contents of the object that holds it (`{ config: shared }` sends `config` whatever `shared` becomes).
@@ -378,8 +402,6 @@ function heldSource(
   // the variable's initializer at run time (`Binding.source`), not the one the proof follows: an annotated `const`, one
   // with literal types, a `let`, a destructured name and `as T` are no proof, and are as held as any other
   const b = node.type === 'Identifier' ? scope.resolve(node.name) : exportedBinding(node, scope)
-  // the file writes through it (`Reach`): held, whatever the scanner knows of what it holds (a parameter, a call result)
-  if (b && access(b) === 'written') return true
   if (b?.source) {
     const demands = seen.get(b) ?? new Set<string | undefined>()
     seen.set(b, demands)
@@ -714,6 +736,9 @@ const FUNCTIONS = new Set([
  * function that is spread). A name is read at what it holds, a namespace member at the export it names. Not the function
  * body: it is a maybe-key and a warning, as for a function written in place. Precision loss: a function behind `as T` is
  * not seen, and neither is a `toJSON` that a computed key, a call or a property of a parameter writes.
+ *
+ * Serialization boundary: a value the scanner does not see (a parameter, a call result, an `opaque` import) is assumed to
+ * serialize ordinarily, with no `toJSON` and no function in it; only the evidence visible here keeps a warning.
  */
 function callable(node: Node, scope: Scope, seen = new Set<Node>(), spread = false): boolean {
   const { node: n, scope: s } = followConst(node, scope)
@@ -903,7 +928,7 @@ export function provenProperty(
   const { node: n, scope: s, via } = followConst(node, scope)
   // the container an object literal holds in a property is not proven (`classify`: `opaque`): its properties establish
   // neither a value nor an absence
-  if (n.type !== 'ObjectExpression' || via === 'member') return 'unknown'
+  if (n.type !== 'ObjectExpression' || via === 'member' || !isPlain(n)) return 'unknown'
   let found: { value: Node; scope: Scope } | undefined
   let unsure = false
   for (const p of n.properties as Node[]) {

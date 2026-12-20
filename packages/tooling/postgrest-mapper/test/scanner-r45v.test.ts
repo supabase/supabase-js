@@ -4,8 +4,8 @@ import { scan } from './helpers'
 // Round 45, provenance. A binding that nothing records a source for must never yield a proof, and every way a value
 // reaches a binding keeps what was written there:
 // - F1: a default export and an exported destructured name are held like a named export, and every import form warns;
-// - F2: a parameter default and a `for...of` variable keep their origin; a file's own write through an otherwise opaque
-//   binding (a parameter, a call result) makes it held, and an ordinary read of one stays quiet;
+// - F2: a parameter default and a `for...of` variable keep their origin, and an ordinary read of an opaque binding
+//   stays quiet (round 48 retired the detection of a write through one);
 // - F3: `var` is function scoped, so a read counts against the declaration it resolves to;
 // - F13: a `toJSON` that an object spread writes, and a function declaration a namespace member names, are no value the
 //   request sends.
@@ -249,64 +249,10 @@ describe('F2: a visible initializer is kept at every declaration form', () => {
   })
 })
 
-describe('F2: a write through an opaque binding makes it held', () => {
-  const write = (lines: string[], read = 'opts.p'): Result =>
-    scan(program(...lines, `  return await ${call(read)}`, '}'))
-
-  const writes: [string, string][] = [
-    ['Object.assign', 'Object.assign(opts, { p: undefined })'],
-    ['a property assignment', 'opts.p = undefined'],
-    ['a computed property assignment', "opts['p'] = undefined"],
-    ['a compound assignment', 'opts.p ??= undefined'],
-    ['an update', 'opts.p++'],
-    ['a delete', 'delete opts.p'],
-    ['a write through a nested member', 'opts.nested.p = 1'],
-    ['Object.defineProperty', "Object.defineProperty(opts, 'p', { value: undefined })"],
-    ['Reflect.set', "Reflect.set(opts, 'p', undefined)"],
-    ['a write through `!` and `as`', '(opts! as { p: number | undefined }).p = undefined'],
-  ]
-
-  it.each(writes)('warns at a parameter written with %s (the witness)', (_name, line) => {
-    const r = write(['async function load(opts: { p: number }) {', `  ${line}`])
-    expect(failing(r)).toEqual([])
-    expect(escaped(r)).toEqual([3])
-    expect(targetOf(r)).toMatchObject({ keys: ['p'], maybe: ['p'] })
-  })
-
-  it('warns at a call result that is written', () => {
-    const r = write([
-      'async function load() {',
-      '  const opts = await getOpts()',
-      '  Object.assign(opts, { p: undefined })',
-    ])
-    expect(escaped(r)).toEqual([4])
-  })
-
-  it('warns at a destructured parameter whose container is written', () => {
-    const r = scan(
-      program(
-        'async function load(opts: { p: number }) {',
-        '  opts.p = undefined',
-        `  return await ${call('opts.p')}`,
-        '}'
-      )
-    )
-    expect(escaped(r)).toEqual([3])
-  })
-
-  it('warns at a parameter written in a nested function', () => {
-    const r = scan(
-      program(
-        'async function load(opts: { p: number }) {',
-        '  const reset = () => { opts.p = undefined }',
-        '  reset()',
-        `  return await ${call('opts.p')}`,
-        '}'
-      )
-    )
-    expect(escaped(r)).toEqual([4])
-  })
-
+// Round 48 (scope consultation 2, section C): the witnesses of a write through a parameter or a call result (`Object.assign`,
+// a member assignment, `delete`, `Reflect.set`) are retired: each writes a value TypeScript does not check, and the consumer
+// is as sound as TypeScript's view of the request. Only the controls remain.
+describe('F2: a read of an opaque binding stays quiet', () => {
   it('keeps a read of a parameter, a call result and a shadowing name quiet (controls)', () => {
     const quiet = scan(
       program(

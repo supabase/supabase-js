@@ -483,3 +483,11 @@ export function enterScope(node: Node, parent: Scope): Scope {
       return parent
   }
 }
+
+/**
+ * The scope the `key` child of `node` lives in, given the scope `enterScope` made for the children of `node` and the one
+ * `node` is in (`outer`). A switch's discriminant is evaluated before its cases' declarations exist: it lives in `outer`.
+ */
+export function childScope(node: Node, key: string, scope: Scope, outer: Scope): Scope {
+  return node.type === 'SwitchStatement' && key === 'discriminant' ? outer : scope
+}

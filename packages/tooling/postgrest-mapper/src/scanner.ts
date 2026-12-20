@@ -1,6 +1,7 @@
 import { visitorKeys } from 'oxc-parser'
 import {
   COLUMN_LIST,
+  childScope,
   enterScope,
   isNode,
   patternIds,
@@ -194,13 +195,10 @@ export class Accumulator {
   readonly coverage = new Map<string, CoverageEntry>()
   readonly files: FileScan[] = []
   /**
-   * How often each file reads each variable, which it exports and which it writes through, by the identifier that
-   * declares it (`FileScanner.reachIn`), by file name
+   * How often each file reads each variable and which it exports, by the identifier that declares it
+   * (`FileScanner.reachIn`), by file name
    */
-  readonly reads = new Map<
-    string,
-    { reads: Map<Node, number>; exported: Set<Node>; written: Set<Node> }
-  >()
+  readonly reads = new Map<string, { reads: Map<Node, number>; exported: Set<Node> }>()
 }
 
 function mergeLocations(into: SourceLocation[], from: SourceLocation): void {
@@ -318,81 +316,6 @@ const STATEMENT_LEVEL: ReadonlySet<string> = new Set([
   'StaticBlock',
   'TSModuleBlock',
 ])
-
-/** The calls that write the properties of their first argument. */
-const WRITING_CALLS = new Set([
-  'Object.assign',
-  'Object.defineProperty',
-  'Object.defineProperties',
-  'Object.setPrototypeOf',
-  'Reflect.set',
-  'Reflect.defineProperty',
-  'Reflect.deleteProperty',
-  'Reflect.setPrototypeOf',
-])
-
-/** The identifier at the root of a member path (`x` of `x.a[b]!.c`), where it is one. */
-function rootOf(node: Node): Node | undefined {
-  const n = unwrapReceiver(node)
-  if (n.type === 'Identifier') return n
-  return n.type === 'MemberExpression' ? rootOf(n.object as Node) : undefined
-}
-
-/**
- * The identifiers a node writes through, visibly: the root of a member it assigns (`x.p = v`, `x.a.b ??= v`, a destructuring
- * or a `for...of` target too), updates (`x.p++`) or deletes, and of the first argument of a call that writes its properties
- * (`Object.assign(x, v)`, `Reflect.set(x, k, v)`). `x = v` writes through nothing: it replaces the variable. A name that
- * is written is held whatever it holds (`Reach`): every way to write is one of these.
- * Precision loss: a write through an alias (`const y = x; y.p = v`) or a method (`x.set(k, v)`, `x.push(v)`, a function
- * that is handed `x`) is not seen.
- */
-function writtenThrough(node: Node): Node[] {
-  const members = (target: Node): Node[] => {
-    const n = unwrapReceiver(target)
-    switch (n.type) {
-      case 'ObjectPattern':
-        return (n.properties as Node[]).flatMap((p) =>
-          members(p.type === 'RestElement' ? (p.argument as Node) : (p.value as Node))
-        )
-      case 'ArrayPattern':
-        return (n.elements as (Node | null)[]).flatMap((e) => (e ? members(e) : []))
-      case 'AssignmentPattern':
-        return members(n.left as Node)
-      case 'RestElement':
-        return members(n.argument as Node)
-      case 'MemberExpression': {
-        const root = rootOf(n)
-        return root ? [root] : []
-      }
-      default:
-        return []
-    }
-  }
-  switch (node.type) {
-    case 'AssignmentExpression':
-      return members(node.left as Node)
-    case 'UpdateExpression':
-      return members(node.argument as Node)
-    case 'UnaryExpression':
-      return node.operator === 'delete' ? members(node.argument as Node) : []
-    case 'ForInStatement':
-    case 'ForOfStatement':
-      return (node.left as Node).type === 'VariableDeclaration' ? [] : members(node.left as Node)
-    case 'CallExpression': {
-      const callee = unwrapReceiver(node.callee as Node)
-      const object = callee.type === 'MemberExpression' ? (callee.object as Node) : undefined
-      const name = memberName(callee)
-      const arg = (node.arguments as Node[])[0]
-      const root =
-        object?.type === 'Identifier' && name && WRITING_CALLS.has(`${object.name}.${name}`) && arg
-          ? rootOf(arg)
-          : undefined
-      return root ? [root] : []
-    }
-    default:
-      return []
-  }
-}
 
 function memberName(callee: Node): string | undefined {
   if (callee.type !== 'MemberExpression') return undefined
@@ -759,12 +682,12 @@ export class FileScanner {
         for (const c of child) {
           if (isNode(c)) {
             this.parents.set(c, node)
-            this.walk(c, scope)
+            this.walk(c, childScope(node, key, scope, parent))
           }
         }
       } else if (isNode(child)) {
         this.parents.set(child, node)
-        this.walk(child, scope)
+        this.walk(child, childScope(node, key, scope, parent))
       }
     }
   }
@@ -1119,8 +1042,9 @@ export class FileScanner {
   /**
    * How far the program reads the variable `binding`: `once` when the use being resolved is the only read, so no other
    * read can change the object it holds before the request that keeps it runs, `shared` when the file reads it again,
-   * `written` when the file visibly writes through it (`writtenThrough`), and `public` when the world may read it: an
-   * export, a variable another file holds, or a binding no variable declares (`Binding.id`: a default export, an import).
+   * and `public` when the world may read it: an export, a variable another file holds, or a binding no variable declares
+   * (`Binding.id`: a default export, an import). A write through it is no reach of its own: the consumer is as sound as
+   * TypeScript's view of the request, and a write TypeScript allows is a read of the variable.
    * Precision loss: a harmless read (`args.p`, after the request was sent too) counts like any other. `file` is the file
    * the use is in: a binding of any other file is `public` to it.
    */
@@ -1131,13 +1055,8 @@ export class FileScanner {
     if (!known) {
       const reads = new Map<Node, number>()
       const exported = new Set<Node>()
-      const written = new Set<Node>()
       const count = (node: Node, parent: Node, outer: Scope): void => {
         const scope = enterScope(node, outer)
-        for (const root of writtenThrough(node)) {
-          const target = scope.lookup(root.name as string)?.id
-          if (target) written.add(target)
-        }
         if (node.type === 'Identifier' && isReference(node, parent)) {
           const declared = scope.lookup(node.name as string)?.id
           // the identifier that declares a variable is no read of it
@@ -1156,18 +1075,17 @@ export class FileScanner {
         for (const key of visitorKeys[node.type] ?? []) {
           const child = node[key] as unknown
           for (const c of Array.isArray(child) ? child : [child])
-            if (isNode(c)) count(c, node, scope)
+            if (isNode(c)) count(c, node, childScope(node, key, scope, outer))
         }
       }
       const { program } = this.graph.module(file)!
       for (const statement of program.body as Node[]) {
         count(statement, program, this.graph.moduleScope(file))
       }
-      known = { reads, exported, written }
+      known = { reads, exported }
       this.acc.reads.set(file, known)
     }
     if (known.exported.has(id)) return 'public'
-    if (known.written.has(id)) return 'written'
     return known.reads.get(id) === 1 ? 'once' : 'shared'
   }
 
