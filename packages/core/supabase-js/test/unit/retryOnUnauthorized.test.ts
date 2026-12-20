@@ -829,5 +829,52 @@ describe('global.retryOnUnauthorized', () => {
       (explicitClient as unknown as { _refreshIssuedToken: string | null })._refreshIssuedToken
     ).toBeNull()
     ;(explicitClient.auth as unknown as { refreshingDeferred: null }).refreshingDeferred = null
+
+    // 10. TOKEN_REFRESHED subscriber awaiting an already-dispatched request that gets 401 does not deadlock
+    const deadlockStorage = createMemoryStorage(makeSessionPayload('tok-dead-0', 'r-0'))
+    let releasePreReq!: () => void
+    const holdPreReq = new Promise<void>((resolve) => {
+      releasePreReq = resolve
+    })
+    const deadlockFetch = jest.fn().mockImplementation(async (input: RequestInfo | URL, init) => {
+      const urlStr =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.href
+      if (urlStr.includes('/auth/v1/token')) {
+        return new Response(JSON.stringify(makeSessionPayload('tok-dead-1', 'r-1')), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      const auth = new Headers(init?.headers).get('Authorization')
+      if (auth === 'Bearer tok-dead-1') {
+        return new Response(JSON.stringify([{ ok: true }]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (urlStr.includes('/rest/v1/held_table')) {
+        await holdPreReq
+      }
+      return new Response(JSON.stringify({ message: 'expired' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    const deadlockClient = createClient(URL, KEY, {
+      auth: { autoRefreshToken: false, storage: deadlockStorage, persistSession: true },
+      global: { fetch: deadlockFetch, retryOnUnauthorized: true },
+    })
+    // Dispatched before refresh with tok-dead-0; waits until TOKEN_REFRESHED releases it
+    const heldPromise = deadlockClient.from('held_table').select('*')
+    deadlockClient.auth.onAuthStateChange(async (event) => {
+      if (event === 'TOKEN_REFRESHED') {
+        releasePreReq()
+        await heldPromise
+      }
+    })
+    const triggerRes = await deadlockClient.from('items').select('*')
+    const heldRes = await heldPromise
+    expect(triggerRes.status).toBe(200)
+    expect(heldRes.status).toBe(200)
   })
 })

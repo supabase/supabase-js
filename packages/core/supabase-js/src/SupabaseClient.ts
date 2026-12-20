@@ -683,8 +683,15 @@ export default class SupabaseClient<
     if (!failedToken || failedToken === this.supabaseKey) {
       return Promise.resolve(null)
     }
-    if (this._refreshIssuedToken !== null && failedToken === this._refreshIssuedToken) {
-      return Promise.resolve(null)
+    if (this._refreshIssuedToken !== null) {
+      if (failedToken === this._refreshIssuedToken) {
+        return Promise.resolve(null)
+      }
+      return Promise.resolve(
+        isSameTokenPrincipal(failedToken, this._refreshIssuedToken, this.supabaseKey)
+          ? this._refreshIssuedToken
+          : null
+      )
     }
     if (this._unauthorizedRefreshPromise) {
       return this._unauthorizedRefreshPromise
