@@ -29,6 +29,7 @@ import {
   classify,
   alternativeStrings,
   discover,
+  discoverElement,
   discoverMember,
   discoverStrings,
   explainUnresolved,
@@ -41,6 +42,7 @@ import {
   propertyRead,
   provenUndefined,
   staticKey,
+  stringsOf,
   union,
   unwrapReceiver,
   unwrapValue,
@@ -51,6 +53,8 @@ import {
   type Discovery,
   type Gap,
   type Key,
+  type Strings,
+  type StringsState,
   type Reach,
   type Sent,
 } from './resolve'
@@ -151,6 +155,10 @@ interface Selection {
   complete: boolean
   unresolved: boolean
   found: Discovery
+  /** The gaps of the discovery and of each template substitution it reads (`StringsState`) */
+  gaps: Gap[]
+  /** The computed keys that selected an alternative, a substitution's included */
+  keys: Key[]
   /** The grade of the argument, of this discovery (`classify`) */
   classified: Classified
   /** What each alternative selects, `undefined` where it does not resolve */
@@ -159,7 +167,7 @@ interface Selection {
 
 function selectValues(arg: Node, scope: Scope, access: Access): Selection {
   const found = discover(arg, scope)
-  const state = { complete: found.complete }
+  const state = { complete: found.complete, gaps: [...found.gaps], keys: [] as Key[] }
   const parts = found.alternatives.map((alt) => {
     // `undefined` (the star, an absent property too) and a list of columns are selections too: read here, where
     // `undefined` is no string
@@ -174,10 +182,68 @@ function selectValues(arg: Node, scope: Scope, access: Access): Selection {
   const values = resolved.length > 0 ? union(resolved) : undefined
   const unresolved = values === undefined || resolved.length < parts.length
   const classified = classify(arg, scope, access, found)
-  return { values, complete: state.complete && !unresolved, unresolved, found, classified, parts }
+  return {
+    values,
+    complete: state.complete && !unresolved,
+    unresolved,
+    found,
+    gaps: state.gaps,
+    keys: [...found.alternatives.flatMap((alt) => alt.keys), ...state.keys],
+    classified,
+    parts,
+  }
 }
 
 const EMPTY: Chain = { schemas: undefined, root: undefined, select: ['*'], request: undefined }
+
+/**
+ * Whether a gap of a reader's discovery is explained by a warning at its cause (scope4 §1, `FileScanner.gapCauses`): a
+ * value the program writes that discovery drops (`unsupported`), or a computed key that may name more than it finds
+ * (`key`). A caller's value (`external`) and an alternative that does not resolve (`unresolved`) are explained by none:
+ * the reader keeps its failure for them. Nor is a read with no end, or a selected export that does not resolve
+ * (`unsupported` at a binding nothing writes or the one a cycle reads, or at a namespace member: a name no export is,
+ * or an export written again): what it selects does not resolve (scope4 §4 trap 4). Precision loss: a namespace member
+ * the bound of discovery stops at reads as one of those.
+ */
+function explainedGap(g: Gap): boolean {
+  if (g.kind === 'key') return true
+  if (g.kind !== 'unsupported') return false
+  if (g.key) return true
+  const object = g.node.type === 'MemberExpression' ? unwrapValue(g.node.object as Node) : undefined
+  if (object?.type === 'Identifier' && g.scope.resolve(object.name)?.namespace !== undefined)
+    return false
+  return g.binding === undefined || (g.binding.scope.host?.isWritten(g.binding) ?? true)
+}
+
+/**
+ * Whether an alternative that does not resolve (its `unresolved` gap, or the alternative of a reader) stands for what an
+ * explained gap leaves out: the member an incomplete key reads, which may be any export.
+ */
+function coveredBy(node: Node, gaps: Gap[]): boolean {
+  return gaps.some((g) => explainedGap(g) && (g.node === node || g.key?.member === node))
+}
+
+/**
+ * Whether a gap of a reader's discovery is a cause of its own (`explainedGap`, `coveredBy`): the reader keeps its failure,
+ * and no warning beside it takes effect on the request (`FileScanner.warn`). A template that does not resolve is graded
+ * by the gaps of its substitutions (precision loss: one past `MAX_RESOLVED_VALUES` has none, and is a cause of its own
+ * only where nothing else warns).
+ */
+function independentGap(gaps: Gap[]): boolean {
+  return gaps.some(
+    (g) =>
+      !explainedGap(g) &&
+      !(g.kind === 'unresolved' && (g.node.type === 'TemplateLiteral' || coveredBy(g.node, gaps)))
+  )
+}
+
+/** The one discovery of the column (`order`'s) or the `match` object of a filter call, with what it may be (`operandOf`) */
+interface Operand {
+  found: Discovery
+  values: string[]
+  complete: boolean
+  gaps: Gap[]
+}
 
 /** Why the options of a call are not what the scanner reads: their value is not proven (`optionsEvidence`). */
 function optionsReason(what: string, effect: string): string {
@@ -720,38 +786,64 @@ type RefTable =
   | { none: true }
   | { unknown: true }
   | { unresolved: true }
-  | { tables: string[]; root: boolean; partial: boolean }
+  | { tables: string[]; root: boolean; partial: boolean; held: boolean }
+
+/** The options of a call with a `referencedTable` option, read once (`FileScanner.refOf`) */
+interface RefRead {
+  ref: RefTable
+  options?: Node
+  /** A spread at or before the options: they are not where they are written */
+  spread?: Node
+  /** The discovery of the options, which the table and the stability of the object are read off */
+  found?: Discovery
+}
 
 /**
  * The `referencedTable` (or deprecated `foreignTable`) option of a call, read out of every object the options may be
  * (`discoverMember`): the SDK reads `referencedTable`, and `foreignTable` where that is `undefined`, so each object that
  * leaves the first unset is read for the second. Every table discovery finds is a candidate (`partial`: the walk is
- * incomplete, so another may be named), kept beside the root where an object names none or may name any (`unknown`).
+ * incomplete, so another may be named), kept beside the root where an object names none or may name any (`unknown`),
+ * or where one leaves it unset beside a table that does not resolve (conf67 F12). `held` where something else holds a
+ * table it reads (`classify`). A caller that holds the discovery of the options passes it (`bags`).
  */
-function refTableOf(options: Node | undefined, scope: Scope, access: Access): RefTable {
+function refTableOf(
+  options: Node | undefined,
+  scope: Scope,
+  access: Access,
+  given?: Discovery
+): RefTable {
   if (!options || provenUndefined(options, scope, access)) return { none: true }
-  const bags = discover(options, scope)
+  const bags = given ?? discover(options, scope)
   const tables = new Set<string>()
   // an object discovery lost a value of may name any table
   let unknown = bags.lost
   let root = false
   let partial = !bags.complete
   let unresolved = false
-  /** Reads `name` out of one object, the tables it names collected: whether it may be `undefined` there */
-  const unset = (bag: Alternative, name: string): boolean => {
+  let held = false
+  /**
+   * Reads `name` out of one object, the tables it names collected: whether it may be `undefined` there, or
+   * `'unresolved'` where only a value that does not resolve may be (its fallback is read, the root is not planned)
+   */
+  const unset = (bag: Alternative, name: string): boolean | 'unresolved' => {
     // the candidates: what is written, whatever the object has become (`tableStable` asks whether it is proven)
     const read = propertyRead(options, name)
     const found = discoverMember(bag, name, read, bags.budget)
+    if (classify(read, scope, access, found).kind === 'changed') held = true
     const state = { complete: found.complete }
     // an object discovery does not read into, or one it lost a value of, may name any table
     if (found.lost) unknown = true
-    let none = false
+    let none: boolean | 'unresolved' = false
     for (const alt of found.alternatives) {
       if (alt.absent || isUndefinedLiteral(alt.node, alt.scope)) none = true
       else if (alt.node === read) unknown = true
       else {
         const strings = alternativeStrings(alt, new Set(), state, found.budget)
-        if (!strings) unresolved = true
+        // a table that does not resolve may be `undefined`: the fallback is read beside it (conf67 F12)
+        if (!strings) {
+          unresolved = true
+          if (!none) none = 'unresolved'
+        }
         // the runtime prefixes only a truthy table: '' sends the filter unprefixed, to the root, as an absent one does
         for (const t of strings ?? []) {
           if (t === '') root = true
@@ -764,18 +856,33 @@ function refTableOf(options: Node | undefined, scope: Scope, access: Access): Re
   }
   for (const bag of bags.alternatives) {
     if (bag.absent || isUndefinedLiteral(bag.node, bag.scope)) root = true
-    else if (unset(bag, 'referencedTable') && unset(bag, 'foreignTable')) root = true
+    else {
+      const ref = unset(bag, 'referencedTable')
+      if (ref && unset(bag, 'foreignTable') === true && ref === true) root = true
+    }
   }
   if (tables.size > MAX_RESOLVED_VALUES) return { unresolved: true }
-  if (tables.size === 0)
-    return unknown ? { unknown: true } : unresolved ? { unresolved: true } : { none: true }
+  if (tables.size === 0) {
+    if (unknown) return { unknown: true }
+    // a table that does not resolve beside an object that names none: the root is planned, the table is not seen
+    if (unresolved && root) return { tables: [], root: true, partial: true, held }
+    return unresolved ? { unresolved: true } : { none: true }
+  }
   // options that may name any table keep the column on the root, as unknown ones do, beside the tables they may name
-  return { tables: [...tables], root: root || unknown, partial: partial || unknown || unresolved }
+  return {
+    tables: [...tables],
+    root: root || unknown,
+    partial: partial || unknown || unresolved,
+    held,
+  }
 }
 
 /** The column of one condition of an `or([...])` tree (`treeColumns`). */
 interface TreeColumn {
-  /** Where the condition writes it: the value of its last `column` property, or the condition */
+  /**
+   * Where the condition writes it: the value of its last `column` property, or where the value it reads is written
+   * (a spread supplies it, conf67 F15), or the condition
+   */
   node: Node
   scope: Scope
   /** The column's discovery, read out of the containers of the tree: what holds them is kept (`classify`) */
@@ -785,26 +892,36 @@ interface TreeColumn {
   complete: boolean
 }
 
-/** Where a condition object writes its column (`TreeColumn.node`): a location, read off the syntax. */
-function columnAt(condition: Node): Node {
+/**
+ * Where a condition object writes its column (`TreeColumn.node`): a location, read off the syntax. `undefined` where a
+ * spread after the last `column` property, or in place of one, may supply it.
+ */
+function columnAt(condition: Node): Node | undefined {
   const properties = condition.properties as Node[]
   for (let i = properties.length - 1; i >= 0; i--) {
     const p = properties[i]!
+    if (p.type === 'SpreadElement') return undefined
     if (p.type === 'Property' && writtenKey(p) === 'column') return p.value as Node
   }
-  return condition
+  return undefined
 }
 
 /**
  * The column of every condition in an `or([...])` tree, over every value each part may be: the tree's discovery, and
  * every element of an array of conditions, `{ and: [...] }` / `{ or: [...] }` group and `{ not: ... }` object read out
- * of the alternative it is in (`discoverMember`), so that a column keeps what holds the containers it is read out of and
- * their uncertainty (`complete`). Every column a condition may name is a candidate. `lost` where a value written into
- * the tree is dropped before any column of it is located: the use of the tree warns. Precision loss: a column with no
- * candidate at all, a spread and a part discovery does not see (a call, a parameter) are skipped, as an `or(filters)` is
- * no tree.
+ * of the alternative it is in (`discoverMember`; an element written in place whatever index a spread before it shifts it
+ * to, `discoverElement`, conf67 F13), so that a column keeps what holds the containers it is read out of and their
+ * uncertainty (`complete`). Every column a condition may name is a candidate. A column with no candidate that something
+ * else holds is kept, with none (it warns). `lost` where a value written into the tree is dropped before any column of
+ * it is located, `held` where something else holds a tree none is located in (conf67 F14): the use of the tree warns.
+ * Precision loss: a column with no candidate otherwise, a spread and a part discovery does not see (a call, a
+ * parameter) are skipped, as an `or(filters)` is no tree.
  */
-function treeColumns(tree: Node, scope: Scope): { columns: TreeColumn[]; lost: boolean } {
+function treeColumns(
+  tree: Node,
+  scope: Scope,
+  access: Access
+): { columns: TreeColumn[]; lost: boolean; held: boolean } {
   const top = discover(tree, scope)
   const columns: TreeColumn[] = []
   const seen = new Set<Node>()
@@ -819,15 +936,20 @@ function treeColumns(tree: Node, scope: Scope): { columns: TreeColumn[]; lost: b
       if (alt.absent || seen.has(n)) continue
       seen.add(n)
       if (n.type === 'ArrayExpression') {
-        ;(n.elements as (Node | null)[]).forEach((e, i) => {
-          if (e && e.type !== 'SpreadElement')
-            located += visit(discoverMember(alt, i, e, top.budget), whole)
-        })
+        for (const e of n.elements as (Node | null)[]) {
+          if (e && e.type !== 'SpreadElement') {
+            located += visit(discoverElement(alt, e, top.budget), whole)
+          }
+        }
       } else if (n.type === 'ObjectExpression') {
         for (const key of ['and', 'or', 'not'])
           located += visit(discoverMember(alt, key, propertyRead(n, key), top.budget), whole)
         const found = discoverMember(alt, 'column', propertyRead(n, 'column'), top.budget)
-        const state = { complete: whole && found.complete && !found.lost }
+        // a substitution's loss is the column's (`StringsState.lost`)
+        const state: StringsState = {
+          complete: whole && found.complete && !found.lost,
+          lost: found.lost,
+        }
         const parts: string[][] = []
         for (const a of found.alternatives) {
           const strings = a.absent ? undefined : alternativeStrings(a, new Set(), state, top.budget)
@@ -835,19 +957,26 @@ function treeColumns(tree: Node, scope: Scope): { columns: TreeColumn[]; lost: b
           else state.complete = false
         }
         const values = union(parts) ?? []
-        if (values.length === 0) {
-          if (found.lost) lost = true
+        const held =
+          classify(propertyRead(n, 'column'), alt.scope, access, found).kind === 'changed'
+        if (values.length === 0 && !held) {
+          if (state.lost) lost = true
           continue
         }
-        columns.push({ node: columnAt(n), scope: alt.scope, found, values, ...state })
+        const written = columnAt(n)
+        const at = written
+          ? { node: written, scope: alt.scope }
+          : (found.alternatives.find((a) => !a.absent) ?? { node: n, scope: alt.scope })
+        columns.push({ node: at.node, scope: at.scope, found, values, complete: state.complete })
         located++
       }
     }
     if (parts.lost && located === 0) lost = true
     return located
   }
-  visit(top, true)
-  return { columns, lost }
+  const located = visit(top, true)
+  const held = located === 0 && classify(tree, scope, access, top).kind === 'changed'
+  return { columns, lost, held }
 }
 
 // ---------------------------------------------------------------- per-file scan
@@ -1036,9 +1165,12 @@ export class FileScanner {
           : rooted
               .slice(1)
               .reduce<Chain | undefined>((j, next) => j && joinChains(j, next), rooted[0])
-      // exports that are no builder hold no request, unless the key lost a name it was written (`lost`): that one may be
-      // a builder
-      if (!member.unproven || (rooted.length === 0 && chains.length > 0 && !member.lost))
+      // exports that are no builder hold no request, unless the key lost a name it was written (`lost`) or something else
+      // holds it (`held`): that one may be a builder
+      if (
+        !member.unproven ||
+        (rooted.length === 0 && chains.length > 0 && !member.lost && !member.held)
+      )
         return chain ?? EMPTY
       // builders that are not one are followed by none, and the key warns for them as it does for a key that is not proven
       const held = this.holdsKey(
@@ -1112,31 +1244,50 @@ export class FileScanner {
   private namespaceMember(
     member: Node,
     scope: Scope
-  ): { bindings: Binding[]; unproven?: Node; lost?: true } | undefined {
+  ): { bindings: Binding[]; unproven?: Node; lost?: true; held?: true } | undefined {
     const property = member.property as Node
     const written = staticKey(member)
     const object = unwrapReceiver(member.object as Node)
     if (object.type !== 'Identifier') return undefined
     const namespace = scope.resolve(object.name)?.namespace
     if (namespace === undefined) return undefined
+    // the one discovery of a computed key: its names, its proof and what holds it are read off it (conf67 F11)
+    const discovery =
+      written === undefined && member.computed ? discover(property, scope) : undefined
     const found =
       written !== undefined
         ? { values: [written], lost: false }
-        : member.computed
-          ? discoverStrings(property, scope)
+        : discovery
+          ? stringsOf(discovery)
           : { values: [], lost: false }
     const bindings = found.values
       .map((key) => scope.host?.exportOf(namespace, key))
       .filter((b): b is Binding => !!b?.init && (!b.annotated || this.isUnwalked(b)))
     const unproven =
-      written === undefined && provenString(property, scope, this.access) === undefined
-    // a key the program writes a name into that discovery drops (`lost`) may name a builder: it warns, never silently
-    if (bindings.length === 0)
-      return unproven && found.lost ? { bindings, unproven: property, lost: true } : undefined
+      written === undefined && provenString(property, scope, this.access, discovery) === undefined
+    // a key that something else holds may name another export by the time the use runs. Precision loss: only where the
+    // member receives a builder method is that export taken to be a builder; read as a value, the value warns of itself
+    const held =
+      discovery !== undefined &&
+      this.receivesBuilderMethod(member) &&
+      classify(property, scope, this.access, discovery).kind === 'changed'
+    // a key the program writes a name into that discovery drops (`lost`), or one that something else holds, may name a
+    // builder: it warns, never silently
+    if (bindings.length === 0) {
+      return unproven && (found.lost || held)
+        ? {
+            bindings,
+            unproven: property,
+            ...(found.lost ? { lost: true as const } : {}),
+            ...(held ? { held: true as const } : {}),
+          }
+        : undefined
+    }
     return {
       bindings,
       ...(unproven ? { unproven: property } : {}),
       ...(unproven && found.lost ? { lost: true as const } : {}),
+      ...(unproven && held ? { held: true as const } : {}),
     }
   }
 
@@ -1208,36 +1359,45 @@ export class FileScanner {
       case 'schema': {
         if (!args[0]) return { ...recv, schemas: undefined }
         // every candidate is planned, as for `from`; one that may be another warns (`holdsName`)
-        const found = discoverStrings(args[0], scope)
-        // a name that may be another may be any exposed schema: those are planned beside the ones found (precision loss:
-        // where none are configured, the request is planned in every schema)
+        const discovery = discover(args[0], scope)
+        const found = stringsOf(discovery)
+        // a name that may be another may be any exposed schema: those are planned beside the ones found, for a name read
+        // out of an object that something else holds too (conf67 F10; precision loss: where none are configured, the
+        // request is planned in every schema)
         const exposed = this.options.exposedSchemas
         const partial = exposed ? [...found.values, ...exposed] : 'exposed'
+        const changed = classify(args[0], scope, this.access, discovery).kind === 'changed'
         return {
           ...recv,
           schemas:
-            found.values.length === 0 ? 'unresolved' : found.complete ? found.values : partial,
-          held: this.holdsName(args[0], scope, 'schema name', recv.held, found),
+            found.values.length === 0
+              ? 'unresolved'
+              : found.complete && !changed
+                ? found.values
+                : partial,
+          held: this.holdsName(args[0], scope, 'schema name', recv.held, found, discovery),
         }
       }
       case 'from': {
         if (!args[0]) return recv
         // every candidate is planned; a relation that may be another warns (`holdsName`)
-        const found = discoverStrings(args[0], scope)
+        const discovery = discover(args[0], scope)
+        const found = stringsOf(discovery)
         const names = found.values.length > 0 ? found.values : undefined
         return {
           schemas: recv.schemas,
           root: { type: 'relation', names, method: 'GET' },
           select: ['*'],
           request: undefined,
-          held: this.holdsName(args[0], scope, 'relation name', recv.held, found),
+          held: this.holdsName(args[0], scope, 'relation name', recv.held, found, discovery),
         }
       }
       case 'rpc': {
         if (!args[0]) return recv
         // the request starts here: a held schema name before it warned for it (`holdsName`)
         this.startHeld(call, recv.held, scope)
-        const found = discoverStrings(args[0], scope)
+        const discovery = discover(args[0], scope)
+        const found = stringsOf(discovery)
         const names = found.values.length > 0 ? found.values : undefined
         const a = args[1]
         const sent: Sent =
@@ -1247,10 +1407,25 @@ export class FileScanner {
         // a spread in the place of the arguments or the options means the options are not where they are written
         const optionsArg = args.slice(1, 3).find((x) => x.type === 'SpreadElement') ?? args[2]
         const options = optionsEvidence(optionsArg, scope, this.access)
+        // each cause of a name it may lose warns where it is (`gapCauses`), whether it finds names or none (a name
+        // failure is never a warned one: `unresolvedUse`), and so does a name that something else holds
+        const changed = classify(args[0], scope, this.access, discovery).kind === 'changed'
+        if (scope.file === this.fileName) {
+          for (const w of this.gapCauses(found.gaps, args[0], 'the function name').warnings) {
+            if (w.at !== args[0] || !names) this.warn(w.at, names ? call : undefined, w.reason)
+          }
+          if (!names && changed) {
+            this.warn(
+              args[0],
+              undefined,
+              'the function name may differ from what is written: it is read out of an object that something else holds'
+            )
+          }
+        }
         // an imported builder is followed into another file: its own walk reports what is wrong with it, here
         if (names && scope.file === this.fileName) {
           // the name is what the object it is read from says, and something else holds that object
-          if (classify(args[0], scope, this.access).kind === 'changed') {
+          if (changed) {
             this.warn(
               args[0],
               call,
@@ -1346,18 +1521,19 @@ export class FileScanner {
           arg && scope.file === this.fileName
             ? this.selection(arg, scope).classified.kind
             : undefined
-        if (arg && kind === 'changed') {
-          this.warn(
-            arg,
-            request,
-            'the select string may differ from what is written: it is read out of an object that something else holds'
-          )
-        }
         if (arg && scope.file === this.fileName) {
-          // a key warns where it is written beside a changed select, a cause of its own; every cause warns, and a gap no
-          // warning explains leaves the failure of the selection (`independent`)
+          // a key warns where it is written beside a changed select, a cause of its own; every cause warns, the held
+          // source among them, and a gap no warning explains leaves the failure of the selection (`independent`): no
+          // warning then takes effect on the request (conf67 F9)
           const unproven = this.unprovenSelect(arg, scope)
           const by = unproven.independent ? undefined : request
+          if (kind === 'changed') {
+            this.warn(
+              arg,
+              by,
+              'the select string may differ from what is written: it is read out of an object that something else holds'
+            )
+          }
           for (const w of unproven.warnings) {
             if (kind !== 'changed' || w.at) this.warn(w.at ?? arg, by, w.reason, arg.start)
           }
@@ -1389,6 +1565,37 @@ export class FileScanner {
   }
 
   /**
+   * The warnings at the causes of a reader's discovery that are lost (scope4 §1: held or lost evidence warns at its
+   * cause), and whether the reader keeps its failure (`independent`): a gap a warning explains (`explainedGap`) warns
+   * at the computed key that may name more than it finds, or where a value the program writes is dropped (at `value`
+   * when that is in another module); any other gap is a cause of its own, beside which no warning may take effect on the
+   * request (`warn`), so that its failure is reported.
+   */
+  private gapCauses(
+    gaps: Gap[],
+    value: Node,
+    what: string
+  ): { warnings: { at: Node; reason: string }[]; independent: boolean } {
+    const warnings = new Map<Node, string>()
+    for (const g of gaps) {
+      if (!explainedGap(g)) continue
+      const cause = g.key ?? g
+      const at = cause.scope.file === this.fileName ? cause.node : value
+      if (warnings.has(at)) continue
+      warnings.set(
+        at,
+        g.key
+          ? `${what} is read through a computed key that may name a value the scanner does not see: the ones it finds are planned`
+          : `${what} may be a value the program writes that the scanner does not read: the ones it finds are planned`
+      )
+    }
+    return {
+      warnings: [...warnings].map(([at, reason]) => ({ at, reason })),
+      independent: independentGap(gaps),
+    }
+  }
+
+  /**
    * Why a select argument is planned where the proof of what it selects is withheld, each cause graded together;
    * `selectValues` plans what the argument may be, this is where grading warns.
    * - `undefined` that is not proven: the star is planned for it, and what the request selects is not seen. Not proven is a
@@ -1399,9 +1606,10 @@ export class FileScanner {
    *   see: each export it finds is planned, which one is read is not seen. Each such key warns where it is written in
    *   this file (at the argument otherwise).
    * Each is read off the one selection of the argument (`selection`): an alternative's path says whether an annotated
-   * alias was followed, its keys which computed keys selected it, the gaps of the discovery which key left them. A gap no
-   * namespace key explains, or an alternative that does not resolve, is a cause of its own: `independent`, it keeps the
-   * failure of the selection (`recordSelect`) beside the warnings.
+   * alias was followed, its keys which computed keys selected it, the gaps of the discovery (template substitutions
+   * included) which key left them. A gap no namespace key explains, or an alternative that does not resolve and that no
+   * explained gap covers, is a cause of its own: `independent`, it keeps the failure of the selection (`recordSelect`)
+   * beside the warnings (`independentGap`).
    */
   private unprovenSelect(
     arg: Node,
@@ -1409,14 +1617,16 @@ export class FileScanner {
   ): { warnings: { reason: string; at?: Node }[]; independent: boolean } {
     const selection = this.selection(arg, scope)
     const found = selection.found
+    const gaps = selection.gaps
     const opaque = selection.classified.kind === 'opaque'
     const warnings: { reason: string; at?: Node }[] = []
     for (const { alt, values } of selection.parts) {
       const annotated = alt.followed.some((b) => b.annotated)
       const unseen = alt.absent === true || isUndefinedLiteral(alt.node, alt.scope)
       // a member's `undefined` is unproven where the argument is (precision loss: an argument that is opaque for
-      // another reason, a conditional, grades a member of a proven object as unproven too)
-      if (unseen && (annotated || (alt.member && opaque))) {
+      // another reason, a conditional, grades a member of a proven object as unproven too); a property established
+      // absent is the star by construction, which withholds nothing
+      if (unseen && (annotated || (alt.member && opaque && !alt.absent))) {
         warnings.push({
           reason:
             'the select is `undefined` only as far as the scanner sees: its value is not proven (a member of an object with a method, or a typed constant), so the default star is planned and what the request selects is not seen',
@@ -1437,23 +1647,32 @@ export class FileScanner {
     // that is no export at the member they are written in
     // (a key that names no export selects no alternative: it is known by its gap)
     const keys = new Map<Node, { key: Key; namespace: string }>()
-    for (const key of [
-      ...found.alternatives.flatMap((alt) => alt.keys),
-      ...found.gaps.flatMap((g) => g.key ?? []),
-    ]) {
+    for (const key of [...selection.keys, ...gaps.flatMap((g) => g.key ?? [])]) {
       const object =
         key.member.type === 'MemberExpression' ? unwrapValue(key.member.object as Node) : undefined
       const namespace =
         object?.type === 'Identifier' ? key.scope.resolve(object.name)?.namespace : undefined
       if (namespace !== undefined) keys.set(key.node, { key, namespace })
     }
-    const explained = (g: Gap): boolean =>
+    const atKey = (g: Gap): boolean =>
       [...keys.values()].some(
         ({ key }) => g.key?.node === key.node || (g.node === key.member && !g.key && !g.binding)
       )
-    const independent = selection.unresolved || !found.gaps.every(explained)
-    // not where an export is no string: the select does not resolve, which is a finding of its own
-    if (!selection.values) return { warnings, independent }
+    // every other gap warns at its cause, a dropped value or a key of an object, unless it is a cause of its own
+    const causes = this.gapCauses(
+      gaps.filter((g) => !atKey(g) && !(g.kind === 'unresolved' && coveredBy(g.node, gaps))),
+      arg,
+      'the select'
+    )
+    warnings.push(...causes.warnings)
+    // an alternative that does not resolve is a cause of its own, unless it stands for what a gap that warns leaves out
+    // (the member an incomplete key reads, which may be any export): every cause warns, and the warnings take no effect
+    // where one is independent (`apply`)
+    // a template that does not resolve is graded by the gaps of its substitutions (`independentGap`)
+    const independent =
+      selection.parts.some(
+        (p) => !p.values && p.alt.node.type !== 'TemplateLiteral' && !coveredBy(p.alt.node, gaps)
+      ) || causes.independent
     const warnedAt = new Set<Node | undefined>()
     for (const { key, namespace } of keys.values()) {
       const at = key.scope.file === this.fileName ? key.node : undefined
@@ -1462,7 +1681,7 @@ export class FileScanner {
       )
       // a namespace key that may hold a name discovery does not see (a default, a variable written again): the exports
       // it does name are planned
-      const incomplete = found.gaps.some((g) => g.key?.node === key.node)
+      const incomplete = gaps.some((g) => g.key?.node === key.node)
       const reason = incomplete
         ? 'the select is read out of a namespace through a key that may hold a name the scanner does not see: the exports it finds are planned, another may be read'
         : selection.complete && exported.length > 1
@@ -1502,7 +1721,8 @@ export class FileScanner {
     scope: Scope,
     what: string,
     before: Chain['held'],
-    found: { values: string[]; complete: boolean }
+    found: Strings,
+    discovery: Discovery
   ): Chain['held'] {
     const partial = found.values.length > 0 && !found.complete
     // a module the scan walks is read as its own walk reads it (`reachIn` that file): a name it holds warns there, and the
@@ -1517,7 +1737,14 @@ export class FileScanner {
       file !== this.fileName &&
       !walked &&
       (partial || found.values.length === 0)
-    const changed = classify(arg, scope, access).kind === 'changed'
+    const changed = classify(arg, scope, access, discovery).kind === 'changed'
+    // each cause of a name it may lose warns where it is (`gapCauses`), whether it finds names or none (a name failure is
+    // never a warned one: `unresolvedUse`)
+    if (scope.file === this.fileName) {
+      for (const w of this.gapCauses(found.gaps, arg, `the ${what}`).warnings) {
+        if (w.at !== arg || found.values.length === 0) this.warn(w.at, undefined, w.reason)
+      }
+    }
     if (!unseen && !changed && !partial) return before
     if (scope.file !== this.fileName) {
       if (!file) return before
@@ -1664,8 +1891,13 @@ export class FileScanner {
       if (!binding?.init || !isReference(node, this.parents.get(node))) return
     } else if (node.type === 'MemberExpression') {
       // `db.q` of a namespace import: a use of the request another file made, as the named import `q` is
-      binding = this.namespaceMember(node, scope)?.bindings[0]
-      if (!binding) return
+      const member = this.namespaceMember(node, scope)
+      binding = member?.bindings[0]
+      // a key that may name a builder though no export survives warns (`chainOf` owns the warning, conf67 F11)
+      if (!binding) {
+        if (member) this.chainOf(node, scope)
+        return
+      }
     } else {
       return
     }
@@ -2187,7 +2419,8 @@ export class FileScanner {
    */
   private matchEvidence(
     arg: Node,
-    scope: Scope
+    scope: Scope,
+    found: Discovery = discover(arg, scope)
   ): {
     keys: string[] | null
     maybe: string[]
@@ -2195,7 +2428,7 @@ export class FileScanner {
     stable: boolean
     constant: boolean
   } {
-    const sent = argumentKeys(arg, scope, this.access)
+    const sent = argumentKeys(arg, scope, this.access, found)
     if (sent.keys === null) {
       return {
         keys: null,
@@ -2207,7 +2440,7 @@ export class FileScanner {
     }
     // only a key written as an inline string literal is a name (`writtenKey`: the object-key grammar), in every object the
     // argument may be; precision loss: a key that a constant names (`[k]` of `const k = 'a.b'`) is no constant here
-    const constant = discover(arg, scope).alternatives.every(
+    const constant = found.alternatives.every(
       ({ node }) =>
         node.type !== 'ObjectExpression' ||
         (node.properties as Node[]).every((p) => !p.computed || writtenKey(p) !== undefined)
@@ -2223,11 +2456,12 @@ export class FileScanner {
 
   /**
    * Whether the table a `referencedTable` option names is what is written: the options are a stable object
-   * (`argumentKeys`) and the table (`foreignTable` too) is a constant string (`provenString`) or `undefined`.
+   * (`argumentKeys`) and the table (`foreignTable` too) is a constant string (`provenString`) or `undefined`. A finding
+   * needs this proof, and a request that lacks it warns (`refStable`). A caller that holds the discovery passes it.
    */
-  private tableStable(options: Node, scope: Scope): boolean {
+  private tableStable(options: Node, scope: Scope, found?: Discovery): boolean {
     if (provenUndefined(options, scope, this.access)) return true
-    if (argumentKeys(options, scope, this.access).unstable !== undefined) return false
+    if (argumentKeys(options, scope, this.access, found).unstable !== undefined) return false
     return ['referencedTable', 'foreignTable'].every((name) => {
       const p = provenProperty(options, scope, name)
       if (p === 'absent') return true
@@ -2239,12 +2473,51 @@ export class FileScanner {
     })
   }
 
-  /** Whether a stable options object (`tableStable`) names a table: a `referencedTable` (`foreignTable`) that is not undefined */
-  private namesTable(options: Node, scope: Scope): boolean {
-    return ['referencedTable', 'foreignTable'].some((name) => {
-      const p = provenProperty(options, scope, name)
-      return typeof p === 'object' && !provenUndefined(p.value, p.scope, this.access)
-    })
+  /**
+   * The options of a call with a `referencedTable` option, read once for its evidence (`checkEvidence`) and its operands
+   * (`recordOperands`): a slot that is not written after a spread is no proof that there are no options.
+   */
+  private refOf(name: string, args: Node[], scope: Scope): RefRead | undefined {
+    if (!REFERENCED_TABLE_METHOD_SET.has(name)) return undefined
+    const position = OPTIONS_ARG_INDEX[name as ReferencedTableMethod]
+    const spread = spreadUpTo(args, position)
+    const options = args[position]
+    if (spread) return { ref: { unknown: true }, spread, ...(options ? { options } : {}) }
+    if (!options) return { ref: { none: true } }
+    const found = discover(options, scope)
+    return { ref: refTableOf(options, scope, this.access, found), options, found }
+  }
+
+  /**
+   * Whether the table the options of a call name is what the request is sent with, read off their discovery (`refOf`):
+   * every table it may name is found and nothing holds one, and the table is proven (`tableStable`, which reads the
+   * same discovery).
+   */
+  private refStable({ ref, options, found }: RefRead, scope: Scope): boolean {
+    if (!options || provenUndefined(options, scope, this.access)) return true
+    if ('unknown' in ref || 'unresolved' in ref) return false
+    // the root beside a table (an object that names none) warns as before: which one the request filters is not seen
+    if ('tables' in ref && (ref.partial || ref.held || ref.root)) return false
+    // a table the option names is planned off the discovery, but one that is not proven warns as it always did
+    return this.tableStable(options, scope, found)
+  }
+
+  /**
+   * The one discovery of the column of a filter call (`order`'s too) or of its `match` object, which its evidence
+   * (`checkEvidence`) and its operands (`recordOperands`) are both read from (conf67 F9): the strings the column may be,
+   * or the keys the object may send (`objectKeys`), and the gaps that locate why they may not be all.
+   */
+  private operandOf(name: string, args: Node[], scope: Scope): Operand | undefined {
+    const arg = args[0]
+    if (!arg || arg.type === 'SpreadElement') return undefined
+    if (!COLUMN_METHOD_SET.has(name) && !MATCH_METHOD_SET.has(name)) return undefined
+    const found = discover(arg, scope)
+    if (COLUMN_METHOD_SET.has(name)) {
+      const { values, complete, gaps } = stringsOf(found)
+      return { found, values, complete, gaps }
+    }
+    const { keys, complete, gaps } = objectKeys(arg, scope, found.budget, 0, found)
+    return { found, values: keys, complete, gaps }
   }
 
   /**
@@ -2262,46 +2535,62 @@ export class FileScanner {
    * is made on. Precision loss: where one may, a column that a parameter annotated with literals (`by: 'id' | 'slug'`) or
    * a member names warns though nothing changes it, and so does an options object that a parameter holds.
    */
-  private checkEvidence(name: string, args: Node[], recv: Chain, scope: Scope): void {
+  private checkEvidence(
+    name: string,
+    args: Node[],
+    recv: Chain,
+    scope: Scope,
+    operand: Operand | undefined,
+    read: RefRead | undefined
+  ): void {
     if (!recv.root?.names) return
+    // the column or object warns at each cause of what it holds or loses; beside a cause of its own, no warning of it
+    // takes effect on the request, and its failure is reported (`recordOperands`, conf67 F9). Where nothing holds or
+    // loses it, a warning of the request takes effect as it always did (an unresolved operand after it is a warning only)
+    const what = MATCH_METHOD_SET.has(name) ? 'a key of `match`' : `the column of \`${name}\``
+    const causes = operand ? this.gapCauses(operand.gaps, args[0]!, what) : undefined
+    const located =
+      causes !== undefined &&
+      (causes.warnings.length > 0 ||
+        classify(args[0]!, scope, this.access, operand?.found).kind === 'changed')
+    const by = located && causes.independent ? undefined : recv.request
+    for (const w of causes?.warnings ?? []) this.warn(w.at, by, w.reason, this.effectOf(args[0]!))
     const reason = (what: string): string => `${what}: an embed it names is not seen`
     const differs = (what: string): string => `${what} may differ from what is written`
     const warn = (node: Node, what: string): void => this.warn(node, recv.request, reason(what))
     const ifEmbedding = (node: Node, what: string): void => {
       if (recv.request) this.evidence.push({ node, request: recv.request, reason: reason(what) })
     }
-    if (REFERENCED_TABLE_METHOD_SET.has(name)) {
-      const at = OPTIONS_ARG_INDEX[name as ReferencedTableMethod]
-      const spread = spreadUpTo(args, at)
-      const options = args[at]
+    if (read) {
+      const { spread, options, ref } = read
       if (spread) warn(spread, 'a spread may hold the referencedTable option or move it')
-      else if (options && !this.tableStable(options, scope)) {
+      else if (options && !this.refStable(read, scope)) {
         warn(options, differs('the referencedTable option'))
       } else if (
         name === 'order' &&
         args[0] &&
-        options &&
-        this.namesTable(options, scope) &&
-        classify(args[0], scope, this.access).kind === 'changed'
+        'tables' in ref &&
+        ref.tables.length > 0 &&
+        classify(args[0], scope, this.access, operand?.found).kind === 'changed'
       ) {
         // the consumer keeps the embedded row only if the order entry for this column removes none (`OrderFacts`): the
         // column it is planned for is the one written, which the object that something else holds may have changed
         this.warn(
           args[0],
-          recv.request,
+          by,
           'the column of `order` may differ from what is written: it is read out of an object that something else holds, and the consumer keeps the embedded rows on it'
         )
       } else if (
         name === 'order' &&
         args[0] &&
         args[0].type !== 'SpreadElement' &&
-        classify(args[0], scope, this.access).kind === 'changed'
+        classify(args[0], scope, this.access, operand?.found).kind === 'changed'
       ) {
         // a root order is no filter, but the consumer looks up the entry of the column it sees (`channels(id)` is an embed's
         // column): the one planned is the one written, which the object that something else holds may have changed
         this.warn(
           args[0],
-          recv.request,
+          by,
           'the column of `order` may differ from what is written: it is read out of an object that something else holds, and the consumer looks up the order entry of the column it sees'
         )
       }
@@ -2349,21 +2638,21 @@ export class FileScanner {
       // a spread in the place of the column stands for any number of values, the column among them or not: a warning
       // of its own, which an embedding select does not decide (precision loss: a tuple the scanner could read warns too)
       if (args[0].type === 'SpreadElement') warn(args[0], 'a spread may hold the column or move it')
-      else if (classify(args[0], scope, this.access).kind === 'changed') {
+      else if (classify(args[0], scope, this.access, operand?.found).kind === 'changed') {
         // the consumer looks up the column it sees, and narrows on it for some filters, wherever the select has an embed
         // or not: the column it is planned for is the one written, which the object that something else holds may have
         // changed
         this.warn(
           args[0],
-          recv.request,
+          by,
           `the column of \`${name}\` may differ from what is written: it is read out of an object that something else holds, and the consumer looks up the column it sees`
         )
-      } else if (provenString(args[0], scope, this.access) === undefined) {
+      } else if (provenString(args[0], scope, this.access, operand?.found) === undefined) {
         ifEmbedding(args[0], differs(`the column of \`${name}\``))
       }
     } else if (MATCH_METHOD_SET.has(name) && args[0]) {
-      const sent = this.matchEvidence(args[0], scope)
-      if (!sent.stable) warn(args[0], differs('the object of `match`'))
+      const sent = this.matchEvidence(args[0], scope, operand?.found)
+      if (!sent.stable) this.warn(args[0], by, reason(differs('the object of `match`')))
       else if (!sent.constant) ifEmbedding(args[0], differs('a key of `match`'))
     }
   }
@@ -2809,8 +3098,10 @@ export class FileScanner {
           MATCH_METHOD_SET.has(name) ||
           REFERENCED_TABLE_METHOD_SET.has(name)
         ) {
-          this.checkEvidence(name, args, recv(), scope)
-          this.recordOperands(name, args, recv(), scope)
+          const operand = this.operandOf(name, args, scope)
+          const ref = this.refOf(name, args, scope)
+          this.checkEvidence(name, args, recv(), scope, operand, ref)
+          this.recordOperands(name, args, recv(), scope, operand, ref)
         } else if (name === 'explain') {
           this.checkExplain(args[0], recv(), scope)
         }
@@ -2830,11 +3121,13 @@ export class FileScanner {
   private checkExplain(options: Node | undefined, recv: Chain, scope: Scope): void {
     if (!options || !recv.request || scope.file !== this.fileName) return
     if (provenUndefined(options, scope, this.access)) return
-    const bag = classify(options, scope, this.access)
+    const bag = classify(options, scope, this.access, discover(options, scope))
     // the format is read from what the container writes, whether or not the container proves its properties (a bag that a
     // member reaches, a key an alias names): evidence that it is held does not depend on the proof
     const read = propertyRead(options, 'format')
     const format = discover(read, scope)
+    // what a template substitution of it loses or reads through a key that may name more is lost too (`stringsOf`)
+    const strings = stringsOf(format)
     // one evidence rule for a format that is absent and for one that is present: the container is plain data whose keys
     // are all written (`plainContainer`), since the consumer's type names a `format` only from a written key (a computed key
     // a constant or a member names is an index signature, which a spread beside an explicit property drops) and an accessor
@@ -2842,10 +3135,11 @@ export class FileScanner {
     // constant names, warns though it resolves
     const held =
       bag.kind === 'changed' ||
-      format.lost ||
+      strings.lost ||
+      strings.gaps.some(explainedGap) ||
       format.alternatives.some((a) => !a.absent && a.node === read) ||
       !plainContainer(options, scope) ||
-      classify(read, scope, this.access).kind === 'changed'
+      classify(read, scope, this.access, format).kind === 'changed'
     if (held) {
       this.warn(
         options,
@@ -2859,6 +3153,19 @@ export class FileScanner {
   }
 
   /** A `.from()` / `.rpc()` whose result is used as something other than a builder (`.from(x).pipe(...)`) is not one. */
+  /** Whether `node` is the receiver of a builder method (`qs[key].select(...)`), through what is transparent */
+  private receivesBuilderMethod(node: Node): boolean {
+    let child = node
+    let parent = this.parents.get(child)
+    while (parent && TRANSPARENT.has(parent.type)) {
+      child = parent
+      parent = this.parents.get(child)
+    }
+    if (parent?.type !== 'MemberExpression' || parent.object !== child) return false
+    const used = memberName(parent)
+    return used !== undefined && BUILDER_METHODS.has(used)
+  }
+
   private isBuilderUse(call: Node): boolean {
     let child = call
     let parent = this.parents.get(child)
@@ -3039,7 +3346,14 @@ export class FileScanner {
     }
   }
 
-  private recordOperands(name: string, args: Node[], recv: Chain, scope: Scope): void {
+  private recordOperands(
+    name: string,
+    args: Node[],
+    recv: Chain,
+    scope: Scope,
+    operand: Operand | undefined,
+    read: RefRead | undefined
+  ): void {
     const targets = this.targets(recv)
     if (targets.length === 0 || !recv.select) return
     const candidates: {
@@ -3049,13 +3363,9 @@ export class FileScanner {
       table?: string
     }[] = []
 
-    let ref: RefTable = { none: true }
-    if (REFERENCED_TABLE_METHOD_SET.has(name)) {
-      const position = OPTIONS_ARG_INDEX[name as ReferencedTableMethod]
-      const spread = spreadUpTo(args, position)
-      const options = args[position]
-      // a slot that is not written after a spread is no proof that there are no options
-      ref = spread ? { unknown: true } : refTableOf(options, scope, this.access)
+    const ref: RefTable = read?.ref ?? { none: true }
+    if (read) {
+      const { spread, options } = read
       if ('tables' in ref) {
         const at = this.locateNode(options!)
         for (const t of ref.tables)
@@ -3086,7 +3396,7 @@ export class FileScanner {
     const embeds = name === 'order' && 'tables' in ref ? ref.tables : []
     if (COLUMN_METHOD_SET.has(name) && (columnIsRoot || embeds.length > 0) && args[0]) {
       // every candidate is planned; one that may not be every column is unresolved (`complete`)
-      const columns = discoverStrings(args[0], scope)
+      const columns = operand ?? discoverStrings(args[0], scope)
       const at = this.locateNode(args[0])
       const via = name === 'order' ? 'order' : 'column'
       if (!columns.complete) {
@@ -3098,17 +3408,17 @@ export class FileScanner {
       }
     } else if (MATCH_METHOD_SET.has(name) && args[0]) {
       const at = this.locateNode(args[0])
-      const keys = objectKeys(args[0], scope)
+      const keys = operand ?? { values: [], complete: false }
       if (!keys.complete) {
         this.unresolvedOperand(
           recv.request,
           args[0],
-          keys.keys.length > 0
+          keys.values.length > 0
             ? 'the object may send a key the scanner does not see: a computed key, a spread or another object'
             : explainUnresolved(args[0], scope)
         )
       }
-      for (const c of keys.keys) candidates.push({ operand: c, via: 'column', at })
+      for (const c of keys.values) candidates.push({ operand: c, via: 'column', at })
     } else if (name === 'or' && columnIsRoot && args[0]) {
       // the structured form: the column of every condition of the tree. A string records nothing. A column that may
       // name another, or that something else holds, warns where it is written (or at the tree, read out of another
@@ -3116,7 +3426,7 @@ export class FileScanner {
       // written value is lost before any column of it is located warns at the tree
       const at = this.locateNode(args[0])
       const effect = this.effectOf(args[0])
-      const tree = treeColumns(args[0], scope)
+      const tree = treeColumns(args[0], scope, this.access)
       for (const column of tree.columns) {
         const changed =
           classify(column.node, column.scope, this.access, column.found).kind === 'changed'
@@ -3132,11 +3442,11 @@ export class FileScanner {
         }
         for (const c of column.values) candidates.push({ operand: c, via: 'column', at })
       }
-      if (tree.lost) {
+      if (tree.lost || tree.held) {
         this.warn(
           args[0],
           recv.request,
-          'the tree may hold a condition the scanner does not see: a value written into it is lost, and the columns it finds are planned',
+          `the tree may hold a condition the scanner does not see: ${tree.lost ? 'a value written into it is lost' : 'it is read out of something else that holds it'}, and the columns it finds are planned`,
           effect
         )
       }

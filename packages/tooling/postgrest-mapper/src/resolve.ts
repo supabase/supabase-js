@@ -671,7 +671,7 @@ export function discoverStrings(
 }
 
 /** The strings of a discovery a caller holds (`discoverStrings`), charged to its budget. */
-function stringsOf(found: Discovery, active = new Set<Binding>()): Strings {
+export function stringsOf(found: Discovery, active = new Set<Binding>()): Strings {
   const state: StringsState = {
     complete: found.complete,
     lost: found.lost,
@@ -938,6 +938,28 @@ export function discoverMember(
     containers: alt.containers,
     asConst: alt.asConst,
     member: alt.member,
+  }
+  return run([s], new Set(), budget, 0)
+}
+
+/**
+ * An element written in an array literal a discovery found (`[...base, { column: 'a' }]`), read as `discoverMember` reads
+ * a member, whatever index it lands at: a spread before it shifts the index, not what the element is (conf67 F13).
+ */
+export function discoverElement(
+  alt: Alternative,
+  element: Node,
+  budget: Budget = { left: MAX_DISCOVERY_STATES }
+): Discovery {
+  const s: State = {
+    ...start(element, alt.scope),
+    followed: alt.followed,
+    holders: [...alt.holders, ...alt.bound],
+    keys: alt.keys,
+    conditions: alt.conditions,
+    containers: alt.containers,
+    asConst: alt.asConst,
+    member: true,
   }
   return run([s], new Set(), budget, 0)
 }
@@ -1887,38 +1909,45 @@ export function argumentKeys(
  * The keys an object may write, over every object literal it may be (`discover`), and those its spreads are found to
  * write in turn (bounded by `SPREAD_DEPTH`): a key written as such, and every string a computed key may name
  * (`discoverStrings`). `complete` says whether they are all its keys: an alternative that is no object literal (in a
- * spread, `undefined` writes nothing), a spread past the bound and a key that may name more are not. `__proto__: v` is
- * no own key.
+ * spread, `undefined` writes nothing), a spread past the bound and a key that may name more are not, and `gaps` locate
+ * why: the gaps of the discoveries it reads, and each part it does not read. `__proto__: v` is no own key. A caller
+ * that holds the discovery of `node` passes it (`found`).
  */
 export function objectKeys(
   node: Node,
   scope: Scope,
   budget: Budget = { left: MAX_DISCOVERY_STATES },
-  depth = 0
-): { keys: string[]; complete: boolean; lost: boolean } {
-  const found = discover(node, scope, new Set(), budget)
+  depth = 0,
+  found: Discovery = discover(node, scope, new Set(), budget)
+): { keys: string[]; complete: boolean; lost: boolean; gaps: Gap[] } {
   const keys = new Set<string>()
-  const out = { complete: found.complete, lost: found.lost }
-  const add = (r: { keys: string[]; complete: boolean; lost: boolean }): void => {
+  const out = { complete: found.complete, lost: found.lost, gaps: [...found.gaps] }
+  const add = (r: { keys: string[]; complete: boolean; lost: boolean; gaps: Gap[] }): void => {
     for (const k of r.keys) keys.add(k)
     out.complete &&= r.complete
     out.lost ||= r.lost
+    out.gaps.push(...r.gaps)
+  }
+  // what is not read is a cause of its own, located where it is (`Gap`: an alternative that does not resolve)
+  const unread = (n: Node, s: Scope): void => {
+    out.complete = false
+    out.gaps.push({ kind: 'unresolved', node: n, scope: s })
   }
   for (const { node: n, scope: s, absent } of found.alternatives) {
     if (absent && depth > 0) continue
     if (n.type !== 'ObjectExpression') {
-      out.complete = false
+      unread(n, s)
       continue
     }
     for (const p of n.properties as Node[]) {
       if (p.type === 'SpreadElement') {
         if (depth < SPREAD_DEPTH) add(objectKeys(p.argument as Node, s, budget, depth + 1))
-        else out.complete = false
+        else unread(p, s)
       } else if (p.type !== 'Property') {
-        out.complete = false
+        unread(p, s)
       } else if (p.computed && inlineString(p.key as Node) === undefined) {
         const names = discoverStrings(p.key as Node, s, new Set(), budget)
-        add({ keys: names.values, complete: names.complete, lost: names.lost })
+        add({ keys: names.values, complete: names.complete, lost: names.lost, gaps: names.gaps })
       } else {
         const k = writtenKey(p)
         if (k !== undefined) keys.add(k)
