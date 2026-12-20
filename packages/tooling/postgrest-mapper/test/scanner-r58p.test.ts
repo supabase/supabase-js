@@ -322,20 +322,27 @@ describe('F6: a tuple element followed by a static property is the candidate of 
       'declare const tuple: [{ read: boolean }]\n  const [{ read }] = tuple',
       6,
     ],
-    [
-      'a tuple that spreads before the element',
-      'declare const rest: { read: boolean }[]\n  const [{ read }] = [...rest, { read: true }]',
-      6,
-    ],
-    [
-      'an object that spreads after the property',
-      'declare const rest: { read: boolean }\n  const [{ read }] = [{ read: true, ...rest }]',
-      6,
-    ],
   ])('keeps the finding of %s (control)', (_what, read, line) => {
     const r = call(read)
     expect(failing(r)).toEqual([['discarded-widening', line]])
     expect(escaped(r, 'a.ts')).toEqual([])
+  })
+
+  // round 62 (were findings): `read` is `true` where `rest` is empty or has no `read`, a written value the walk loses
+  // (`Walk.lost`), so the options warn and nothing is graded by the method
+  it.each([
+    [
+      'a tuple that spreads before the element',
+      'declare const rest: { read: boolean }[]\n  const [{ read }] = [...rest, { read: true }]',
+    ],
+    [
+      'an object that spreads after the property',
+      'declare const rest: { read: boolean }\n  const [{ read }] = [{ read: true, ...rest }]',
+    ],
+  ])('warns at the options, no finding, for %s', (_what, read) => {
+    const r = call(read)
+    expect(failing(r)).toEqual([])
+    expect(escaped(r, 'a.ts')).toEqual([5])
   })
 })
 

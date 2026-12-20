@@ -223,15 +223,18 @@ describe('F7: a literal get read out of a tuple is the candidate of its source',
     ['a tuple of false', 'const [read] = [false] as const', 5],
     ['the other element of a tuple', 'const [, read] = [true, false] as const', 5],
     ['a tuple that is a parameter', 'declare const tuple: [boolean]\n  const [read] = tuple', 6],
-    [
-      'a tuple that spreads before the element',
-      'declare const rest: boolean[]\n  const [read] = [...rest, true]',
-      6,
-    ],
   ])('keeps the finding of %s (control)', (_what, read, line) => {
     const r = call(read)
     expect(failing(r)).toEqual([['discarded-widening', line]])
     expect(escaped(r, 'a.ts')).toEqual([])
+  })
+
+  // round 62 (was a finding): the element a spread shifts is `true` where `rest` is empty, a written value the walk loses
+  // (`Walk.lost`), so the options warn and nothing is graded by the method
+  it('warns at the options, no finding, for a tuple that spreads before the element', () => {
+    const r = call('declare const rest: boolean[]\n  const [read] = [...rest, true]')
+    expect(failing(r)).toEqual([])
+    expect(escaped(r, 'a.ts')).toEqual([5])
   })
 })
 
