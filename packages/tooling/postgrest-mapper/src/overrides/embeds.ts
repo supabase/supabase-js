@@ -21,6 +21,11 @@ export interface EmbedFacts {
   /** What a declaration calls the computed relationship of a function */
   computedVia: ComputedVia
   selects: readonly PlannedSelect[]
+  /**
+   * The keys of the rpc selects with a range no planned key set reached: the planner never said what they answer, so
+   * `selects` has no shape of theirs, and that they lack an embed or a path below it is not known
+   */
+  unverified: ReadonlySet<string>
 }
 
 /** An embed declaration that passed validation. */
@@ -29,6 +34,8 @@ export interface ValidEmbedClaim {
   /** As written: the manifest says what the project declared in its own words */
   declared: DeclaredEmbed
   reason: string
+  /** A select it reaches has a range of unknown shape (`EmbedFacts.unverified`): it was not refused for what the planned shapes lack */
+  unverified?: true
 }
 
 type Report = (
@@ -179,6 +186,13 @@ export function validateEmbeds(
         )
         .map((o) => ({ key, embed: o.embed }))
     )
+    // Precision loss, on purpose: a select with a range of unknown shape may have the embed, or the path below it, in
+    // a shape nobody saw. A declaration is not refused for what the planned shapes lack, nor reported unused: it
+    // applies to the shapes that are known only, so no narrowing is taken that the planner did not prove.
+    const unverified =
+      embed.queries.length === 0
+        ? facts.unverified.size > 0
+        : embed.queries.some((q) => facts.unverified.has(q.value))
     const requirementsOf = (
       parents: readonly ShapeEmbed[],
       requires: readonly DeclaredRequirement[]
@@ -195,6 +209,7 @@ export function validateEmbeds(
         )
         const first = kids[0]
         if (!first) {
+          if (unverified) return []
           report(
             DiagnosticCode.OverridesUnknownPath,
             `${where}: ${embed.queries.length > 0 ? 'none of the selects it is narrowed to has' : 'no planned select has'} an !inner embed of '${r.target.value}' through '${r.via.value}' below this embed`,
@@ -211,7 +226,7 @@ export function validateEmbeds(
         ]
       })
     for (const query of embed.queries) {
-      if (!occurrences.some((o) => o.key === query.value)) {
+      if (!occurrences.some((o) => o.key === query.value) && !facts.unverified.has(query.value)) {
         report(
           DiagnosticCode.OverridesUnmatchedQuery,
           `${where}: '${query.value}' is not a planned select with an embed over this relationship`,
@@ -242,6 +257,7 @@ export function validateEmbeds(
       },
       declared: embed,
       reason: embed.reason?.value ?? '',
+      ...(unverified ? { unverified: true as const } : {}),
     })
   }
   return valid

@@ -304,6 +304,26 @@ function callMembers(
   return members
 }
 
+/**
+ * Why the SDK cannot call `routine` with the method of `call`, when it cannot: a VARIADIC argument or a body is POST
+ * only, whatever the volatility (`RoutineDescriptor.methods`). It holds whatever the planner said of the result, so a
+ * range no plan reached keeps it (`opaqueTail`).
+ */
+function methodRefusal(
+  routine: RoutineDescriptor | undefined,
+  call: Pick<RpcCall, 'keys' | 'method'>
+): string | undefined {
+  // except that a GET or HEAD without a key matches PostgREST's empty key set before its POST-only body fallback, and
+  // calls an unnamed body parameter that has a default value with an empty JSONB argument (`REST/Plan.hs`)
+  const emptyRead =
+    call.keys.length === 0 &&
+    routine?.transport.body != null &&
+    routine.args[0]?.hasDefault === true
+  return routine && !emptyRead && !routine.methods.includes(call.method)
+    ? `${routine.signature.id} cannot be called with ${call.method}`
+    : undefined
+}
+
 /** The members after the key set of a call: its answer, or why it has none. */
 function tailOf(
   context: SelectsContext,
@@ -312,18 +332,8 @@ function tailOf(
 ): { tail: string[]; applied: Application[] } {
   const outcome = call.outcome
   if ('error' in outcome) return { tail: [`error: ${quoteDouble(outcome.error)}`], applied: [] }
-  // a method the SDK cannot call the overload with (a VARIADIC argument or a body is POST only, whatever the volatility: `RoutineDescriptor.methods`)
-  const routine = routineOfCall(context.routines, outcome.plan)
-  // except that a GET or HEAD without a key matches PostgREST's empty key set before its POST-only body fallback, and
-  // calls an unnamed body parameter that has a default value with an empty JSONB argument (`REST/Plan.hs`)
-  const emptyRead =
-    call.keys.length === 0 &&
-    routine?.transport.body != null &&
-    routine.args[0]?.hasDefault === true
-  if (routine && !emptyRead && !routine.methods.includes(call.method)) {
-    const error = `${routine.signature.id} cannot be called with ${call.method}`
-    return { tail: [`error: ${quoteDouble(error)}`], applied: [] }
-  }
+  const refused = methodRefusal(routineOfCall(context.routines, outcome.plan), call)
+  if (refused) return { tail: [`error: ${quoteDouble(refused)}`], applied: [] }
   try {
     const { value, applied } = context.overrides.capture(() =>
       callMembers(context, select, outcome.plan, call.star, call.signature ? undefined : call.keys)
@@ -340,6 +350,21 @@ function tailOf(
       return { tail: [`error: ${quoteDouble(error.message)}`], applied: [] }
     throw error
   }
+}
+
+/**
+ * The answer of a range no planned key set reached: opaque (`dynamic: true`, an unknown result that is never rejected),
+ * but for the method its overload cannot be called with, which does not depend on the result.
+ */
+function opaqueTail(
+  { range, method }: RpcRange,
+  context: SelectsContext
+): ReturnType<typeof tailOf> {
+  const routine = [...context.routines.values()]
+    .flat()
+    .find((r) => r.signature.id === range.overload)
+  const refused = methodRefusal(routine, { keys: range.lo, method })
+  return { tail: [refused ? `error: ${quoteDouble(refused)}` : 'dynamic: true'], applied: [] }
 }
 
 /**
@@ -400,7 +425,7 @@ export function printRpcEntry(
             head: rangeHead(r),
             ...(r.call
               ? tailOf(context, select, { ...r.call, keys: r.range.lo })
-              : { tail: ['dynamic: true'], applied: [] }),
+              : opaqueTail(r, context)),
           }))
           .sort(byHead),
       ]
