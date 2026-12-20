@@ -705,10 +705,12 @@ export interface Sent {
   /** The keys of `keys` that may be absent, sorted: a subset */
   maybe: string[]
   /**
-   * The treatments of the keys that may be absent before round 43 (`presence` with `prior`), when one makes fewer keys vary
-   * than `maybe` does: each lists the keys that vary, the others of `maybe` being sent. A value read out of a held source, or
-   * one with a `toJSON`, was a sure key then, so was a key the consumer's types name and the request does not send
-   * (`__proto__`). The generator keeps the key sets these produce where it cannot list every one
+   * The treatments of the keys that may be absent that plan fewer keys varying than `maybe` does, each the keys that vary,
+   * the others of `maybe` being sent (`argumentKeys`). The generator keeps the key sets these produce where it cannot list
+   * every one of `maybe`, so a strict consumer's key set that an earlier treatment planned stays planned: the proof of an
+   * object with an accessor withheld (it grades `maybe`, not the data properties it also holds), a value read out of a held
+   * source or one with a `toJSON` (a sure key before round 43), the prototype key (a fixed one), each in turn, and a held
+   * key alone where that is cheap
    */
   prior?: string[][]
   /** Where the object may differ from what is written when the request is sent, if anywhere */
@@ -735,8 +737,11 @@ const FUNCTIONS = new Set([
  * which the serialization drops, and an object with an explicit `toJSON`, which replaces it, written in the object or
  * copied by a spread of one (`spread`: a spread copies the properties of what it spreads, so only a `toJSON` counts, not a
  * function that is spread). A name is read at what it holds, a namespace member at the export it names. Not the function
- * body: it is a maybe-key and a warning, as for a function written in place. Precision loss: a function behind `as T` is
- * not seen, and neither is a `toJSON` that a computed key, a call or a property of a parameter writes.
+ * body: it is a maybe-key and a warning, as for a function written in place. A prototype set in the object (`__proto__: v`)
+ * holds an inherited `toJSON`, and a conditional or a logical expression may hold a function in either alternative. A
+ * spread copies own properties: the prototype of what it spreads is not read. Precision loss: a function behind `as T` is
+ * not seen, and neither is a `toJSON` that a computed key, a call or a property of a parameter writes; an alternative that
+ * a condition never selects warns all the same.
  *
  * Serialization boundary: a value the scanner does not see (a parameter, a call result, an `opaque` import) is assumed to
  * serialize ordinarily, with no `toJSON` and no function in it; only the evidence visible here keeps a warning.
@@ -746,11 +751,23 @@ function callable(node: Node, scope: Scope, seen = new Set<Node>(), spread = fal
   if (seen.has(n)) return false
   seen.add(n)
   if (FUNCTIONS.has(n.type)) return !spread
+  if (n.type === 'ConditionalExpression') {
+    return (
+      callable(n.consequent as Node, s, seen, spread) ||
+      callable(n.alternate as Node, s, seen, spread)
+    )
+  }
+  if (n.type === 'LogicalExpression') {
+    return callable(n.left as Node, s, seen, spread) || callable(n.right as Node, s, seen, spread)
+  }
   if (n.type === 'ObjectExpression') {
     return (n.properties as Node[]).some((p) =>
       p.type === 'SpreadElement'
         ? callable(p.argument as Node, s, seen, true)
-        : p.type === 'Property' && propertyKey(p, s) === 'toJSON'
+        : p.type === 'Property' &&
+          (isProtoSetter(p)
+            ? !spread && callable(p.value as Node, s, seen, true)
+            : propertyKey(p, s) === 'toJSON')
     )
   }
   const b = n.type === 'Identifier' ? s.resolve(n.name) : exportedBinding(n, s)
@@ -767,19 +784,43 @@ function callable(node: Node, scope: Scope, seen = new Set<Node>(), spread = fal
  * Precision loss: a member that is not proven (`opts.p` of a held object, a nested member) and a function are planned for
  * both key sets, though the member may be sent as written.
  */
-function presence(value: Classified | undefined, unsent: boolean, prior = false): Presence {
+function presence(value: Classified | undefined, unsent: boolean, earlier?: Earlier): Presence {
   if (!value || unsent) return 'maybe'
   if (value.kind !== 'opaque' && isUndefinedLiteral(value.node, value.scope)) return 'absent'
   if (value.kind === 'literal') return 'sure'
-  // `prior`: the treatment before round 43, where a value read out of a held source was sent for sure. It is no function of
-  // the syntax that reaches the source (a member, an alias, an annotation), which the types the scanner does not see decide
-  // (`argumentKeys` plans each key held that way as the one that is sent, and as one that may be absent)
-  if (prior && value.kind === 'changed') return 'sure'
+  // `earlier`: the treatments before round 43, where a value read out of a held source was sent for sure (`Earlier`)
+  if (earlier && value.kind === 'changed' && (earlier === 'held' || value.via !== 'inline'))
+    return 'sure'
   // what is written is sent unless it may be `undefined`. A member read out of an object the scanner does not prove is not
   // what is written there: the property it reads may be undefined
   return (value.kind === 'opaque' && value.via === 'member') || mayBeUndefined(value.node)
     ? 'maybe'
     : 'sure'
+}
+
+/**
+ * The treatments of a value read out of a held source that were planned before round 43, where it was sent for sure
+ * (`presence`): `base` where the syntax shows the source (a member or an alias, not a name that is read as it is: that was
+ * round 43), `held` wherever the value is held, whatever syntax reaches the source (the types the scanner does not see
+ * decide which). Both are kept: a strict consumer's key set that either planned stays planned.
+ */
+type Earlier = 'base' | 'held'
+
+/** What each treatment of a key reads of it (`argumentKeys`): `now` grades, the others plan (`Sent.prior`) */
+type Treatment = 'now' | 'plan' | 'base' | 'held'
+
+const at = (v: Presence): Record<Treatment, Presence> => ({ now: v, plan: v, base: v, held: v })
+
+/**
+ * The most key sets the held keys alone add (`argumentKeys`): two enumerations of seven keys that vary, so the consumer's
+ * walk of the calls stays well under TypeScript's limit of a thousand steps with every other treatment planned too.
+ */
+const HELD_ALONE_SETS = 256
+
+/** `{ 0: v }`: a key written as a number, which the consumer's types read as a number, not a string */
+function isNumericKey(p: Node): boolean {
+  const key = p.key as Node
+  return key.type === 'Literal' && typeof key.value === 'number'
 }
 
 /**
@@ -796,13 +837,19 @@ function presence(value: Classified | undefined, unsent: boolean, prior = false)
  * source is held (`changed`: an object that something else reads, an export, another file's, reached through whatever
  * shape: `heldSource`); a computed key that is; a value that is, where it is not sent for sure (what is written there may
  * be gone, or may have appeared: `{ p: opts.p }`, `{ p: on ? opts.p : 1 }`), or that is a held object or array (a
- * serialization hook it came to hold may drop it); a function (a method too: it is dropped, and what the object holds is
- * not what is written); a `__proto__` key (the types name it, the request does not send it); the object when its keys are
- * not known. An `opaque` value does not make
- * it unstable: it is a maybe-key where it may be `undefined`, planned for both, and so is every key of an `opaque`
- * object (the object a member path reaches: nothing suggests a change, but the scanner does not prove its contents). A
- * caller that grades a request by the keys (a `match` that sends nothing, the call an rpc answers with a row) must not
- * take them for what is sent there, and warns.
+ * serialization hook it came to hold may drop it); a function or a serialization hook it may hold (`callable`: a method
+ * too, a function in either alternative of a conditional, a `toJSON` in a prototype: it is dropped, and what the object
+ * holds is not what is written); a `__proto__` key (the types name it, the request does not send it); a numeric key (the
+ * request sends it, the types name it as a number, which the consumer does not read); the object when its keys are not
+ * known. An `opaque` value does not make it unstable: it is a maybe-key where it may be `undefined`, planned for both, and
+ * so is every key of an `opaque` object (the object a member path reaches, or one with an accessor, a method or a
+ * prototype setter: nothing suggests a change, but the scanner does not prove its contents). A caller that grades a
+ * request by the keys (a `match` that sends nothing, the call an rpc answers with a row) must not take them for what is
+ * sent there, and warns.
+ *
+ * `maybe` grades and plans the keys as above. `prior` plans the keys of the treatments that fix more of them, so a key set
+ * that a strict consumer reads and an earlier treatment planned stays planned where the sets are bounded: the data
+ * properties of an object that proves nothing, a value read out of a held source, the prototype key. It never grades.
  *
  * Precision loss: an object read again is unstable though the read may not change it.
  */
@@ -811,9 +858,15 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
   const unknown: Sent = { keys: null, maybe: [], unstable: node }
   if (object.node.type !== 'ObjectExpression') return unknown
   let unstable = object.kind === 'changed' ? node : undefined
-  const sent = new Map<string, { now: Presence; was: Presence }>()
+  const sent = new Map<string, Record<Treatment, Presence>>()
   const every: Presence[] = []
   let unnamed = false
+  // Grading and planning read an object the scanner does not prove differently. An object with an accessor, a method or a
+  // prototype setter proves nothing (`isPlain`), so every key of it is a maybe-key (`now`: it grades `maybe`), though the
+  // data properties it writes are sent whatever the accessor does: only an object reached through a member is unproven for
+  // planning (`plan`, as before the proof was withheld), so the key sets of a strict consumer that sends them stay planned
+  const unproven = object.kind === 'opaque'
+  const unprovenMember = unproven && object.via === 'member'
   for (const p of object.node.properties as Node[]) {
     if (p.type !== 'Property') return unknown
     if (p.computed && classify(p.key as Node, object.scope, access).kind === 'changed') {
@@ -821,12 +874,12 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     }
     // `__proto__: v` is no own property, so the request never sends it, yet the consumer reads it as a key of the type: a
     // key that may be absent, which plans both key sets, and one the request may differ from what the types say of: the
-    // key sets select different overloads of a function that has them (a warning). It is a fixed key where the sets are
-    // bounded (`was`: as it was planned before round 46). What a prototype that is no primitive holds is inherited (a
-    // `toJSON` replaces the body). Precision loss: it warns where every overload agrees, and a `match` of nothing else reads
-    // as maybe sending
+    // key sets select different overloads of a function that has them (a warning). It is a fixed key in the treatment
+    // `held`, where the sets are bounded (as it was planned before round 46). What a prototype that is no primitive holds is
+    // inherited (a `toJSON` replaces the body). Precision loss: it warns where every overload agrees, and a `match` of
+    // nothing else reads as maybe sending
     if (isProtoSetter(p)) {
-      sent.set('__proto__', { now: 'maybe', was: 'sure' })
+      sent.set('__proto__', { ...at('maybe'), held: 'sure' })
       unstable ??= p.value as Node
       continue
     }
@@ -834,16 +887,9 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     const value =
       p.kind === 'init' && !p.method ? classify(p.value as Node, object.scope, access) : undefined
     const unsent = p.method === true || (value !== undefined && callable(value.node, value.scope))
-    // an object the scanner reads but does not prove (`opaque`) has its keys, each of which may be absent
-    const state = object.kind === 'opaque' ? 'maybe' : presence(value, unsent)
-    const was =
-      object.kind === 'opaque'
-        ? 'maybe'
-        : presence(
-            value,
-            p.method === true || (value !== undefined && FUNCTIONS.has(value.node.type)),
-            true
-          )
+    // a function is dropped whatever it holds: the treatments of before round 43 did not read a `toJSON`
+    const dropped = p.method === true || (value !== undefined && FUNCTIONS.has(value.node.type))
+    const state = unproven ? 'maybe' : presence(value, unsent)
     // a held source is a warning where the value is read out of it: a member is what the holder may have replaced, even
     // where it is written as a literal, and a value that may be `undefined` is not what the key says. It is one where the
     // value is the held object or array itself too (`{ config: shared }`): the key is there whatever `shared` holds, unless
@@ -859,8 +905,22 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     every.push(state)
     const key = propertyKey(p, object.scope)
     if (key === undefined) unnamed = true
-    // the last write of a key wins
-    else sent.set(key, { now: state, was })
+    // a numeric key is an own key of the request, and a key the consumer's types do not name as a string (`keyof A & string`
+    // leaves the number out): both key sets are planned and the use warns (`unstable`), whichever treatment. Precision
+    // loss: it warns where every overload agrees, and the consumer's types (the key set without it) may differ from the
+    // request (the one with it)
+    else if (isNumericKey(p)) {
+      sent.set(key, at('maybe'))
+      unstable ??= p.value as Node
+    } else {
+      // the last write of a key wins
+      sent.set(key, {
+        now: state,
+        plan: unprovenMember ? 'maybe' : presence(value, unsent),
+        base: unprovenMember ? 'maybe' : presence(value, dropped, 'base'),
+        held: unprovenMember ? 'maybe' : presence(value, dropped, 'held'),
+      })
+    }
   }
   if (unnamed) {
     const sends = every.every((v) => v === 'absent')
@@ -870,23 +930,32 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
         : 'maybe'
     return { keys: null, maybe: [], sends, ...(unstable ? { unstable } : {}) }
   }
-  const keysOf = (keep: (v: Presence) => boolean, when: 'now' | 'was' = 'now'): string[] =>
+  const keysOf = (keep: (v: Record<Treatment, Presence>) => boolean): string[] =>
     [...sent]
-      .filter(([, v]) => keep(v[when]))
+      .filter(([, v]) => keep(v))
       .map(([k]) => k)
       .sort()
-  const maybe = keysOf((v) => v === 'maybe')
-  // the keys a treatment of before round 43 sent (`was`: a held source, a `toJSON`, the prototype key), though they may be
-  // absent. Which of the held ones the consumer's types say are sure is not seen: the treatment with all of them sent
-  // plans the sets a strict consumer of the types that all say so reads, and each held key alone plans the others for
-  // the ones that do not, whatever syntax reaches the source. Precision loss: a strict consumer that sends two held keys
-  // out of three is not planned
-  const varying = keysOf((v) => v === 'maybe', 'was')
-  const held = maybe.filter((k) => !varying.includes(k) && k !== '__proto__')
-  const prior = varying.length < maybe.length ? [varying] : []
-  if (held.length > 1) prior.push(...held.map((k) => [...varying, k].sort()))
+  const maybe = keysOf((v) => v.now === 'maybe')
+  // a treatment makes a maybe-key sent, never the reverse (`written undefined` is no treatment of an object that proves
+  // nothing: such a key varies). Which of the keys the consumer's types say are sure is not seen, so the treatments are
+  // each kept: one that sent every key a held source holds (`held`), one that did where the syntax shows the source
+  // (`base`), one that proved the data properties of an object with an accessor (`plan`). Each planned in turn is bounded
+  // by the keys that vary; the held keys alone (the others sent) are planned only where that is cheap: a strict consumer
+  // that sends some of the held keys and omits two is planned for a few held keys only (precision loss)
+  const varyingIn = (when: Treatment): string[] =>
+    keysOf((v) => v.now === 'maybe' && v[when] !== 'sure')
+  const varying = varyingIn('held')
+  const held = varyingIn('plan').filter((k) => !varying.includes(k) && k !== '__proto__')
+  const treatments = [varyingIn('plan'), varyingIn('base'), varying]
+  if (held.length > 1 && held.length * 2 ** (varying.length + 1) <= HELD_ALONE_SETS) {
+    treatments.push(...held.map((k) => [...varying, k].sort()))
+  }
+  const prior = treatments.filter(
+    (vary, i) =>
+      vary.length < maybe.length && treatments.findIndex((t) => t.join() === vary.join()) === i
+  )
   return {
-    keys: keysOf((v) => v !== 'absent'),
+    keys: keysOf((v) => v.now !== 'absent'),
     maybe,
     ...(prior.length > 0 ? { prior } : {}),
     ...(unstable ? { unstable } : {}),

@@ -74,7 +74,7 @@ export interface FunctionTarget {
   function: string
   keys: string[] | null
   maybe?: string[]
-  /** The treatments of the maybe-keys of before round 43, each the keys that vary (`Sent.prior`) */
+  /** The earlier and finer treatments of the maybe-keys, each the keys that vary (`Sent.prior`) */
   prior?: string[][]
   method: RpcMethod
 }
