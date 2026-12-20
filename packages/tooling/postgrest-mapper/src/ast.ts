@@ -33,6 +33,11 @@ export interface Binding {
    * the program gives a value: a parameter with no default, a `for...in` variable, an import, a `let` without one.
    */
   source?: Node
+  /**
+   * `source` is one of the values the variable may hold, not what it holds: a name a parameter declares that has a
+   * default (a caller may pass anything else), which a discovery walk reads as a candidate of an incomplete result
+   */
+  partial?: true
   /** declared with an explicit type annotation: the literal type is gone */
   annotated: boolean
   /** the scope the initializer is evaluated in */
@@ -89,8 +94,22 @@ export class Scope {
     return this.types.has(name) || (this.parent?.hasType(name) ?? false)
   }
 
-  declare(name: string, id: Node, init?: Node, annotated = false, source?: Node): void {
-    this.bindings.set(name, { id, init, annotated, scope: this, source })
+  declare(
+    name: string,
+    id: Node,
+    init?: Node,
+    annotated = false,
+    source?: Node,
+    partial = false
+  ): void {
+    this.bindings.set(name, {
+      id,
+      init,
+      annotated,
+      scope: this,
+      source,
+      ...(partial ? { partial } : {}),
+    })
   }
 
   declareImport(name: string, specifier: string, imported: string): void {
@@ -170,11 +189,20 @@ function isColumnListType(type: Node | undefined, scope: Scope): boolean {
 
 /**
  * Declares a required identifier parameter by what its annotation says: string literal types are its values, a list of
- * them (directly, or through a type parameter of the function constrained to one) a column list. Any other parameter
- * (optional, with a default, destructured, rest, or of another type) is declared bare.
+ * them (directly, or through a type parameter of the function constrained to one) a column list. A parameter with a
+ * default that is annotated with string literal types holds one of them, the default included (TypeScript checks it).
+ * Any other parameter (optional, with a default, destructured, rest, or of another type) is declared bare, a default
+ * as one value of several (`partial`: what a caller passes is not seen).
  */
 function declareParam(scope: Scope, param: Node, constraints: ReadonlyMap<string, Node>): void {
-  if (param.type !== 'Identifier' || param.optional) return declarePattern(scope, param)
+  const left = param.type === 'AssignmentPattern' ? (param.left as Node) : undefined
+  const defaulted = left?.type === 'Identifier' ? literalTypes(left.typeAnnotation) : undefined
+  if (left && defaulted) {
+    const types = { type: LITERAL_TYPES, start: left.start, end: left.end, values: defaulted }
+    return scope.declare(left.name, left, types, false, param.right as Node)
+  }
+  if (param.type !== 'Identifier' || param.optional)
+    return declarePattern(scope, param, undefined, true)
   let type = param.typeAnnotation?.typeAnnotation as Node | undefined
   const values = literalTypes(type)
   if (values) {
@@ -268,9 +296,14 @@ export function patternIds(pattern: Node | null | undefined): Node[] {
   return bound(pattern).map((b) => b.id)
 }
 
-function declarePattern(scope: Scope, pattern: Node | null | undefined, from?: Node): void {
+function declarePattern(
+  scope: Scope,
+  pattern: Node | null | undefined,
+  from?: Node,
+  partial = false
+): void {
   for (const { id, from: source } of bound(pattern, from)) {
-    scope.declare(id.name, id, undefined, false, source)
+    scope.declare(id.name, id, undefined, false, source, partial)
   }
 }
 
@@ -322,11 +355,14 @@ const VAR_SCOPES = new Set([
 ])
 
 /**
- * What a `for...in` or `for...of` declares its variable from: an element of the iterable, for `of` only. Precision loss:
- * the element is whatever the iterable holds, so a variable that is read again is held where the iterable may hold an object.
+ * What a `for...in` or `for...of` declares its variable from: an element of the iterable, for `of` only, marked `loop`:
+ * every element, not the first (`writtenValue`). Precision loss: the element is whatever the iterable holds, so a
+ * variable that is read again is held where the iterable may hold an object.
  */
 function loopElement(loop: Node): Node | undefined {
-  return loop.type === 'ForOfStatement' ? elementOf(loop.right as Node, 0) : undefined
+  return loop.type === 'ForOfStatement'
+    ? { ...elementOf(loop.right as Node, 0), loop: true }
+    : undefined
 }
 
 /**

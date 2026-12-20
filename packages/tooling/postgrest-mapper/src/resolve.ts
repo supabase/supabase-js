@@ -45,6 +45,23 @@ export function unwrapValue(node: Node): Node {
 }
 
 /**
+ * A discovery walk, and what it learns of its result: `complete` holds until the walk meets a value it cannot enumerate.
+ *
+ * The one rule of discovery and evidence. Discovery uses every candidate a walk finds, complete or not: the key sets,
+ * methods, operands and selections a request is planned for, the exports a namespace key chooses between. Evidence
+ * needs a complete result: excluding a serialization hook (`mayBeHook`), proving a key sent or absent, a selection or an
+ * operand resolved without a warning or a finding. A partial result never silences a warning and never removes a
+ * candidate. A walk is incomplete where it meets a loop variable whose iterable is no tuple it enumerates (`as const`
+ * or written in the loop head, with no spread or hole), a parameter whose default is one value of several
+ * (`Binding.partial`), a variable written after its declaration (`isWritten`: its initializer stays a candidate), a
+ * value it does not resolve (a spread or a computed key along a member path, an alternative or an export it cannot
+ * read, a name already on its path, a result past the resolution budget).
+ */
+export interface Walk {
+  complete: boolean
+}
+
+/**
  * The `const` binding an identifier refers to, when its initializer still carries a literal type (`annotated`: whether
  * or not it does, the candidate it initializes the variable with).
  */
@@ -65,20 +82,18 @@ export function staticKey(member: Node): string | undefined {
  * The names a member reads, written or resolved: `a.b`, `a['b']` (`staticKey`), or the strings a computed key resolves to,
  * proven or not (`resolveStrings`: a `const`, a typed parameter, a key of another module). Withholding the proof of a key
  * never loses a name it may hold: the readers of a namespace member (a builder and a value) share this one resolution.
- * `annotated` is the discovery of `resolveStrings` (a key of a wide type, a `let`, a destructured name: the candidate it was
+ * `walk` is the discovery of `resolveStrings` (a key of a wide type, a `let`, a destructured name: the candidate it was
  * initialized with), which a reader that grades the key as unproven asks for (`namespaceMember`, `exportAlternatives`).
  */
 export function memberKeys(
   member: Node,
   scope: Scope,
   active?: Set<Binding>,
-  annotated = false
+  walk?: Walk
 ): string[] {
   const written = staticKey(member)
   if (written !== undefined) return [written]
-  return member.computed
-    ? (resolveStrings(member.property as Node, scope, active, annotated) ?? [])
-    : []
+  return member.computed ? (resolveStrings(member.property as Node, scope, active, walk) ?? []) : []
 }
 
 /**
@@ -91,29 +106,27 @@ function namedExports(
   member: Node,
   scope: Scope,
   active?: Set<Binding>,
-  annotated = false
+  walk?: Walk
 ): (Binding | undefined)[] {
   if (member.type !== 'MemberExpression') return []
   const object = unwrapValue(member.object as Node)
   const namespace = object.type === 'Identifier' ? scope.resolve(object.name)?.namespace : undefined
   if (namespace === undefined) return []
-  return memberKeys(member, scope, active, annotated).map((key) =>
-    scope.host?.exportOf(namespace, key)
-  )
+  return memberKeys(member, scope, active, walk).map((key) => scope.host?.exportOf(namespace, key))
 }
 
 /**
  * The exports `a.b` may name, each that exists: a key that may name several is each of them, which no reader skips. A reader
- * that discovers (`annotated`) reads the key at the candidate it was initialized with, the one the exports it plans were
+ * that discovers (`walk`) reads the key at the candidate it was initialized with, the one the exports it plans were
  * found by (`unprovenSelect` asks what `selectValues` used).
  */
 export function exportsNamed(
   member: Node,
   scope: Scope,
   active?: Set<Binding>,
-  annotated = false
+  walk?: Walk
 ): Binding[] {
-  return namedExports(member, scope, active, annotated).filter((b): b is Binding => b !== undefined)
+  return namedExports(member, scope, active, walk).filter((b): b is Binding => b !== undefined)
 }
 
 /**
@@ -124,9 +137,9 @@ function exportedBinding(
   member: Node,
   scope: Scope,
   active?: Set<Binding>,
-  annotated = false
+  walk?: Walk
 ): Binding | undefined {
-  const named = namedExports(member, scope, active, annotated)
+  const named = namedExports(member, scope, active, walk)
   return named.length === 1 ? named[0] : undefined
 }
 
@@ -145,7 +158,7 @@ function namespaceExport(
   member: Node,
   scope: Scope,
   active: Set<Binding>,
-  annotated: boolean,
+  walk: Walk | undefined,
   held?: HeldKey
 ): Binding | undefined {
   if (
@@ -155,8 +168,8 @@ function namespaceExport(
   ) {
     return undefined
   }
-  const b = exportedBinding(member, scope, active, annotated)
-  return b?.init && (annotated || !b.annotated) ? b : undefined
+  const b = exportedBinding(member, scope, active, walk)
+  return b?.init && (walk || !b.annotated) ? b : undefined
 }
 
 /**
@@ -170,7 +183,7 @@ function followMember(
   member: Node,
   scope: Scope,
   active: Set<Binding>,
-  annotated: boolean,
+  walk: Walk | undefined,
   held?: HeldKey
 ): {
   target?: { node: Node; scope: Scope }
@@ -180,7 +193,7 @@ function followMember(
 } {
   const object = unwrapValue(member.object as Node)
   if (object.type === 'Identifier' && scope.resolve(object.name)?.namespace !== undefined) {
-    const found = namespaceExport(member, scope, active, annotated, held)
+    const found = namespaceExport(member, scope, active, walk, held)
     const exported = found && !active.has(found) ? found : undefined
     if (exported) active.add(exported)
     return {
@@ -192,7 +205,7 @@ function followMember(
   }
   const key = staticKey(member)
   if (key === undefined) return { followed: [], member: false, asConst: false }
-  const base = followConst(object, scope, active, annotated)
+  const base = followConst(object, scope, active, walk)
   const found =
     base.node.type === 'ObjectExpression'
       ? objectProperty(base.node, base.scope, key, true)
@@ -222,16 +235,16 @@ export interface Followed {
 /**
  * The initializer behind a chain of unannotated `const` identifiers (imports followed to the module they come from)
  * and static members (`T.posts`, `ns.list`), with the scope it is evaluated in. A binding in `active` is being
- * resolved up the stack, so it stops the chain; the bindings followed are added to it and returned. `annotated`
- * follows an annotated `const` too (`const read: true = true`), which keeps no literal type: the candidate it was
- * initialized with, for a caller that only discovers (`optionsEvidence`), never one that proves. `held` is the caller's
+ * resolved up the stack, so it stops the chain; the bindings followed are added to it and returned. A `walk` follows an
+ * annotated `const` too (`const read: true = true`), which keeps no literal type: the candidate it was initialized with,
+ * for a caller that only discovers (`writtenValue`), never one that proves. `held` is the caller's
  * test of a computed key that something holds, which chooses no export (`namespaceExport`).
  */
 export function followConst(
   node: Node,
   scope: Scope,
   active = new Set<Binding>(),
-  annotated = false,
+  walk?: Walk,
   held?: HeldKey
 ): Followed {
   const followed: Binding[] = []
@@ -246,7 +259,7 @@ export function followConst(
       // `const a = { x: a.x }` has no end
       if (members.has(node)) return end()
       members.add(node)
-      const m = followMember(node, scope, active, annotated, held)
+      const m = followMember(node, scope, active, walk, held)
       followed.push(...m.followed)
       if (!m.target) return end()
       if (m.member) {
@@ -260,7 +273,7 @@ export function followConst(
       scope = m.target.scope
       continue
     }
-    const b = constBinding(node, scope, annotated)
+    const b = constBinding(node, scope, walk !== undefined)
     if (!b || active.has(b)) return end()
     active.add(b)
     followed.push(b)
@@ -347,13 +360,18 @@ export interface Classified {
   scope: Scope
   via: Followed['via']
   asConst: boolean
+  /**
+   * The object is the one a held key was initialized to name (`recover`), not one the key is proven to select: a
+   * candidate of the contents, no evidence of them
+   */
+  recovered?: true
 }
 
 export function classify(node: Node, scope: Scope, access: Access, recover = false): Classified {
   // a value reached through a computed key that is held ends at the member: the key may select another export, so it is
   // read as it was where the key was not resolved, with the key's own state (`heldSource`). Resolving more never drops what
   // the path that resolves less carried
-  const followed = followConst(node, scope, undefined, false, (key, s) =>
+  const followed = followConst(node, scope, undefined, undefined, (key, s) =>
     heldSource(key, s, access, undefined)
   )
   const { node: end, scope: endScope, via, asConst } = followed
@@ -372,7 +390,14 @@ export function classify(node: Node, scope: Scope, access: Access, recover = fal
   if (recover && kind === 'changed' && end.type === 'MemberExpression') {
     const open = followConst(node, scope)
     if (open.node.type === 'ObjectExpression') {
-      return { kind, node: open.node, scope: open.scope, via: open.via, asConst: open.asConst }
+      return {
+        kind,
+        node: open.node,
+        scope: open.scope,
+        via: open.via,
+        asConst: open.asConst,
+        recovered: true,
+      }
     }
   }
   return { kind, node: end, scope: endScope, via, asConst }
@@ -661,27 +686,44 @@ export function union(parts: string[][]): string[] | undefined {
  * product of their values; more than `MAX_RESOLVED_VALUES` strings count as unresolved, a type of literals (a
  * `const` or a parameter annotated with them) included. Concatenation (`a + b`,
  * `.join()`) is not resolved: TypeScript has no literal type for it.
- * `annotated` reads a variable at the candidate it was written as (`writtenValue`: an annotated `const`, a `let`, a destructured
- * name, a default, an element of a tuple), which keeps no literal type and may have been written since: for a caller that
- * only discovers (`mayBeHook`, `namespaceMember`, `selectValues`), never one that proves.
+ * A `walk` reads a variable at what it was written as (`writtenValue`: an annotated `const`, a `let`, a destructured
+ * name, a default, an element of a tuple, each element of a loop), which keeps no literal type and may have been written
+ * since: for a caller that only discovers (`discoverStrings`, `namespaceMember`, `selectValues`), never one that proves.
+ * It keeps the alternatives and exports it resolves where others do not, and records that the result is incomplete.
  */
 export function resolveStrings(
   node: Node,
   scope: Scope,
   active = new Set<Binding>(),
-  annotated = false
+  walk?: Walk
 ): string[] | undefined {
   const {
     node: n,
     scope: s,
     followed,
-  } = annotated ? writtenValue(node, scope, active) : followConst(node, scope, active)
+  } = walk ? writtenValue(node, scope, active, walk) : followConst(node, scope, active)
   try {
-    return resolveFollowed(n, s, active, annotated)
+    const values = resolveFollowed(n, s, active, walk)
+    if (!values && walk) walk.complete = false
+    return values
   } finally {
     // a stack, not a visited set: `flag ? q : q` resolves `q` twice
     for (const b of followed) active.delete(b)
   }
+}
+
+/**
+ * The strings a discovery walk finds an expression may be (`Walk`: every candidate, and whether they are all its values).
+ * Unresolved is no candidate and incomplete.
+ */
+export function discoverStrings(
+  node: Node,
+  scope: Scope,
+  active?: Set<Binding>
+): { values: string[]; complete: boolean } {
+  const walk: Walk = { complete: true }
+  const values = resolveStrings(node, scope, active, walk) ?? []
+  return { values, complete: walk.complete }
 }
 
 /**
@@ -694,133 +736,164 @@ function substitution(
   node: Node,
   scope: Scope,
   active: Set<Binding>,
-  annotated: boolean
+  walk: Walk | undefined
 ): string[] | undefined {
-  const { node: n } = followConst(node, scope, new Set(active), annotated)
+  const { node: n } = followConst(node, scope, new Set(active), walk)
   if (n.type === 'Literal' && (typeof n.value === 'number' || typeof n.value === 'boolean')) {
     return [String(n.value)]
   }
-  return resolveStrings(node, scope, active, annotated)
+  return resolveStrings(node, scope, active, walk)
 }
 
 /**
  * The values of a namespace member whose key names several exports (`followConst` follows one): those of each of them
  * (`read`), as those of the alternatives of a conditional. The one mechanism of the readers that resolve strings
- * (`resolveStrings`) and selections (`selectValues`: `undefined` is the star there). Precision loss: an export that is
- * not read (`read` leaves it unresolved), or that the module does not have, leaves the member unresolved.
+ * (`resolveStrings`) and selections (`selectValues`: `undefined` is the star there). An export that is not read (`read`
+ * leaves it unresolved), or that the module does not have, leaves the member unresolved, apart from a `walk`, which keeps
+ * the exports it reads and is incomplete.
  */
 export function exportAlternatives(
   member: Node,
   scope: Scope,
   active: Set<Binding>,
-  annotated: boolean,
+  walk: Walk | undefined,
   read: (init: Node, scope: Scope) => string[] | undefined
 ): string[] | undefined {
-  const named = namedExports(member, scope, active, annotated)
+  const named = namedExports(member, scope, active, walk)
   if (named.length < 2) return undefined
   const values: string[][] = []
   for (const b of named) {
-    const found = b?.init && (annotated || !b.annotated) && !active.has(b) ? b : undefined
-    if (!found) return undefined
-    active.add(found)
+    const found = b?.init && (walk || !b.annotated) && !active.has(b) ? b : undefined
+    if (found) active.add(found)
     try {
-      const strings = read(found.init as Node, found.scope)
-      if (!strings) return undefined
-      values.push(strings)
+      const strings = found && read(found.init as Node, found.scope)
+      if (strings) values.push(strings)
+      else if (walk) walk.complete = false
+      else return undefined
     } finally {
-      active.delete(found)
+      if (found) active.delete(found)
     }
   }
-  return union(values)
+  return values.length > 0 ? union(values) : undefined
 }
 
+/** The synthetic alternatives of the elements a loop variable takes (`writtenMember`), one per array literal. */
+const loopAlternatives = new WeakMap<Node, Node>()
+
 /**
- * What a value was written as, for discovery (`resolveStrings` with `annotated`, `optionsEvidence`): where `followConst`
- * follows (an annotated `const` too), then, one step at a time, from a name it does not follow (a `let`, a destructured name,
- * a default, a loop variable) what it was initialized with (`Binding.source`), and from a member it does not follow the
- * element a numeric index reads of an array written as one (a tuple: `const [read] = [true]`) or the property a static key
- * reads of an object written as one, each read out of what that was written as in turn, so that a tuple element followed by
- * a property (`const [{ read }] = [{ read: true }]`) is one walk. A candidate, never a proof, whether or not anything proves
- * it still holds. One path through the bindings, guarded by `active` (the caller's stack of what is being resolved, which
- * the walk adds to and `followed` names for the caller to remove): a variable that is written as itself, or through a
- * member of one, has no end.
- * A variable that is assigned anywhere in its module is not read at its initializer (`isWritten`: `let key = 'a'`, then
- * `key = 'toJSON'`): the walk ends at its name, which is no candidate, and the reader that needs one warns (`mayBeHook`).
- * Precision loss: a name is written for any variable of the file that bears it, so an unrelated assigned variable of the
- * same name ends the walk too; a loop variable is its iterable's first element; an index past a spread or a hole, an
- * array that is no literal and a property after a spread that may write it end the walk at the member, which is no
- * candidate.
+ * What a value was written as, for discovery (`resolveStrings` with a `walk`, `optionsEvidence`, `callable`): where
+ * `followConst` follows (an annotated `const` too), then, one step at a time, from a name it does not follow (a `let`, a
+ * destructured name, a default, a loop variable) what it was initialized with (`Binding.source`), and from a member it
+ * does not follow the element a numeric index reads of an array written as one (a tuple: `const [read] = [true]`), each
+ * element a loop variable takes, or the property a static key reads of an object written as one, each read out of what
+ * that was written as in turn, so that a tuple element followed by a property (`const [{ read }] = [{ read: true }]`) is
+ * one walk. A candidate, never a proof, whether or not anything proves it still holds. One path through the bindings,
+ * guarded by `active` (the caller's stack of what is being resolved, which the walk adds to and `followed` names for the
+ * caller to remove once it has expanded the value): a variable that is written as itself, or through a member of one,
+ * has no end. `walk` records where the candidate is one value of several (`Walk`): a variable its module assigns after
+ * its declaration (`isWritten`) or a defaulted parameter (`Binding.partial`) is read at its initializer all the same.
+ * Precision loss: a name is written for any variable of the file that bears it; an index past a spread or a hole, an
+ * array that is no literal, a property after a spread that may write it, and a member of the elements of a loop end
+ * the walk at the member, which is no candidate.
  */
 export function writtenValue(
   node: Node,
   scope: Scope,
-  active = new Set<Binding>()
-): { node: Node; scope: Scope; followed: Binding[] } {
+  active = new Set<Binding>(),
+  walk: Walk = { complete: true }
+): { node: Node; scope: Scope; followed: Binding[]; asConst: boolean } {
   const members = new Set<Node>()
-  let end = followConst(node, scope, active, true)
+  let end = followConst(node, scope, active, walk)
   const followed = [...end.followed]
   for (;;) {
     let next: { node: Node; scope: Scope } | undefined
     if (end.node.type === 'Identifier') {
       const b = end.scope.resolve(end.node.name)
-      if (b?.source && !active.has(b) && !b.scope.host?.isWritten(b)) {
+      if (b?.source && !active.has(b)) {
+        if (b.partial || b.scope.host?.isWritten(b)) walk.complete = false
         active.add(b)
         followed.push(b)
         next = { node: b.source, scope: b.scope }
       }
     } else if (end.node.type === 'MemberExpression' && !members.has(end.node)) {
       members.add(end.node)
-      next = writtenMember(end.node, end.scope, active)
+      const m = writtenMember(end.node, end.scope, active, walk)
+      followed.push(...m.followed)
+      next = m.next
     }
-    if (!next) return { node: end.node, scope: end.scope, followed }
-    end = followConst(next.node, next.scope, active, true)
+    if (!next) return { node: end.node, scope: end.scope, followed, asConst: end.asConst }
+    end = followConst(next.node, next.scope, active, walk)
     followed.push(...end.followed)
   }
 }
 
 /**
- * The element `array[i]` reads when `array` is written as an array literal and nothing before `i` shifts the index, or the
- * property `object.key` reads when `object` is written as an object literal (`writtenValue`: the base of the member is
- * walked as any value is, a tuple element followed by a property included).
+ * The element `array[i]` reads when `array` is written as an array literal and nothing before `i` shifts the index, the
+ * elements a loop variable takes of one (`loop`: alternatives, as those of a conditional), or the property `object.key`
+ * reads when `object` is written as an object literal (`writtenValue`: the base of the member is walked as any value is,
+ * a tuple element followed by a property included). The base stays on the path (`followed`) while the caller expands the
+ * value it selects: an element that reads its own array again ends there.
  */
 function writtenMember(
   member: Node,
   scope: Scope,
-  active: Set<Binding>
-): { node: Node; scope: Scope } | undefined {
+  active: Set<Binding>,
+  walk: Walk
+): { next?: { node: Node; scope: Scope }; followed: Binding[] } {
   const key = staticKey(member)
   const index = member.computed ? (member.property as Node).value : undefined
   const numeric = typeof index === 'number' && Number.isInteger(index) && index >= 0
-  if (key === undefined && !numeric) return undefined
-  const base = writtenValue(member.object as Node, scope, active)
-  try {
-    if (key !== undefined) {
-      const found =
-        base.node.type === 'ObjectExpression'
-          ? objectProperty(base.node, base.scope, key, true)
-          : 'unknown'
-      return found === 'absent' || found === 'unknown'
-        ? undefined
-        : { node: found.value, scope: found.scope }
-    }
-    if (base.node.type !== 'ArrayExpression') return undefined
-    const elements = base.node.elements as (Node | null)[]
-    const element = elements[index as number]
-    return element &&
-      !elements.slice(0, (index as number) + 1).some((e) => e?.type === 'SpreadElement')
-      ? { node: element, scope: base.scope }
-      : undefined
-  } finally {
-    // the base is read, not on the path the value continues along
-    for (const b of base.followed) active.delete(b)
+  if (key === undefined && !numeric) return { followed: [] }
+  const base = writtenValue(member.object as Node, scope, active, walk)
+  const read = (node: Node | undefined, s = base.scope) => ({
+    ...(node ? { next: { node, scope: s } } : {}),
+    followed: base.followed,
+  })
+  if (key !== undefined) {
+    const found =
+      base.node.type === 'ObjectExpression'
+        ? objectProperty(base.node, base.scope, key, true)
+        : 'unknown'
+    return found === 'absent' || found === 'unknown'
+      ? read(undefined)
+      : read(found.value, found.scope)
   }
+  if (base.node.type !== 'ArrayExpression') return read(undefined)
+  const elements = base.node.elements as (Node | null)[]
+  if (member.loop) {
+    const values = elements.filter((e): e is Node => e !== null && e.type !== 'SpreadElement')
+    // every element is the value of an iteration: all of them, where nothing else may be iterated (a tuple `as const` or
+    // one written in the loop head, with no spread or hole)
+    if (values.length < elements.length || !(base.asConst || base.followed.length === 0)) {
+      walk.complete = false
+    }
+    let alternatives = loopAlternatives.get(base.node)
+    if (!alternatives && values.length > 0) {
+      alternatives = values.reduceRight((alternate, consequent) => ({
+        type: 'ConditionalExpression',
+        start: consequent.start,
+        end: alternate.end,
+        test: consequent,
+        consequent,
+        alternate,
+      }))
+      loopAlternatives.set(base.node, alternatives)
+    }
+    return read(alternatives)
+  }
+  const element = elements[index as number]
+  return read(
+    element && !elements.slice(0, (index as number) + 1).some((e) => e?.type === 'SpreadElement')
+      ? element
+      : undefined
+  )
 }
 
 function resolveFollowed(
   n: Node,
   s: Scope,
   active: Set<Binding>,
-  annotated: boolean
+  walk: Walk | undefined
 ): string[] | undefined {
   switch (n.type) {
     case LITERAL_TYPES:
@@ -837,20 +910,26 @@ function resolveFollowed(
         out = out.map((prefix) => prefix + cooked)
         const expression = expressions[i]
         if (!expression) continue
-        const values = substitution(expression, s, active, annotated)
+        const values = substitution(expression, s, active, walk)
         if (!values || out.length * values.length > MAX_RESOLVED_VALUES) return undefined
         out = out.flatMap((prefix) => values.map((v) => prefix + v))
       }
       return [...new Set(out)]
     }
     case 'ConditionalExpression': {
-      const a = resolveStrings(n.consequent, s, active, annotated)
-      const b = a && resolveStrings(n.alternate, s, active, annotated)
-      return a && b ? union([a, b]) : undefined
+      // a proof needs both alternatives; discovery keeps the one it resolves (`resolveStrings` marks the walk incomplete)
+      const a = resolveStrings(n.consequent, s, active, walk)
+      const b = a || walk ? resolveStrings(n.alternate, s, active, walk) : undefined
+      const parts = walk
+        ? [a, b].filter((v): v is string[] => v !== undefined)
+        : a && b
+          ? [a, b]
+          : []
+      return parts.length > 0 ? union(parts) : undefined
     }
     case 'MemberExpression':
-      return exportAlternatives(n, s, active, annotated, (init, scope) =>
-        resolveStrings(init, scope, active, annotated)
+      return exportAlternatives(n, s, active, walk, (init, scope) =>
+        resolveStrings(init, scope, active, walk)
       )
     default:
       return undefined
@@ -878,7 +957,7 @@ export function explainUnresolved(node: Node, scope: Scope, depth = 0): string {
     }
     case 'TemplateLiteral': {
       for (const e of n.expressions as Node[]) {
-        if (!substitution(e, s, new Set(), false)) {
+        if (!substitution(e, s, new Set(), undefined)) {
           return `a template substitution: ${explainUnresolved(e, s, depth + 1)}`
         }
       }
@@ -978,6 +1057,11 @@ export interface Sent {
    * is written to send (`presence`) says it, whatever the names are. Absent for any other object.
    */
   sends?: 'none' | 'maybe' | 'sure'
+  /**
+   * The object is recovered through a held key (`Classified.recovered`): the key may select another, so every key set
+   * the function takes is planned too (`keys: null`), beside `keys`
+   */
+  open?: true
 }
 
 type Presence = 'sure' | 'maybe' | 'absent'
@@ -1001,8 +1085,9 @@ type Way = 'own' | 'copy' | 'inherit'
  * Whether a value is no data the request sends, whatever the proof reads of it (`Binding.source`): a function or a class,
  * which the serialization drops, and an object with a `toJSON`, which replaces it, written in the object, copied by a
  * spread of one, or inherited through its prototypes (`__proto__: v`, followed down the chain: a lookup reads the
- * prototype of a prototype, a spread copies the own properties of what it spreads and no prototype). A name is read at
- * what it holds, a namespace member at the export it names. Not the function body: it is a maybe-key and a warning, as
+ * prototype of a prototype, a spread copies the own properties of what it spreads and no prototype). A value is read at
+ * what it was written as (`writtenValue`: a name, a tuple element, a member, each element of a loop), a namespace member
+ * whose key names several exports at each of them. Not the function body: it is a maybe-key and a warning, as
  * for a function written in place. A conditional or a logical expression may hold a function in either alternative.
  * Each value is visited once per way it is reached (`Way`): `flag ? { ...f } : f` reads the function that is spread, which
  * has no `toJSON` of its own, and the function that is not. Precision loss: a function behind `as T` is not seen, and
@@ -1018,7 +1103,7 @@ function callable(
   way: Way = 'own',
   seen = new Map<Node, Set<Way>>()
 ): boolean {
-  const { node: n, scope: s } = followConst(node, scope)
+  const { node: n, scope: s } = writtenValue(node, scope)
   const reached = seen.get(n) ?? new Set<Way>()
   seen.set(n, reached)
   if (reached.has(way)) return false
@@ -1042,24 +1127,26 @@ function callable(
             : mayBeHook(p, s))
     )
   }
-  // a name is read at what it holds, a namespace member at each export its key names
-  const named = n.type === 'Identifier' ? [s.resolve(n.name)] : exportsNamed(n, s)
-  return named.some((b) => b?.source !== undefined && callable(b.source, b.scope, way, seen))
+  // a namespace member at each export its key names
+  return exportsNamed(n, s, undefined, { complete: true }).some(
+    (b) => b.source !== undefined && callable(b.source, b.scope, way, seen)
+  )
 }
 
 /**
  * Whether a property may be named `toJSON`: it is written so, or a computed key may name it (`resolveStrings`: any of the
  * finite alternatives of the key, not only a key that names exactly one string, which `propertyKey` requires). Hook
  * detection only: the visible evidence of a hook is a warning, whichever alternative the key holds. An annotated key
- * (`const key: string = 'toJSON'`) is read at its initializer: the annotation hides no hook the code shows. A key that
- * does not resolve (a parameter of type `string`, a call, a variable written again) may name it as well: silence on a key
- * the scanner does not see is a defect. Precision loss: an unresolvable computed key in an argument object warns, whatever
- * it names.
+ * (`const key: string = 'toJSON'`) is read at its initializer: the annotation hides no hook the code shows. Excluding
+ * the hook is evidence (`Walk`): a key whose discovery is incomplete (a parameter of type `string`, a call, a variable
+ * written again, a loop over an array that is no tuple, a default) may name it as well, whatever it was found to name:
+ * silence on a key the scanner does not see is a defect. Precision loss: such a computed key in an argument object warns,
+ * whatever it names.
  */
 function mayBeHook(p: Node, scope: Scope): boolean {
-  return p.computed
-    ? (resolveStrings(p.key as Node, scope, undefined, true)?.includes('toJSON') ?? true)
-    : propertyKey(p, scope) === 'toJSON'
+  if (!p.computed) return propertyKey(p, scope) === 'toJSON'
+  const key = discoverStrings(p.key as Node, scope)
+  return !key.complete || key.values.includes('toJSON')
 }
 
 /**
@@ -1121,7 +1208,9 @@ function isNumericKey(p: Node): boolean {
  *
  * Discovery never moves a key that was uncertain into the keys sent for sure without positive evidence: the contents of
  * the argument are recovered through a held key (`classify`, `recover`), the value of a property never is, so a property
- * written as a member of a held object stays a maybe-key whatever the key names.
+ * written as a member of a held object stays a maybe-key whatever the key names. A recovered argument is a candidate,
+ * not the object the key selects (`Walk`: incomplete): its keys are maybe-keys, and it is `open`, so the coverage of an
+ * argument the scanner does not read is kept beside them.
  *
  * Precision loss: an object read again is unstable though the read may not change it.
  */
@@ -1133,7 +1222,7 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
   const sent = new Map<string, Presence>()
   const every: Presence[] = []
   let unnamed = false
-  const unproven = object.kind === 'opaque'
+  const unproven = object.kind === 'opaque' || object.recovered === true
   for (const p of object.node.properties as Node[]) {
     if (p.type !== 'Property') return unknown
     if (p.computed && classify(p.key as Node, object.scope, access).kind === 'changed') {
@@ -1201,6 +1290,7 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     keys: keysOf((v) => v !== 'absent'),
     maybe: keysOf((v) => v === 'maybe'),
     ...(unstable ? { unstable } : {}),
+    ...(object.recovered ? { open: true } : {}),
   }
 }
 
@@ -1281,10 +1371,23 @@ export function provenProperty(
  * accessor or prototype writes a property its text does not show, and no key means another than what it names, which the
  * presence or the absence of a property read through `objectProperty` needs. `false` for anything the scanner does not read as one.
  * A computed key that a constant or a widened member names (`{ [field.name]: 'json' }`) is a string index signature of
- * the consumer's type, not a property: the frozen grammar has inline keys only. Precision loss: a key a constant names
- * warns though it resolves.
+ * the consumer's type, not a property: the frozen grammar has inline keys only. The path that selects the container is
+ * evidence too: each object a member reads it out of is such a container (a spread of `{ [field.name]: v }` may replace
+ * the property the text shows), a `const` alias of a member included. Precision loss: a key a constant names warns
+ * though it resolves.
  */
 export function plainContainer(node: Node, scope: Scope, depth = 0): boolean {
+  if (depth > SPREAD_DEPTH) return false
+  const value = unwrapValue(node)
+  const alias = constBinding(value, scope, false)
+  if (alias) return plainContainer(alias.init as Node, alias.scope, depth + 1)
+  if (value.type === 'MemberExpression') {
+    const object = unwrapValue(value.object as Node)
+    // the export a namespace member names is a binding, which no spread replaces
+    const exported =
+      object.type === 'Identifier' && scope.resolve(object.name)?.namespace !== undefined
+    if (!exported && !plainContainer(object, scope, depth + 1)) return false
+  }
   const { node: n, scope: s } = followConst(node, scope)
   if (n.type !== 'ObjectExpression' || !isPlain(n)) return false
   return (n.properties as Node[]).every((p) =>

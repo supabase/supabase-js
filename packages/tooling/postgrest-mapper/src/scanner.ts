@@ -26,6 +26,7 @@ import { ModuleGraph } from './modules'
 import {
   argumentKeys,
   classify,
+  discoverStrings,
   explainUnresolved,
   exportAlternatives,
   exportsNamed,
@@ -49,6 +50,7 @@ import {
   type Access,
   type Reach,
   type Sent,
+  type Walk,
 } from './resolve'
 import { WarnedRequests } from './warned'
 import type {
@@ -87,6 +89,8 @@ type Root =
       names: string[] | undefined
       keys: string[] | null
       maybe: string[]
+      /** the argument is recovered through a held key (`Sent.open`): every key set is planned too */
+      open?: true
       methods: RpcMethod[]
       head?: true
       sent?: 'GET' | 'HEAD'
@@ -133,18 +137,21 @@ interface Chain {
  * never loses it; `apply` warns where the request depends on the proof (`unprovenSelect`). A column list
  * (`.select(['id', 'name'] as const)`, a parameter annotated with a list of literals) selects plain columns of the
  * relation, so it plans like the star: nothing in it names an embed, a cast or a JSON path. The same holds for each
- * alternative of a conditional. An annotated alias is followed too (`const columns: 'id' | undefined = flag ? 'id' :
- * undefined`): what it was initialized with is a candidate, never a proof. `active` is the stack of aliases followed up
- * to here, so a conditional that names itself (`const columns = true ? 'id' : columns`) ends, where independent
- * alternatives that read one alias each (`flag ? base : base`) still resolve.
+ * alternative of a conditional. The argument is read at what it was written as (`writtenValue`: an annotated alias, a
+ * `let`, a destructured name, a tuple element, a default, each element of a loop): a candidate, never a proof, and `walk`
+ * records whether the candidates are all the selections (`Walk`: an alternative that does not resolve is left out, and
+ * the result is incomplete). `active` is the stack of aliases followed up to here, so a conditional that names itself
+ * (`const columns = true ? 'id' : columns`) ends, where independent alternatives that read one alias each
+ * (`flag ? base : base`) still resolve.
  */
 function selectValues(
   arg: Node | undefined,
   scope: Scope,
-  active = new Set<Binding>()
+  active = new Set<Binding>(),
+  walk: Walk = { complete: true }
 ): string[] | undefined {
   if (!arg) return ['*']
-  const { node, scope: s, followed } = followConst(arg, scope, active, true)
+  const { node, scope: s, followed } = writtenValue(arg, scope, active, walk)
   try {
     if (
       isUndefinedLiteral(node, s) ||
@@ -156,19 +163,20 @@ function selectValues(
     // each alternative of a conditional is a selection of its own, `undefined` (the star) and a list of columns included:
     // read here, not in `resolveStrings`, where `undefined` is no string
     if (node.type === 'ConditionalExpression') {
-      const a = selectValues(node.consequent as Node, s, active)
-      const b = a && selectValues(node.alternate as Node, s, active)
-      return a && b ? union([a, b]) : undefined
+      const a = selectValues(node.consequent as Node, s, active, walk)
+      const b = selectValues(node.alternate as Node, s, active, walk)
+      if (!a || !b) walk.complete = false
+      return a || b ? union([a ?? [], b ?? []]) : undefined
     }
     // a namespace member whose key names several exports (`columns[key]`): each export is a selection of its own, as an
     // alternative of a conditional is (`exportAlternatives`: the one mechanism `resolveStrings` reads them with)
     if (node.type === 'MemberExpression') {
-      const alternatives = exportAlternatives(node, s, active, true, (init, scope) =>
-        selectValues(init, scope, active)
+      const alternatives = exportAlternatives(node, s, active, walk, (init, scope) =>
+        selectValues(init, scope, active, walk)
       )
       if (alternatives) return alternatives
     }
-    return resolveStrings(node, s, active)
+    return resolveStrings(node, s, active, walk)
   } finally {
     for (const b of followed) active.delete(b)
   }
@@ -1003,7 +1011,7 @@ export class FileScanner {
     if (object.type !== 'Identifier') return undefined
     const namespace = scope.resolve(object.name)?.namespace
     if (namespace === undefined) return undefined
-    const bindings = memberKeys(member, scope, undefined, true)
+    const bindings = memberKeys(member, scope, undefined, { complete: true })
       .map((key) => scope.host?.exportOf(namespace, key))
       .filter((b): b is Binding => !!b?.init && (!b.annotated || this.isUnwalked(b)))
     if (bindings.length === 0) return undefined
@@ -1145,6 +1153,7 @@ export class FileScanner {
             names,
             keys: sent.keys,
             maybe: sent.maybe,
+            ...(sent.open ? { open: true as const } : {}),
             methods: options.methods,
             ...(options.head
               ? { sent: 'HEAD' as const }
@@ -1252,7 +1261,7 @@ export class FileScanner {
     active = new Set<Binding>(),
     withheld = false
   ): { reason: string; at?: Node } | undefined {
-    const { node, scope: s, followed } = followConst(arg, scope, active, true)
+    const { node, scope: s, followed } = followConst(arg, scope, active, { complete: true })
     try {
       const annotated = withheld || followed.some((b) => b.annotated)
       if (node.type === 'ConditionalExpression') {
@@ -1276,16 +1285,53 @@ export class FileScanner {
             'the select is read through a constant with a type annotation: what it was initialized with is planned, which is not the type the call sees',
         }
       }
-      // not where an export is no string: the select does not resolve, which is a finding of its own
+      // not where an export is no string: the select does not resolve, which is a finding of its own (`Walk`)
+      const walk: Walk = { complete: true }
+      const values = unseen ? undefined : selectValues(node, s, active, walk)
+      const at = s.file === this.fileName ? { at: node.property as Node } : {}
       if (
         node.type === 'MemberExpression' &&
-        exportsNamed(node, s, active, true).length > 1 &&
-        selectValues(node, s, active) !== undefined
+        exportsNamed(node, s, active, { complete: true }).length > 1 &&
+        values &&
+        walk.complete
       ) {
         return {
           reason:
             'the select is read out of a namespace through a key that names several exports: each is planned as written, which one the key holds is not seen',
-          ...(s.file === this.fileName ? { at: node.property as Node } : {}),
+          ...at,
+        }
+      }
+      // a namespace key that may hold a name discovery does not see (a default, a variable written again): the exports
+      // it does name are planned. The member is where the proof stops (`followConst`), discovery reads through it.
+      const member = followConst(arg, scope, new Set(active))
+      const object = member.node.object as Node | undefined
+      if (
+        values &&
+        member.node.type === 'MemberExpression' &&
+        member.node.computed &&
+        object?.type === 'Identifier' &&
+        member.scope.resolve(object.name)?.namespace !== undefined &&
+        !discoverStrings(member.node.property as Node, member.scope, active).complete
+      ) {
+        return {
+          reason:
+            'the select is read out of a namespace through a key that may hold a name the scanner does not see: the exports it finds are planned, another may be read',
+          ...(member.scope.file === this.fileName ? { at: member.node.property as Node } : {}),
+        }
+      }
+      // a name with no initializer of its own (a `let`, a destructured name, a loop variable): what it was written as is
+      // planned, which may not be the type the call sees (precision loss: a destructured `as const` element warns too)
+      if (
+        values &&
+        walk.complete &&
+        (node.type === 'Identifier' || node.type === 'MemberExpression')
+      ) {
+        const read = writtenValue(node, s, new Set(active))
+        if (read.followed.some((b) => !b.init)) {
+          return {
+            reason:
+              'the select is read through a variable with no constant initializer: what it was written as is planned, which may not be the type the call sees',
+          }
         }
       }
       return undefined
@@ -1368,16 +1414,20 @@ export class FileScanner {
       const kind = root.method === 'GET' ? 'r' : 'w'
       return root.names.map((relation): RelationTarget => ({ kind, schemas, relation }))
     }
+    // an open argument is planned as one the scanner does not read too (`keys: null`), beside the keys it recovers
+    const intervals = root.open ? [root.keys, null] : [root.keys]
     return root.names.flatMap((fn) =>
-      root.methods.map(
-        (method): FunctionTarget => ({
-          kind: 'f',
-          schemas,
-          function: fn,
-          keys: root.keys ? [...root.keys] : null,
-          ...(root.maybe.length > 0 ? { maybe: [...root.maybe] } : {}),
-          method,
-        })
+      root.methods.flatMap((method) =>
+        intervals.map(
+          (keys): FunctionTarget => ({
+            kind: 'f',
+            schemas,
+            function: fn,
+            keys: keys ? [...keys] : null,
+            ...(keys && root.maybe.length > 0 ? { maybe: [...root.maybe] } : {}),
+            method,
+          })
+        )
       )
     )
   }
@@ -2722,7 +2772,8 @@ export class FileScanner {
   private recordSelect(call: Node, args: Node[], recv: Chain, scope: Scope): void {
     const arg = args[0]
     const bare = !arg || provenUndefined(arg, scope, this.access)
-    const values = selectValues(arg, scope)
+    const walk: Walk = { complete: true }
+    const values = selectValues(arg, scope, undefined, walk)
     const at = bare ? this.locateCall(call) : this.locateNode(arg)
     const root = recv.root
     // a select that creates its request (a bare relation builder) is that request's call, as the chain takes it
@@ -2730,6 +2781,8 @@ export class FileScanner {
     const request = recv.request ?? (root ? call : undefined)
     if (root?.names) {
       if (!values) return this.unresolvedSelect(request, arg!, scope)
+      // the candidates are planned; a selection they may not be is unresolved unless the request warns (`apply`)
+      if (!walk.complete) this.unresolvedSelect(request, arg!, scope)
       const targets = this.targets(recv)
       const parts = [
         ['relations or functions', targets.length],
@@ -2831,11 +2884,14 @@ export class FileScanner {
     // with a referencedTable the column belongs to the embed; unknown options might hold one, so the column stays
     const columnIsRoot = 'tables' in ref ? ref.root : !('unresolved' in ref)
     if (COLUMN_METHOD_SET.has(name) && columnIsRoot && args[0]) {
-      const columns = resolveStrings(args[0], scope)
+      // every candidate is planned; one that may not be every column is unresolved (`Walk`)
+      const columns = discoverStrings(args[0], scope)
       const at = this.locateNode(args[0])
       const via = name === 'order' ? 'order' : 'column'
-      if (!columns) this.unresolvedOperand(recv.request, args[0], explainUnresolved(args[0], scope))
-      for (const c of columns ?? []) candidates.push({ operand: c, via, at })
+      if (!columns.complete) {
+        this.unresolvedOperand(recv.request, args[0], explainUnresolved(args[0], scope))
+      }
+      for (const c of columns.values) candidates.push({ operand: c, via, at })
     } else if (
       name === 'order' &&
       'tables' in ref &&
@@ -2845,9 +2901,11 @@ export class FileScanner {
     ) {
       // the one embed the column can belong to: the consumer checks it there. Any other option leaves it unchecked
       const at = this.locateNode(args[0])
-      const columns = resolveStrings(args[0], scope)
-      if (!columns) this.unresolvedOperand(recv.request, args[0], explainUnresolved(args[0], scope))
-      for (const c of columns ?? []) {
+      const columns = discoverStrings(args[0], scope)
+      if (!columns.complete) {
+        this.unresolvedOperand(recv.request, args[0], explainUnresolved(args[0], scope))
+      }
+      for (const c of columns.values) {
         candidates.push({ operand: c, via: 'order', at, table: ref.tables[0]! })
       }
     } else if (MATCH_METHOD_SET.has(name) && args[0]) {
