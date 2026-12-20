@@ -189,10 +189,13 @@ function embedWarnings(
   applications: readonly EmbedApplication[]
 ): string[] {
   const locate = locator(source)
-  return embeds.flatMap(({ claim, declared }) => {
+  return embeds.flatMap(({ claim, declared, unverified }) => {
     const application = applications.find((a) => a.claim === claim)
+    // a select of unknown shape may use it (`ValidEmbedClaim.unverified`): that none does is not known
     const message = !application
-      ? 'is not used: no planned select has an embed over this relationship'
+      ? unverified
+        ? undefined
+        : 'is not used: no planned select has an embed over this relationship'
       : application.redundant
         ? 'says what the planner already proves: every embed it reaches is present'
         : application.inert

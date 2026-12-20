@@ -1097,6 +1097,11 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
      * end the planner dispatched to the range's overload (`routineOfCall`): its plan answers for every key set of the
      * range. When neither end did, the range answers opaquely (`RpcRange.call`) and a warning says so: the planner never
      * said what it answers, and no key set of it is taken to be absent.
+     *
+     * Invariant of the ranges: every range the consumer may need survives generation and printing, and the uncertainty
+     * of a range is never turned into an absence verdict downstream. An opaque range is printed (`dynamic: true`, and the
+     * transport restrictions it knows), the operand entries keep their ranges whatever became of the plans of their own
+     * key sets, and a declaration is not refused for what a select with such a range might have (`EmbedFacts.unverified`).
      */
     const rangeWarnings: string[] = []
     const rangesByEntry = <K extends { id: string; entry: string; method: RpcMethod }>(
@@ -1141,6 +1146,10 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       return out
     }
     const rpcRanges = rangesByEntry(rpcKeys)
+    // the selects with a range no planned key set reached (the invariant above): validation does not read their shapes
+    const unverified = new Set(
+      [...rpcRanges].flatMap(([entry, ranges]) => (ranges.some((r) => !r.end) ? [entry] : []))
+    )
     const rpcEntries = new Map<string, { select: string; calls: RpcCall[]; ranges: RpcRange[] }>()
     const callOf = (k: RpcPlanKey, outcome: CallOutcome): RpcCall => ({
       keys: k.keys,
@@ -1195,6 +1204,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
               )
             ),
           ],
+          unverified,
         },
         moduleFile
       )
@@ -1241,6 +1251,21 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       { operand: string; calls: RpcCall[]; plain: boolean; order: { order?: true } }
     >()
     const operandRanges = rangesByEntry(operandKeys.flatMap((k) => (k.kind === 'f' ? [k] : [])))
+    // what the consumer reads of the operand in the row, as `OperandPlanKey` has it
+    const plainOf = (
+      k: Extract<(typeof operandKeys)[number], { kind: 'f' }>,
+      outcome: CallOutcome | undefined
+    ): boolean =>
+      outcome !== undefined &&
+      k.table === undefined &&
+      !embedTest(outcome) &&
+      rootFieldsOf(callIdOf(k, '*'))?.has(k.operand) === true
+    // the group of an entry exists whatever became of its key sets' own plans (below, a failed plan the select reports
+    // is not kept): its ranges are printed from it, and an operand a range answers for is not found in the row
+    for (const k of operandKeys) {
+      if (k.kind === 'f' && !rpcOperands.has(k.entry))
+        rpcOperands.set(k.entry, { operand: k.operand, calls: [], plain: true, order: orderOf(k) })
+    }
     for (const k of operandKeys) {
       const outcome = outcomeOf(k.id)
       if (!outcome) continue
@@ -1265,29 +1290,21 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         if (dropped(k.id, k.exact || k.ranged === true, k.schemaCount)) continue
         if (k.select !== '*' && 'error' in (outcomeOf(callIdOf(k, k.select)) ?? {})) continue
       }
-      const group = rpcOperands.get(k.entry) ?? {
-        operand: k.operand,
-        calls: [],
-        plain: true,
-        order: orderOf(k),
-      }
-      rpcOperands.set(k.entry, group)
+      const group = rpcOperands.get(k.entry)!
       group.calls.push({
         keys: k.keys,
         method: k.method,
         outcome,
         ...(k.signature ? { signature: k.signature } : {}),
       })
-      if (
-        k.table !== undefined ||
-        embedTest(outcome) ||
-        !rootFieldsOf(callIdOf(k, '*'))?.has(k.operand)
-      )
-        group.plain = false
+      if (!plainOf(k, outcome)) group.plain = false
     }
     for (const [key, group] of rpcOperands) {
-      if (group.plain) continue // a column of every call's row: the consumer reads the row
-      const ranges = (operandRanges.get(key) ?? []).map(({ range, method, end }) => ({
+      const found = operandRanges.get(key) ?? []
+      // a column of every call's row: the consumer reads the row. The ranges must say so too: a range with no
+      // verified end, or whose end does not have the column in its row, is not read from the row (precision loss)
+      if (group.plain && found.every((r) => r.end && plainOf(r.end, outcomeOf(r.end.id)))) continue
+      const ranges = found.map(({ range, method, end }) => ({
         range,
         method,
         outcome: end && outcomeOf(end.id),

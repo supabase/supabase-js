@@ -271,6 +271,46 @@ export function variantsOf(
   })
 }
 
+/** Whether an overload takes the key set `keys` by its names (`REST/Plan.hs` `matchesParams`): `required <= keys <= required + optional` */
+const takes = (s: RoutineSignature, keys: readonly string[]): boolean =>
+  s.required.every((k) => keys.includes(k)) &&
+  keys.every((k) => s.required.includes(k) || s.optional.includes(k))
+
+/**
+ * The interior key set to plan for a range whose two ends no plan can verify (both are another overload's too, as
+ * `s119_amb`'s `{a}` and `{a, k1..k8}` are): one at which the planner can say what the range answers, as PostgREST
+ * dispatches it to the range's overload (the only overload that takes it by its names, or for the body fallback none).
+ * At most one, from two greedy climbs in key order, each step one key further than the last: up from the lower end,
+ * then down from the upper end. Enough because the overloads that share an end rarely share the sets in between: each
+ * step leaves behind the rivals that do not take the key it adds. Only overloads that between them take every set of
+ * both climbs defeat it, as the same names under other types do for every set (a true shadow). Precision loss, on
+ * purpose: such a range stays opaque and says so (`rangesByEntry`), and a set this predicts wrong is one more plan that
+ * does not reach the overload: the planner is the judge.
+ */
+export function representativesOf(
+  range: CallRange,
+  signatures: readonly RoutineSignature[]
+): string[][] {
+  const reaches = (keys: readonly string[]): boolean => {
+    const takers = signatures.filter((s) => takes(s, keys))
+    return range.bodyFallback
+      ? takers.length === 0
+      : takers.length === 1 && takers[0]!.id === range.overload
+  }
+  // an end the planner dispatches to the range's overload verifies it: nothing more to plan
+  if (reaches(range.lo) || reaches(range.hi)) return []
+  const between = range.hi.filter((k) => !range.lo.includes(k))
+  for (let n = 1; n < between.length; n++) {
+    const up = [...range.lo, ...between.slice(0, n)].sort()
+    if (reaches(up)) return [up]
+  }
+  for (let n = 1; n < between.length; n++) {
+    const down = range.hi.filter((k) => !between.slice(0, n).includes(k))
+    if (reaches(down)) return [down]
+  }
+  return []
+}
+
 /**
  * Whether `variantsOf` lists every key set a call can serialize that an overload takes. A function with one overload
  * answers the same whatever the key set (a set outside its signature is an error), so its ends say it all. With
@@ -335,7 +375,12 @@ function plannedSetsOf(
       ranged: ranges.some((r) => inRange(v.keys, r)),
     })),
     ...ranges.flatMap((range) =>
-      [range.lo, range.hi].map((keys) => ({ keys, exact: false, ranged: true, range }))
+      [range.lo, range.hi, ...representativesOf(range, overloads)].map((keys) => ({
+        keys,
+        exact: false,
+        ranged: true,
+        range,
+      }))
     ),
   ]
 }
