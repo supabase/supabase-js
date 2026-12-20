@@ -11,7 +11,7 @@ import { generateResult } from './support/declarations'
  *   (one of three held keys sent), a getter and a prototype setter, whose proof is withheld and whose fixed data properties
  *   stay fixed for planning;
  * - F7: those treatments are bounded: an ordinary-sized payload (six parameters and fifteen fields of one reused object)
- *   needs the consumer's lookup of the whole call, whose tuple stays under TypeScript's limit of a thousand steps;
+ *   stays within the enumeration bound, and the consumer's lookup of the whole call type-checks;
  * - F6: a numeric own key is a key of the request that the consumer's types do not name: both key sets are planned and the
  *   use warns, so a consumer that does not name it finds a plan;
  * - F9: a serialization hook behind a prototype setter, and a function among the alternatives of a conditional, warn.

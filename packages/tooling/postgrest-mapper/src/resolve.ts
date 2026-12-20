@@ -863,7 +863,7 @@ const at = (v: Presence): Record<Treatment, Presence> => ({ now: v, plan: v, bas
 
 /**
  * The most key sets the held omissions add (`argumentKeys`): each held key absent next to the keys `held` varies, so the
- * consumer's walk of the calls stays well under TypeScript's limit of a thousand steps with every other treatment planned.
+ * printed declaration stays bounded with every other treatment planned.
  */
 const HELD_OMISSION_SETS = 256
 
