@@ -127,13 +127,16 @@ describe('F6: the column of an order through a referencedTable', () => {
     expect(escaped(r)).toEqual([4])
   })
 
-  it('stays quiet for a plain root order with a held column (control)', () => {
+  // Round 62 F8: changed from quiet. The consumer looks up the order entry of the column it sees (`channels(id)` is an
+  // embed's column even on a root order), and the one planned is the one written, which a held object may have changed.
+  it('warns for a plain root order with a held column too', () => {
     const r = inFunction([
       ...held,
       `await ${friends}.order(cfg.col).order(cfg.col, { ascending: false }).throwOnError()`,
       `await ${friends}.order(cfg.col, { referencedTable: undefined }).throwOnError()`,
     ])
-    expect(escaped(r)).toEqual([])
+    expect(escaped(r)).toEqual([4, 4, 5])
+    expect(failing(r)).toEqual([])
   })
 
   it('stays quiet for a literal or parameter column through the option (control)', () => {

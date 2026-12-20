@@ -33,15 +33,14 @@ import {
   isPrimitive,
   isUndefinedLiteral,
   memberKeys,
-  objectKeys,
   objectProperty,
+  propertyKey,
   provenProperty,
   provenString,
   plainContainer,
   provenUndefined,
   resolveStrings,
   staticKey,
-  treeColumns,
   union,
   unwrapReceiver,
   writtenKey,
@@ -721,9 +720,12 @@ type RefTable =
   | { none: true }
   | { unknown: true }
   | { unresolved: true }
-  | { tables: string[]; root: boolean }
+  | { tables: string[]; root: boolean; partial: boolean }
 
-/** The `referencedTable` (or deprecated `foreignTable`) option of a call. */
+/**
+ * The `referencedTable` (or deprecated `foreignTable`) option of a call: every table discovery finds is a candidate
+ * (`partial`: the walk is incomplete, so another may be named).
+ */
 function refTableOf(options: Node | undefined, scope: Scope, access: Access): RefTable {
   if (!options || provenUndefined(options, scope, access)) return { none: true }
   for (const name of ['referencedTable', 'foreignTable']) {
@@ -733,14 +735,79 @@ function refTableOf(options: Node | undefined, scope: Scope, access: Access): Re
     // the candidate: what is written, whatever the object has become (`tableStable` asks whether it is proven)
     const value = followConst(p.value, p.scope)
     if (isUndefinedLiteral(value.node, value.scope)) continue
-    const values = resolveStrings(p.value, p.scope)
-    if (!values) return { unresolved: true }
+    const { values, complete } = discoverStrings(p.value, p.scope)
+    if (values.length === 0) return { unresolved: true }
     // the runtime prefixes only a truthy table: '' sends the filter unprefixed, to the root
     const tables = values.filter((t) => t !== '')
     if (tables.length === 0) return { none: true }
-    return { tables, root: tables.length < values.length }
+    return { tables, root: tables.length < values.length, partial: !complete }
   }
   return { none: true }
+}
+
+/**
+ * The keys a `match` object sends, sorted: every key a computed key may name is a candidate (`discoverStrings`), and
+ * `complete` says whether they are all its keys. `undefined` for what is no object literal, has a spread, or has a
+ * computed key with no candidate at all. `__proto__: v` is no own key (`propertyKey`).
+ */
+function matchKeys(node: Node, scope: Scope): { keys: string[]; complete: boolean } | undefined {
+  const { node: n, scope: s } = followConst(node, scope)
+  if (n.type !== 'ObjectExpression') return undefined
+  const keys = new Set<string>()
+  let complete = true
+  for (const p of n.properties as Node[]) {
+    if (p.type !== 'Property') return undefined
+    if (p.computed) {
+      const found = discoverStrings(p.key as Node, s)
+      if (found.values.length === 0) return undefined
+      for (const k of found.values) keys.add(k)
+      complete &&= found.complete
+    } else {
+      const k = propertyKey(p, s)
+      if (k !== undefined) keys.add(k)
+    }
+  }
+  return { keys: [...keys].sort(), complete }
+}
+
+/**
+ * The column of every condition in an `or([...])` tree: an array literal (following an unannotated `const`) of
+ * conditions, `{ and: [...] }` / `{ or: [...] }` groups and `{ not: ... }` objects. Every column a condition may name is
+ * a candidate (`discoverStrings`), and `complete` is false where one may name more. Precision loss: a column with no
+ * candidate at all, a spread, an identifier that is not a `const` and a call are skipped, as an `or(filters)` is no tree.
+ */
+function treeOperands(
+  node: Node,
+  scope: Scope,
+  seen = new Set<Node>()
+): { columns: string[]; complete: boolean } {
+  const out = { columns: [] as string[], complete: true }
+  const { node: n, scope: s } = followConst(node, scope)
+  // a `const` array that holds itself has no end
+  if (seen.has(n)) return out
+  seen.add(n)
+  const add = (part: { columns: string[]; complete: boolean }): void => {
+    out.columns.push(...part.columns)
+    out.complete &&= part.complete
+  }
+  if (n.type === 'ArrayExpression') {
+    for (const e of n.elements as (Node | null)[]) {
+      if (e && e.type !== 'SpreadElement') add(treeOperands(e, s, seen))
+    }
+    return out
+  }
+  if (n.type !== 'ObjectExpression') return out
+  for (const key of ['and', 'or', 'not']) {
+    const p = objectProperty(n, s, key)
+    if (p !== 'absent' && p !== 'unknown') add(treeOperands(p.value, p.scope, seen))
+  }
+  const column = objectProperty(n, s, 'column')
+  if (column !== 'absent' && column !== 'unknown') {
+    const found = discoverStrings(column.value, column.scope)
+    out.columns.push(...found.values)
+    if (found.values.length > 0) out.complete &&= found.complete
+  }
+  return out
 }
 
 // ---------------------------------------------------------------- per-file scan
@@ -1090,20 +1157,29 @@ export class FileScanner {
       }
       case 'from': {
         if (!args[0]) return recv
-        const names = resolveStrings(args[0], scope)
+        // every candidate is planned; a relation that may be another warns (`holdsName`)
+        const found = discoverStrings(args[0], scope)
+        const names = found.values.length > 0 ? found.values : undefined
         return {
           schemas: recv.schemas,
           root: { type: 'relation', names, method: 'GET' },
           select: ['*'],
           request: undefined,
-          held: this.holdsName(args[0], scope, 'relation name', recv.held),
+          held: this.holdsName(
+            args[0],
+            scope,
+            'relation name',
+            recv.held,
+            names !== undefined && !found.complete
+          ),
         }
       }
       case 'rpc': {
         if (!args[0]) return recv
         // the request starts here: a held schema name before it warned for it (`holdsName`)
         this.startHeld(call, recv.held, scope)
-        const names = resolveStrings(args[0], scope)
+        const found = discoverStrings(args[0], scope)
+        const names = found.values.length > 0 ? found.values : undefined
         const a = args[1]
         const sent: Sent =
           !a || provenUndefined(a, scope, this.access)
@@ -1120,6 +1196,12 @@ export class FileScanner {
               args[0],
               call,
               `the function name ${names.join(' | ')} may differ from what is written: it is read out of an object that something else holds`
+            )
+          } else if (!found.complete) {
+            this.warn(
+              args[0],
+              call,
+              `the function name may be one the scanner does not see: ${names.join(' | ')} ${names.length > 1 ? 'are' : 'is'} planned`
             )
           }
           if (a && (sent.keys === null || sent.unstable)) {
@@ -1345,13 +1427,15 @@ export class FileScanner {
    * are still planned as written (precision loss: what the object holds now is not seen). An object of another module
    * warns in that module's own walk when it has one (`walked`): the chain carries `'walked'`, the evidence of that walk,
    * and the request made here is a warned one (`startHeld`) without a second warning; when the module has no walk the
-   * chain carries `'foreign'` and the use that creates the request warns (`startHeld`).
+   * chain carries `'foreign'` and the use that creates the request warns (`startHeld`). A name that discovery finds
+   * incomplete (`partial`: a default, a variable written again) warns the same way, for the names it does find.
    */
   private holdsName(
     arg: Node | undefined,
     scope: Scope,
     what: string,
-    before: Chain['held']
+    before: Chain['held'],
+    partial = false
   ): Chain['held'] {
     if (!arg) return before
     // a module the scan walks is read as its own walk reads it (`reachIn` that file): a name it holds warns there, and the
@@ -1362,8 +1446,12 @@ export class FileScanner {
     // a name that does not resolve, in a module no walk covers, is no name nobody sees changing: the module reports
     // neither it nor the request made from it, so the use that creates the request warns, as for a held name
     const unseen =
-      file !== undefined && file !== this.fileName && !walked && !resolveStrings(arg, scope)
-    if (!unseen && classify(arg, scope, access).kind !== 'changed') return before
+      file !== undefined &&
+      file !== this.fileName &&
+      !walked &&
+      (partial || !resolveStrings(arg, scope))
+    const changed = classify(arg, scope, access).kind === 'changed'
+    if (!unseen && !changed && !partial) return before
     if (scope.file !== this.fileName) {
       if (!file) return before
       // a name nobody warns for (`'foreign'`) outranks one a walk does
@@ -1376,7 +1464,9 @@ export class FileScanner {
     this.warn(
       arg,
       undefined,
-      `the ${what} may differ from what is written: it is read out of an object that something else holds`
+      changed
+        ? `the ${what} may differ from what is written: it is read out of an object that something else holds`
+        : `the ${what} may be one the scanner does not see: the ones it finds are planned`
     )
     return typeof before === 'number' ? Math.min(arg.start, before) : arg.start
   }
@@ -2125,6 +2215,19 @@ export class FileScanner {
           recv.request,
           'the column of `order` may differ from what is written: it is read out of an object that something else holds, and the consumer keeps the embedded rows on it'
         )
+      } else if (
+        name === 'order' &&
+        args[0] &&
+        args[0].type !== 'SpreadElement' &&
+        classify(args[0], scope, this.access).kind === 'changed'
+      ) {
+        // a root order is no filter, but the consumer looks up the entry of the column it sees (`channels(id)` is an embed's
+        // column): the one planned is the one written, which the object that something else holds may have changed
+        this.warn(
+          args[0],
+          recv.request,
+          'the column of `order` may differ from what is written: it is read out of an object that something else holds, and the consumer looks up the order entry of the column it sees'
+        )
       }
     }
     if (NARROWING_METHODS.has(name) && args[0]?.type !== 'SpreadElement') {
@@ -2868,6 +2971,13 @@ export class FileScanner {
         const at = this.locateNode(options!)
         for (const t of ref.tables)
           candidates.push({ operand: `@${t}`, via: 'referencedTable', at })
+        if (ref.partial) {
+          this.unresolvedOperand(
+            recv.request,
+            options!,
+            'the referencedTable option may name a table the scanner does not see'
+          )
+        }
       } else if ('unresolved' in ref || 'unknown' in ref) {
         this.unresolvedOperand(
           recv.request,
@@ -2909,24 +3019,33 @@ export class FileScanner {
       }
     } else if (MATCH_METHOD_SET.has(name) && args[0]) {
       const at = this.locateNode(args[0])
-      const keys = objectKeys(args[0], scope)
-      if (!keys) {
+      const keys = matchKeys(args[0], scope)
+      if (!keys || !keys.complete) {
         this.unresolvedOperand(
           recv.request,
           args[0],
-          followConst(args[0], scope).node.type === 'ObjectExpression'
-            ? 'the object has a spread or a computed key that does not resolve'
-            : explainUnresolved(args[0], scope)
+          keys
+            ? 'a computed key of the object may name a key the scanner does not see'
+            : followConst(args[0], scope).node.type === 'ObjectExpression'
+              ? 'the object has a spread or a computed key that does not resolve'
+              : explainUnresolved(args[0], scope)
         )
       }
-      for (const c of keys ?? []) {
+      for (const c of keys?.keys ?? []) {
         candidates.push({ operand: c, via: 'column', at })
       }
     } else if (name === 'or' && columnIsRoot && args[0]) {
       // the structured form: the column of every condition of the tree. A string records nothing
       const at = this.locateNode(args[0])
-      for (const c of treeColumns(args[0], scope))
-        candidates.push({ operand: c, via: 'column', at })
+      const tree = treeOperands(args[0], scope)
+      if (!tree.complete) {
+        this.unresolvedOperand(
+          recv.request,
+          args[0],
+          'a column of the tree may not be one the scanner sees'
+        )
+      }
+      for (const c of tree.columns) candidates.push({ operand: c, via: 'column', at })
     }
 
     // `*` holds no embed: on an rpc or a mutation builder it is the select that `.select(q)` has yet to set, which
