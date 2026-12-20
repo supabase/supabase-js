@@ -126,6 +126,57 @@ describe('F1: a visible serialization hook behind any variable source', () => {
   it('warns at a data property that is a hook all the same', () => {
     hooked(rpc(["let key = 'toJSON'"], '{ [key]: 1 }'), 3)
   })
+
+  // a variable written again is not what it was initialized with: the walk ends there, and a key it cannot resolve may
+  // be a hook (the coordinator's correction to the round-58 fix)
+  it.each([
+    ['a plain assignment', ["let key = 'a'", "key = 'toJSON'"]],
+    ['a compound assignment', ["let key = 'to'", "key += 'JSON'"]],
+    [
+      'an assignment in a function',
+      ["let key = 'a'", "function arm() { key = 'toJSON' }", 'arm()'],
+    ],
+    ['a destructuring assignment', ["let key = 'a'", ";[key] = ['toJSON']"]],
+    ['an assignment of a loop head', ["let key = 'a'", "for (key of ['toJSON']) console.log(key)"]],
+    ['an assignment behind a cast', ["let key = 'a'", ";(key as string) = 'toJSON'"]],
+  ])('warns at a key a let names that is written again by %s', (_what, setup) => {
+    hooked(rpc(setup), setup.length + 2)
+  })
+
+  it('warns at a key an alias of a let written again names', () => {
+    hooked(rpc(["let k = 'a'", "k = 'toJSON'", 'const key = k']), 5)
+  })
+
+  it('warns at a key an imported let written again names', () => {
+    const r = across(
+      [
+        "import { key } from './key'",
+        'declare const supabase: any',
+        `await supabase.rpc('${FUNCTION}', { n: 1, extra: ${HOOK} })`,
+      ],
+      { 'key.ts': "export let key = 'a'\nexport function arm() { key = 'toJSON' }" }
+    )
+    expect(failing(r)).toEqual([])
+    expect(maybeKeys(r)).toEqual([['extra']])
+    expect(escaped(r)).toEqual([3])
+  })
+
+  it.each([
+    ['a parameter', ['declare const key: string']],
+    ['a call', ['declare function name(): string', 'const key = name()']],
+  ])('warns at a computed key %s names that is not resolved', (_what, setup) => {
+    hooked(rpc(setup), setup.length + 2)
+  })
+
+  it('warns at an unresolved computed key of a data property', () => {
+    hooked(rpc(['declare const key: string'], '{ [key]: 1 }'), 3)
+  })
+
+  it('stays quiet for a key that names no hook and a let nothing writes (control)', () => {
+    const r = rpc(["let key = 'label'", 'console.log(key)'])
+    expect(maybeKeys(r)).toEqual([[]])
+    expect(escaped(r, 'a.ts')).toEqual([])
+  })
 })
 
 describe('F4: the object a held key names is contents, not presence', () => {

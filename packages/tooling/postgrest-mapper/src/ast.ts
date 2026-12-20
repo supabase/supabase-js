@@ -49,6 +49,12 @@ export interface ModuleHost {
   resolveImport(binding: Binding): Binding | undefined
   /** The binding a module exports under `name` */
   exportOf(file: string, name: string): Binding | undefined
+  /**
+   * Whether the module that declares `binding` assigns a variable of its name anywhere (`name = x`, `name++`, `[name] = x`,
+   * `for (name of x)`): what a variable was initialized with (`Binding.source`) is then not what it holds. By name, not by
+   * scope: a same-named variable of another scope that is assigned counts too (precision loss: the walk stops at this one).
+   */
+  isWritten(binding: Binding): boolean
 }
 
 export class Scope {

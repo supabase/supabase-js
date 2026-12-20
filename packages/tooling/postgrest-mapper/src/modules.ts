@@ -1,5 +1,5 @@
 import { posix } from 'node:path'
-import { parseSync } from 'oxc-parser'
+import { parseSync, visitorKeys } from 'oxc-parser'
 import {
   declareStatements,
   isNode,
@@ -68,6 +68,7 @@ export class ModuleGraph implements ModuleHost {
   private readonly resolutions = new Map<string, string | undefined>()
   private readonly scopes = new Map<string, Scope>()
   private readonly tables = new Map<string, ExportTable>()
+  private readonly assigned = new Map<string, Set<string>>()
 
   /** Parses `sourceText` as `fileName` unless the graph already holds that file. */
   add(fileName: string, sourceText: string): ParsedModule {
@@ -190,6 +191,41 @@ export class ModuleGraph implements ModuleHost {
       if (found) return found
     }
     return undefined
+  }
+
+  isWritten(binding: Binding): boolean {
+    const { file } = binding.scope
+    const name = binding.id?.name as string | undefined
+    if (file === undefined || name === undefined) return false
+    let names = this.assigned.get(file)
+    if (!names) {
+      names = new Set<string>()
+      const found = names
+      const target = (pattern: Node): void => {
+        let node = pattern
+        // `(name as T) = x`, `name! = x`: the variable written through a wrapper
+        while (node.type.startsWith('TS') && isNode(node.expression)) node = node.expression
+        for (const id of patternIds(node)) found.add(id.name as string)
+      }
+      const visit = (node: Node): void => {
+        if (node.type === 'AssignmentExpression') target(node.left as Node)
+        else if (node.type === 'UpdateExpression') target(node.argument as Node)
+        else if (
+          (node.type === 'ForInStatement' || node.type === 'ForOfStatement') &&
+          (node.left as Node).type !== 'VariableDeclaration'
+        ) {
+          target(node.left as Node)
+        }
+        for (const key of visitorKeys[node.type] ?? []) {
+          const child = node[key] as unknown
+          for (const c of Array.isArray(child) ? child : [child]) if (isNode(c)) visit(c)
+        }
+      }
+      const program = this.modules.get(file)?.program
+      if (program) visit(program)
+      this.assigned.set(file, names)
+    }
+    return names.has(name)
   }
 
   private namespaceOf(file: string): Binding | undefined {

@@ -744,9 +744,12 @@ export function exportAlternatives(
  * it still holds. One path through the bindings, guarded by `active` (the caller's stack of what is being resolved, which
  * the walk adds to and `followed` names for the caller to remove): a variable that is written as itself, or through a
  * member of one, has no end.
- * Precision loss: only the initializer of a variable is read, not a later write (`let key = 'a'`, then `key = 'toJSON'`); a
- * loop variable is its iterable's first element; an index past a spread or a hole, an array that is no literal and a
- * property after a spread that may write it end the walk at the member, which is no candidate.
+ * A variable that is assigned anywhere in its module is not read at its initializer (`isWritten`: `let key = 'a'`, then
+ * `key = 'toJSON'`): the walk ends at its name, which is no candidate, and the reader that needs one warns (`mayBeHook`).
+ * Precision loss: a name is written for any variable of the file that bears it, so an unrelated assigned variable of the
+ * same name ends the walk too; a loop variable is its iterable's first element; an index past a spread or a hole, an
+ * array that is no literal and a property after a spread that may write it end the walk at the member, which is no
+ * candidate.
  */
 export function writtenValue(
   node: Node,
@@ -760,7 +763,7 @@ export function writtenValue(
     let next: { node: Node; scope: Scope } | undefined
     if (end.node.type === 'Identifier') {
       const b = end.scope.resolve(end.node.name)
-      if (b?.source && !active.has(b)) {
+      if (b?.source && !active.has(b) && !b.scope.host?.isWritten(b)) {
         active.add(b)
         followed.push(b)
         next = { node: b.source, scope: b.scope }
@@ -1048,11 +1051,14 @@ function callable(
  * Whether a property may be named `toJSON`: it is written so, or a computed key may name it (`resolveStrings`: any of the
  * finite alternatives of the key, not only a key that names exactly one string, which `propertyKey` requires). Hook
  * detection only: the visible evidence of a hook is a warning, whichever alternative the key holds. An annotated key
- * (`const key: string = 'toJSON'`) is read at its initializer: the annotation hides no hook the code shows.
+ * (`const key: string = 'toJSON'`) is read at its initializer: the annotation hides no hook the code shows. A key that
+ * does not resolve (a parameter of type `string`, a call, a variable written again) may name it as well: silence on a key
+ * the scanner does not see is a defect. Precision loss: an unresolvable computed key in an argument object warns, whatever
+ * it names.
  */
 function mayBeHook(p: Node, scope: Scope): boolean {
   return p.computed
-    ? (resolveStrings(p.key as Node, scope, undefined, true)?.includes('toJSON') ?? false)
+    ? (resolveStrings(p.key as Node, scope, undefined, true)?.includes('toJSON') ?? true)
     : propertyKey(p, scope) === 'toJSON'
 }
 
