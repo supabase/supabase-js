@@ -561,6 +561,8 @@ export default class RealtimeClient {
       }
     })
 
+    const serializedBody = JSON.stringify({ messages: bodyMessages })
+
     const controller = new AbortController()
     const timeoutMs = opts.timeout ?? this.timeout
     let timeoutId: ReturnType<typeof setTimeout> | undefined
@@ -655,7 +657,7 @@ export default class RealtimeClient {
         this.fetch(batchUrl.href, {
           method: 'POST',
           headers,
-          body: JSON.stringify({ messages: bodyMessages }),
+          body: serializedBody,
           signal: controller.signal,
         }),
         timeoutPromise,

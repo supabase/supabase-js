@@ -304,4 +304,23 @@ describe('RealtimeClient.httpSendMany', () => {
     expect(fetchStub).toHaveBeenCalledTimes(1)
     expect(fetchStub.mock.calls[0][1].headers.Authorization).toBe('Bearer superseding-token')
   })
+
+  test('rejects unserializable batch payloads before refreshing auth or calling fetch', async () => {
+    const accessToken = vi.fn().mockResolvedValue('tok-should-not-run')
+    const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+    const client = new RealtimeClient('https://example.supabase.co/realtime/v1', {
+      params: { apikey: 'anon-key' },
+      accessToken,
+      fetch: fetchStub,
+    })
+
+    const cyclic: Record<string, unknown> = {}
+    cyclic.self = cyclic
+
+    await expect(
+      client.httpSendMany([{ topic: 'room', event: 'msg', payload: cyclic }])
+    ).rejects.toThrow()
+    expect(accessToken).not.toHaveBeenCalled()
+    expect(fetchStub).not.toHaveBeenCalled()
+  })
 })
