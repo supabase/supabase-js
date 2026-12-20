@@ -78,7 +78,12 @@ describe('F5: a colon-form __proto__ among the keys of an rpc argument', () => {
     expect(target).toMatchObject({
       keys: ['__proto__', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
       maybe: ['__proto__', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
-      prior: [['b', 'c', 'd', 'e', 'f', 'g', 'h']],
+      prior: [
+        {
+          keys: ['__proto__', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+          maybe: ['b', 'c', 'd', 'e', 'f', 'g', 'h'],
+        },
+      ],
     })
   })
 })

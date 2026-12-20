@@ -1,7 +1,7 @@
 import type { PlanRequest } from '@supabase/postgrest-planner'
 import { operandKey, orderKey, relationKey, selectKey } from '../keys'
 import type { CallSignature, RoutineSignature } from '../printer'
-import type { FunctionTarget, RpcMethod, ScanResult } from '../types'
+import type { FunctionTarget, KeyTreatment, RpcMethod, ScanResult } from '../types'
 
 /**
  * The `select` query parameter postgrest-js sends for a select string: whitespace is removed except inside double
@@ -164,24 +164,22 @@ export interface CallVariant {
  * that the first ones vary and the rest are all sent or all absent, plus every set that omits one key (`complete` is
  * false); a call that sends some of the later ones and leaves out two or more of the others is not planned.
  *
- * Where that bound is reached, the sets are also the ones planned with only the keys of a treatment of `prior` varying, the
- * others sent (`Sent.prior`: what a member read out of a held object, or a value with a `toJSON`, was planned as before
- * round 43, and the data properties of an object whose accessor withholds its proof), so such a key that is now a
- * maybe-key does not displace the sets an established strict consumer needs. The keys of a treatment vary independently of
- * one another, as `maybe` does, and each treatment is bounded as `maybe` is (at most `MAX_MAYBE_KEYS + 1` varying keys are
- * all listed, so the treatments add at most a few enumerations). Precision loss: those treatments are planned though the
- * key may be absent, and only at the bound (a prior key never makes a set that is listed less complete).
+ * Where that bound is reached, the sets are also the ones each planning treatment of `prior` lists, enumerated the same
+ * way (`Sent.prior`: its own keys, sent, absent or varying, as a treatment before a proof was withheld read them), so a
+ * key that is now a maybe-key does not displace the sets an established strict consumer needs. Each treatment is bounded
+ * as `maybe` is (at most `MAX_MAYBE_KEYS + 1` varying keys are all listed). Precision loss: those treatments are planned
+ * though a key they fix may be absent, and only at the bound (a treatment never makes a set that is listed less complete).
  */
 function serializedKeySets(
   literal: readonly string[],
   maybe: readonly string[],
   signatures: readonly RoutineSignature[],
-  prior?: readonly (readonly string[])[]
+  prior?: readonly KeyTreatment[]
 ): { sets: string[][]; complete: boolean } {
   const all = keySetsOf(literal, maybe, signatures)
   if (!all.bounded || !prior) return all
   return {
-    sets: [...all.sets, ...prior.flatMap((vary) => keySetsOf(literal, vary, signatures).sets)],
+    sets: [...all.sets, ...prior.flatMap((t) => keySetsOf(t.keys, t.maybe, signatures).sets)],
     complete: all.complete,
   }
 }
@@ -231,7 +229,7 @@ export function variantsOf(
   keys: readonly string[] | null,
   signatures: readonly RoutineSignature[],
   maybe: readonly string[] = [],
-  prior?: readonly (readonly string[])[]
+  prior?: readonly KeyTreatment[]
 ): CallVariant[] {
   const seen = new Map<string, CallVariant>()
   const add = (variant: CallVariant): void => {

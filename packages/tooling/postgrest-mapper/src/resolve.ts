@@ -1,6 +1,7 @@
 import { visitorKeys } from 'oxc-parser'
 import { MAX_RESOLVED_VALUES } from './methods'
 import { COLUMN_LIST, LITERAL_TYPES, isNode, type Binding, type Node, type Scope } from './ast'
+import type { KeyTreatment } from './types'
 
 /** `x as const`, `<const>x`: the assertion keeps the literal types of what it wraps. */
 function isConstAssertion(node: Node): boolean {
@@ -735,14 +736,12 @@ export interface Sent {
   /** The keys of `keys` that may be absent, sorted: a subset */
   maybe: string[]
   /**
-   * The treatments of the keys that may be absent that plan fewer keys varying than `maybe` does, each the keys that vary,
-   * the others of `maybe` being sent (`argumentKeys`). The generator keeps the key sets these produce where it cannot list
-   * every one of `maybe`, so a strict consumer's key set that an earlier treatment planned stays planned: the proof of an
-   * object with an accessor withheld (it grades `maybe`, not the data properties it also holds), a value read out of a held
-   * source or one with a `toJSON` (a sure key before round 43), the prototype key (a fixed one), each in turn, and a held
-   * key alone where that is cheap
+   * The planning treatments that decide more of the keys than `keys` and `maybe` do, each its own keys (sent for sure or
+   * varying; a key it reads as absent is none of them) and the ones of them that vary (`argumentKeys`). The generator keeps
+   * the key sets these produce where it cannot list every one of `maybe`, so a strict consumer's key set that an earlier
+   * treatment planned stays planned. They never grade
    */
-  prior?: string[][]
+  prior?: KeyTreatment[]
   /** Where the object may differ from what is written when the request is sent, if anywhere */
   unstable?: Node
   /**
@@ -825,41 +824,48 @@ function callable(
  * (`mayBeUndefined`: a binary or unary operator, a `new`). It is absent when it is written `undefined` (the SDK drops
  * it). Anything else may be either: a conditional or a logical expression, a name, a parameter, a member, a call, a value
  * the scanner does not see, a getter, and a function (a method too), which the serialization drops.
+ * A planning treatment (`Treatment`) also reads a primitive that a member the scanner does not prove copies (`config.a` of
+ * an object with a method) as it is written, as before that proof was withheld; grading (`now`) does not.
  * Precision loss: a member that is not proven (`opts.p` of a held object, a nested member) and a function are planned for
  * both key sets, though the member may be sent as written.
  */
-function presence(value: Classified | undefined, unsent: boolean, earlier?: Earlier): Presence {
+function presence(
+  value: Classified | undefined,
+  unsent: boolean,
+  treatment: Treatment = 'now'
+): Presence {
   if (!value || unsent) return 'maybe'
-  if (value.kind !== 'opaque' && isUndefinedLiteral(value.node, value.scope)) return 'absent'
+  const read =
+    value.kind !== 'opaque' ||
+    (treatment !== 'now' && value.via === 'member' && isPrimitive(value.node, value.scope))
+  if (read && isUndefinedLiteral(value.node, value.scope)) return 'absent'
   if (value.kind === 'literal') return 'sure'
-  // `earlier`: the treatments before round 43, where a value read out of a held source was sent for sure (`Earlier`)
-  if (earlier && value.kind === 'changed' && (earlier === 'held' || value.via !== 'inline'))
+  if (
+    value.kind === 'changed' &&
+    (treatment === 'held' || (treatment === 'base' && value.via !== 'inline'))
+  )
     return 'sure'
   // what is written is sent unless it may be `undefined`. A member read out of an object the scanner does not prove is not
   // what is written there: the property it reads may be undefined
-  return (value.kind === 'opaque' && value.via === 'member') || mayBeUndefined(value.node)
-    ? 'maybe'
-    : 'sure'
+  return (!read && value.via === 'member') || mayBeUndefined(value.node) ? 'maybe' : 'sure'
 }
 
 /**
- * The treatments of a value read out of a held source that were planned before round 43, where it was sent for sure
- * (`presence`): `base` where the syntax shows the source (a member or an alias, not a name that is read as it is: that was
- * round 43), `held` wherever the value is held, whatever syntax reaches the source (the types the scanner does not see
- * decide which). Both are kept: a strict consumer's key set that either planned stays planned.
+ * How a key is read (`argumentKeys`): `now` grades (`Sent.maybe`), the others plan (`Sent.prior`), each as a treatment
+ * before a proof was withheld read it: `plan` the data properties of an object that proves nothing and the primitive an
+ * unproven member copies as written, `base` a value read out of a held source sent for sure where the syntax shows the
+ * source (a member or an alias, not a name read as it is: that was round 43), `held` one sent for sure wherever it is held
+ * (the types the scanner does not see decide which). Each is kept: a strict consumer's key set that one planned stays.
  */
-type Earlier = 'base' | 'held'
-
-/** What each treatment of a key reads of it (`argumentKeys`): `now` grades, the others plan (`Sent.prior`) */
 type Treatment = 'now' | 'plan' | 'base' | 'held'
 
 const at = (v: Presence): Record<Treatment, Presence> => ({ now: v, plan: v, base: v, held: v })
 
 /**
- * The most key sets the held keys alone add (`argumentKeys`): two enumerations of seven keys that vary, so the consumer's
- * walk of the calls stays well under TypeScript's limit of a thousand steps with every other treatment planned too.
+ * The most key sets the held omissions add (`argumentKeys`): each held key absent next to the keys `held` varies, so the
+ * consumer's walk of the calls stays well under TypeScript's limit of a thousand steps with every other treatment planned.
  */
-const HELD_ALONE_SETS = 256
+const HELD_OMISSION_SETS = 256
 
 /** `{ 0: v }`: a key written as a number, which the consumer's types read as a number, not a string */
 function isNumericKey(p: Node): boolean {
@@ -884,16 +890,17 @@ function isNumericKey(p: Node): boolean {
  * serialization hook it came to hold may drop it); a function or a serialization hook it may hold (`callable`: a method
  * too, a function in either alternative of a conditional, a `toJSON` in a prototype: it is dropped, and what the object
  * holds is not what is written); a `__proto__` key (the types name it, the request does not send it); a numeric key (the
- * request sends it, the types name it as a number, which the consumer does not read); the object when its keys are not
- * known. An `opaque` value does not make it unstable: it is a maybe-key where it may be `undefined`, planned for both, and
- * so is every key of an `opaque` object (the object a member path reaches, or one with an accessor, a method or a
- * prototype setter: nothing suggests a change, but the scanner does not prove its contents). A caller that grades a
- * request by the keys (a `match` that sends nothing, the call an rpc answers with a row) must not take them for what is
- * sent there, and warns.
+ * request sends it, the types name it as a number, which the consumer does not read); an accessor (it runs when the
+ * request reads the object, and may add a key through a write TypeScript checks: the keys written are no proof that the
+ * set is complete); the object when its keys are not known. An `opaque` value does not make it unstable: it is a
+ * maybe-key where it may be `undefined`, planned for both, and so is every key of an `opaque` object (the object a member
+ * path reaches, or one with an accessor, a method or a prototype setter: the scanner does not prove its contents). A
+ * caller that grades a request by the keys (a `match` that sends nothing, the call an rpc answers with a row) must not
+ * take them for what is sent there, and warns.
  *
- * `maybe` grades and plans the keys as above. `prior` plans the keys of the treatments that fix more of them, so a key set
- * that a strict consumer reads and an earlier treatment planned stays planned where the sets are bounded: the data
- * properties of an object that proves nothing, a value read out of a held source, the prototype key. It never grades.
+ * `keys` and `maybe` grade and plan the keys as above. `prior` plans the treatments (`Treatment`) that decide more of
+ * them, each with its own keys sent, absent and varying, so a key set that a strict consumer reads and an earlier
+ * treatment planned stays planned where the sets are bounded. It never grades.
  *
  * Precision loss: an object read again is unstable though the read may not change it.
  */
@@ -933,6 +940,8 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     const unsent = p.method === true || (value !== undefined && callable(value.node, value.scope))
     // a function is dropped whatever it holds: the treatments of before round 43 did not read a `toJSON`
     const dropped = p.method === true || (value !== undefined && FUNCTIONS.has(value.node.type))
+    // an object with an accessor, a method or a prototype setter proves nothing (`isPlain`): it grades every key as a
+    // maybe-key
     const state = unproven ? 'maybe' : presence(value, unsent)
     // a held source is a warning where the value is read out of it: a member is what the holder may have replaced, even
     // where it is written as a literal, and a value that may be `undefined` is not what the key says. It is one where the
@@ -941,6 +950,7 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     // loss: the value of a held object that is no hook is no change of the request
     if (
       unsent ||
+      p.kind !== 'init' ||
       (value?.kind === 'changed' &&
         (state !== 'sure' || value.via === 'member' || mayBeObject(value.node, value.scope)))
     ) {
@@ -948,23 +958,31 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     }
     every.push(state)
     const key = propertyKey(p, object.scope)
-    if (key === undefined) unnamed = true
-    // a numeric key is an own key of the request, and a key the consumer's types do not name as a string (`keyof A & string`
-    // leaves the number out): both key sets are planned and the use warns (`unstable`), whichever treatment. Precision
-    // loss: it warns where every overload agrees, and the consumer's types (the key set without it) may differ from the
-    // request (the one with it)
-    else if (isNumericKey(p)) {
-      sent.set(key, at('maybe'))
-      unstable ??= p.value as Node
-    } else {
-      // the last write of a key wins
-      sent.set(key, {
-        now: state,
-        plan: unprovenMember ? 'maybe' : presence(value, unsent),
-        base: unprovenMember ? 'maybe' : presence(value, dropped, 'base'),
-        held: unprovenMember ? 'maybe' : presence(value, dropped, 'held'),
-      })
+    if (key === undefined) {
+      unnamed = true
+      continue
     }
+    // a numeric key is an own key of the request, and a key the consumer's types do not name as a string (`keyof A & string`
+    // leaves the number out): it is planned with and without it unless it is written `undefined`, and the use warns.
+    // Precision loss: it warns where every overload agrees, and the consumer's types (the key set without it) may differ
+    // from the request (the one with it)
+    const numeric = isNumericKey(p)
+    if (numeric) unstable ??= p.value as Node
+    // the data properties an object that proves nothing writes are sent whatever its accessor does: a treatment plans them
+    // as written; only an object reached through a member is unproven for planning
+    const planned = (treatment: Treatment): Presence => {
+      const v = unprovenMember
+        ? 'maybe'
+        : presence(value, treatment === 'plan' ? unsent : dropped, treatment)
+      return numeric && v === 'sure' ? 'maybe' : v
+    }
+    // the last write of a key wins
+    sent.set(key, {
+      now: numeric ? 'maybe' : state,
+      plan: planned('plan'),
+      base: planned('base'),
+      held: planned('held'),
+    })
   }
   if (unnamed) {
     const sends = every.every((v) => v === 'absent')
@@ -979,28 +997,29 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
       .filter(([, v]) => keep(v))
       .map(([k]) => k)
       .sort()
-  const maybe = keysOf((v) => v.now === 'maybe')
-  // a treatment makes a maybe-key sent, never the reverse (`written undefined` is no treatment of an object that proves
-  // nothing: such a key varies). Which of the keys the consumer's types say are sure is not seen, so the treatments are
-  // each kept: one that sent every key a held source holds (`held`), one that did where the syntax shows the source
-  // (`base`), one that proved the data properties of an object with an accessor (`plan`). Each planned in turn is bounded
-  // by the keys that vary; the held keys alone (the others sent) are planned only where that is cheap: a strict consumer
-  // that sends some of the held keys and omits two is planned for a few held keys only (precision loss)
-  const varyingIn = (when: Treatment): string[] =>
-    keysOf((v) => v.now === 'maybe' && v[when] !== 'sure')
-  const varying = varyingIn('held')
-  const held = varyingIn('plan').filter((k) => !varying.includes(k) && k !== '__proto__')
-  const treatments = [varyingIn('plan'), varyingIn('base'), varying]
-  if (held.length > 1 && held.length * 2 ** (varying.length + 1) <= HELD_ALONE_SETS) {
-    treatments.push(...held.map((k) => [...varying, k].sort()))
-  }
-  const prior = treatments.filter(
-    (vary, i) =>
-      vary.length < maybe.length && treatments.findIndex((t) => t.join() === vary.join()) === i
+  const treatment = (when: Treatment): KeyTreatment => ({
+    keys: keysOf((v) => v[when] !== 'absent'),
+    maybe: keysOf((v) => v[when] === 'maybe'),
+  })
+  const graded = treatment('now')
+  // Which of the keys the consumer's types say are sure is not seen, so each planning treatment is kept. A held key (sent
+  // in `held`, not in `plan`) may be optional where the others are not: each is also planned absent next to the keys
+  // `held` varies, the others sent. `held` lists the sets that send it, so an omission adds its own sets only, and they
+  // are planned where they fit the budget (precision loss: a strict consumer that omits a held key is planned for a few
+  // held keys only, and one that omits two for none)
+  const held = treatment('held')
+  const omitted = keysOf((v) => v.held === 'sure' && v.plan !== 'sure').filter(
+    (k) => k !== '__proto__'
   )
+  const omissions =
+    omitted.length > 1 && omitted.length * 2 ** held.maybe.length <= HELD_OMISSION_SETS
+      ? omitted.map((k) => ({ keys: held.keys.filter((x) => x !== k), maybe: held.maybe }))
+      : []
+  // identical treatments plan the same sets: each is kept once, and none that `keys` and `maybe` already are
+  const treatments = [graded, treatment('plan'), treatment('base'), held, ...omissions]
+  const prior = [...new Map(treatments.map((t) => [JSON.stringify(t), t])).values()].slice(1)
   return {
-    keys: keysOf((v) => v.now !== 'absent'),
-    maybe,
+    ...graded,
     ...(prior.length > 0 ? { prior } : {}),
     ...(unstable ? { unstable } : {}),
   }

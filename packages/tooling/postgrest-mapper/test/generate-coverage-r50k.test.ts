@@ -78,7 +78,8 @@ ${DATA}
     expect(result.diagnostics).toEqual([])
     expect(db).toEqual([])
     expect(used).toEqual([])
-    expect(result.warnings).toEqual([])
+    // the getter may add a key (round 52, F2)
+    expect(result.warnings).toEqual([expect.stringMatching(/escaped-builder: /)])
   }, 240_000)
 
   it('plans it for an object with a prototype setter', async () => {
