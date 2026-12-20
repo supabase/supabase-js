@@ -1,4 +1,3 @@
-import { stat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import type { PlanRequest } from '@supabase/postgrest-planner'
 import {
@@ -85,6 +84,7 @@ import type { CacheFile, PlanCache, StoredPlan } from './cache'
 import { planDatabase } from './database'
 import type { DatabasePlanContext } from './database'
 import { loadModules } from './imports'
+import { plannerStampOf } from './planner-stamp'
 import { createSchemaPoller, takeFingerprint } from './poll'
 import type { SchemaPoller } from './poll'
 import { displayPath, findSupabaseConfigDir, nodeProjectFs, resolveProjectFiles } from './project'
@@ -140,7 +140,7 @@ export interface GeneratorDeps {
   createHost?: () => PlannerHost
   /** Starts the SQL tracer, once, when a schema is planned for the first time. Defaults to `createTracer` */
   createTracer?: () => Promise<Tracer>
-  /** Identifies the planner build for the cache. Defaults to the size and mtime of the wasm */
+  /** Identifies the planner build for the cache. Defaults to the wasm's size and mtime and the wrapper's content */
   plannerStamp?: () => Promise<string>
   /** Where the cache lives. Defaults to `<project>/node_modules/.cache/postgrest-mapper`; `false` turns it off */
   cacheDirectory?: ((projectDir: string) => string) | false
@@ -1421,12 +1421,13 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
   }
 }
 
-/** Size and mtime of the wasm: the planner package rebuilds it in place */
+/** The wasm and the wrapper that loads it: the planner package is resolved only once a stamp is asked for */
 function defaultStamp(wasmPath: () => string): () => Promise<string> {
   return async () => {
     try {
-      const s = await stat(wasmPath())
-      return `${s.size}:${Math.round(s.mtimeMs)}`
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const wrapper = dirname(require.resolve('@supabase/postgrest-planner'))
+      return await plannerStampOf(wasmPath(), wrapper)
     } catch {
       return 'unknown'
     }
