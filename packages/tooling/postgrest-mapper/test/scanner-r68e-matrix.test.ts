@@ -31,6 +31,8 @@ import {
 // rpc interval asserted on its own, and no row exempt: a precision loss is a fact of the row (`./matrix`).
 // Round 72 (conf71 F2, F9, F10): a computed key that writes the property alone and over a written value, a namespace key
 // that genuinely selects a missing export, and the serialized presence of each value encoded by its shape.
+// Round 73 (the close-out of round 72): a name kept before a spread of a computed-key or spread-only object, and the
+// element or member of a held container read as written.
 
 function source(b: Built, use: (expr: string) => string): Record<string, string> {
   const probe = use(b.expr)

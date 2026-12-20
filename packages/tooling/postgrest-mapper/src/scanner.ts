@@ -858,8 +858,8 @@ function refTableOf(
     }
     if (!state.complete) partial = true
     // what is held or lost may be `undefined` by the time the request is sent: the fallback is read beside the tables
-    // found (conf69 F5), and the root where a held table falls back to none (conf71 F5). Precision loss: lost evidence
-    // plans the root as unknown options do, and a held fallback is no `undefined` the root is planned for
+    // found (conf69 F5), and the root where a held table falls back to none or to a held fallback (conf71 F5, r73).
+    // Precision loss: lost evidence plans the root as unknown options do
     if (none === true) return true
     if (changed) return 'held'
     return none === 'unresolved' || found.lost ? 'unresolved' : false
@@ -868,9 +868,11 @@ function refTableOf(
     if (bag.absent || isUndefinedLiteral(bag.node, bag.scope)) root = true
     else {
       const ref = unset(bag, 'referencedTable')
-      // the fallback is read wherever the primary may be `undefined`
+      // the fallback is read wherever the primary may be `undefined`; the SDK sends the root where that may be `undefined`
+      // too, which a held fallback may be (r73: the mirror of a held primary)
       const fallback = ref ? unset(bag, 'foreignTable') : false
-      if (fallback === true && (ref === true || ref === 'held')) root = true
+      if ((fallback === true || fallback === 'held') && (ref === true || ref === 'held'))
+        root = true
     }
   }
   if (tables.size > MAX_RESOLVED_VALUES) return { unresolved: true }
@@ -949,13 +951,33 @@ function treeColumns(
   let cause: { node: Node; scope: Scope } | undefined
   // the columns located in the parts of one container `read`, which is whole when it and those it is read out of are;
   // one that locates none keeps its own held or lost evidence, whatever a sibling locates (conf69 F7)
-  const visit = (parts: Discovery, outer: boolean, read: Node, at: Scope): number => {
+  const visit = (
+    parts: Discovery,
+    outer: boolean,
+    read: Node,
+    at: Scope,
+    probe = false
+  ): number => {
     const whole = outer && parts.complete && !parts.lost
     let located = 0
+    // whether something else holds what this one alternative reads (`classify` of it alone)
+    const holds = (alt: Alternative): boolean =>
+      classify(read, at, access, { ...parts, alternatives: [alt], provenance: [] }).kind ===
+      'changed'
     for (const alt of parts.alternatives) {
       const n = alt.node
+      // the element or member of a held container that nothing written holds reads `undefined`, which what holds the
+      // container may replace by a condition: it warns where it is read (r73). A group key the object does not write
+      // (`probe`) is no such read. Precision loss: no column is located
+      if (alt.absent) {
+        if (!(probe && n === read) && holds(alt)) {
+          held = true
+          cause ??= { node: read, scope: at }
+        }
+        continue
+      }
       // an array that holds itself has no end
-      if (alt.absent || seen.has(n)) continue
+      if (seen.has(n)) continue
       seen.add(n)
       const before = located
       if (n.type === 'ArrayExpression') {
@@ -969,7 +991,13 @@ function treeColumns(
       } else if (n.type === 'ObjectExpression') {
         for (const key of ['and', 'or', 'not']) {
           const member = propertyRead(n, key)
-          located += visit(discoverMember(alt, key, member, top.budget), whole, member, alt.scope)
+          located += visit(
+            discoverMember(alt, key, member, top.budget),
+            whole,
+            member,
+            alt.scope,
+            true
+          )
         }
         const found = discoverMember(alt, 'column', propertyRead(n, 'column'), top.budget)
         // a substitution's loss is the column's (`StringsState.lost`)
@@ -1004,11 +1032,7 @@ function treeColumns(
         located++
       }
       // an alternative that locates no column keeps its own held evidence, whatever another one locates (conf71 F7)
-      if (
-        located === before &&
-        classify(read, at, access, { ...parts, alternatives: [alt], provenance: [] }).kind ===
-          'changed'
-      ) {
+      if (located === before && holds(alt)) {
         held = true
         cause ??= { node: read, scope: at }
       }

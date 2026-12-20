@@ -522,7 +522,8 @@ describe('operands', () => {
     // `...rest` has keys the scan can't see: it may overwrite the table, as before; the table written before it is
     // kept beside the root (conf65 F12). A spread through a binding is no proven write (conf67 F5 / scope4 §1): the
     // table written before `...OTHER` and `...NONE` is kept beside the one it may write. A spread of a binding read
-    // elsewhere (`DESC`, `OTHER`) is held evidence the table may be unset by, with no fallback: the root (conf71 F5)
+    // elsewhere (`DESC`, `OTHER`) is held evidence the table may be unset by, with no fallback: the root (conf71 F5); one
+    // that may overwrite the fallback holds it too (`...OTHER` after `foreignTable`): the root of `b2` (r73 item 2)
     expect(operands(r)).toEqual([
       'r|*|t|a, e(id), f(id)|e#a1',
       'r|*|t|a, e(id), f(id)|e#a2',
@@ -534,6 +535,7 @@ describe('operands', () => {
       'r|*|t|a, e(id), f(id)|b1',
       'r|*|t|a, e(id), f(id)|e#b2',
       'r|*|t|a, e(id), f(id)|f#b2',
+      'r|*|t|a, e(id), f(id)|b2',
       'r|*|t|a, e(id), f(id)|e#b3',
       'r|*|t|a, e(id), f(id)|b3',
       'r|*|t|a, e(id), f(id)|e#c1',

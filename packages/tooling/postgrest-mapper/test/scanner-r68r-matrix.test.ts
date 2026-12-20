@@ -32,6 +32,8 @@ import {
 // Round 72 (conf71 F5-F7, F10, F11): the root order beside a held primary table, consumed aliases of a namespace member,
 // conditional and spread tree alternatives, the serialized presence of each rpc value and the method of every target,
 // the direct rpc HEAD and its precedence over GET, and the count options of a mutation over the values the SDK takes.
+// Round 73: a held array as the alternative of a conditional group, and a held fallback `foreignTable` beside a table that
+// is absent or set.
 
 type Result = ReturnType<typeof scanFiles>
 
@@ -466,6 +468,38 @@ const READERS: Record<string, Reader> = {
     plans: (r) => exactly(operands(r), ['r|*|users|id|username'], 'operand'),
     local: (f) => f.held || f.lost,
   },
+  // r73 (conf71 F7): the held array is itself the alternative of a conditional group whose other alternative locates a
+  // column: a fresh array literal around the value (the row above) is read element by element, the held array is not, so
+  // its own held evidence warns at the group all the same. Nothing written fills it (`push`), so it locates no column
+  'structured or held array alternative': {
+    applies: (f) => f.container,
+    use: (v) => [
+      "  const visible = [{ column: 'username', operator: 'eq', value: 1 }] as const",
+      '  const g: unknown[] = []',
+      `  g.push(${v})`,
+      "  await supabase.from('users').select('id').or([",
+      '    { and: flag ? g : visible },',
+      '  ])',
+    ],
+    plans: (r) => exactly(operands(r), ['r|*|users|id|username'], 'operand'),
+    // the array is held whatever the value it is pushed is; it is declared on the lines before the group
+    local: () => true,
+    at: [4],
+  },
+  // r73 (conf71 F7): the container is itself an element of the tree beside a located sibling. The element or member of a
+  // held container that nothing written holds reads `undefined`, which what holds the container may replace by a
+  // condition: its held evidence warns at the element all the same, though no column is located
+  'structured or element': {
+    applies: (f) => f.container,
+    use: (v) => [
+      "  await supabase.from('users').select('id').or([",
+      "    { column: 'username', operator: 'eq', value: 1 },",
+      `    ${v},`,
+      '  ])',
+    ],
+    plans: (r) => exactly(operands(r), ['r|*|users|id|username'], 'operand'),
+    local: (f) => f.held || f.lost,
+  },
   // conf71 F7: a tree a spread of a located tree initializes, which something else holds: its columns are planned, and
   // the held tree warns where it is read
   'structured or spread destination': {
@@ -555,6 +589,62 @@ const READERS: Record<string, Reader> = {
     grade: 'any',
     at: [0],
     also: (f) => !f.proof,
+  },
+  // r73 (the mirror of conf71 F5): the fallback `foreignTable` is the value that varies, and held; the primary is absent.
+  // The SDK reads the fallback where `referencedTable` is `undefined`, and sends the root where that is `undefined` too:
+  // the fallback's tables are planned, and the root whatever the held value is (it may have been unset)
+  'foreignTable held, referencedTable absent': {
+    applies: string,
+    use: (v, f) => [
+      `  const fh = { t: ${v} }`,
+      '  touch(fh)',
+      `  await supabase.from('users').select('${embeds(f)}').order('id', {`,
+      '    foreignTable: fh.t,',
+      '  })',
+    ],
+    plans: (r, f) => {
+      const select = `r|*|users|${embeds(f)}`
+      const have = operands(r)
+      return [
+        ...planned(
+          have,
+          f.cands.flatMap((c) => [`${select}|@${c}`, `${select}|${c}#id`]),
+          'operand'
+        ),
+        ...planned(have, [`${select}|id`], 'root'),
+      ]
+    },
+    grade: 'any',
+    // the options, which open on the order line, are unstable: the fallback is held
+    also: () => true,
+    at: [2],
+  },
+  // r73: the same held fallback beside a primary that is set: the SDK reads the fallback only where the primary is
+  // `undefined`, so neither the fallback's tables nor the root are planned; the held fallback still makes the options
+  // unstable, which warns
+  'foreignTable held, referencedTable set': {
+    applies: string,
+    use: (v, f) => [
+      `  const fh = { t: ${v} }`,
+      '  touch(fh)',
+      `  await supabase.from('users').select('${embeds(f)}').order('id', {`,
+      "    referencedTable: 'm',",
+      '    foreignTable: fh.t,',
+      '  })',
+    ],
+    plans: (r, f) => {
+      const select = `r|*|users|${embeds(f)}`
+      const have = operands(r)
+      const out = planned(have, [`${select}|@m`, `${select}|m#id`], 'operand')
+      if (have.includes(`${select}|id`)) out.push('root planned for a table that is set')
+      for (const c of f.cands)
+        if (have.includes(`${select}|${c}#id`))
+          out.push(`fallback ${c} planned for a table that is set`)
+      return out
+    },
+    grade: 'any',
+    also: () => true,
+    at: [2],
   },
   // conf69 F10: the finite interval, its established keys and the method, whatever else is planned beside it
   'rpc argument value': {

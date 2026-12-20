@@ -1533,8 +1533,12 @@ function construct(
           const proven =
             argument.type === 'ObjectExpression' &&
             typeof provenProperty(argument, s.scope, name) === 'object'
-          const everywhere = !missing && !sub.opaque && sub.complete
-          // what is written before a spread found to write the property wherever it is read is kept (no proof)
+          // an absence the spread's own source leaves unproven (a computed key or a spread that writes it) is no absence
+          // that reads past the write: the spread still writes the property wherever it is read (r73)
+          const absent = sub.missing.some((a) => !a.unproven)
+          const everywhere = !absent && !sub.opaque && sub.complete
+          // what is written before a spread found to write the property wherever it is read is kept (no proof). Precision
+          // loss: the absence the source leaves unproven is kept, as an unproven one, beside the values it keeps (r73)
           if (everywhere && !proven) keep()
           write(
             {
@@ -1543,7 +1547,7 @@ function construct(
               provenance: sub.provenance,
               gaps: sub.gaps,
             },
-            proven && everywhere
+            proven && everywhere && !missing
           )
           if (!sub.opaque && sub.missing.every((a) => a.unproven)) unproven = true
         } else {

@@ -355,6 +355,53 @@ export const ENGINE_SHAPES: Record<string, Shape> = {
     wrap(b, [`const y${n} = 'p'`, `const s${n} = { p: 'o${n}', [y${n}]: ${b.expr} }`], `s${n}.p`, {
       kept: [...b.facts.kept, `o${n}`],
     }),
+  // r73 (conf71 F9): the spread source is itself a computed-key object: the value before the spread is kept beside what
+  // the key writes, as for `spread present` (precision loss: `o${n}` may be planned beside it), whatever absence the
+  // source leaves unproven
+  'spread present computed': (b, n) =>
+    wrap(
+      b,
+      [
+        `const y${n} = 'p'`,
+        `const src${n} = { [y${n}]: ${b.expr} }`,
+        `const s${n} = { p: 'o${n}', ...src${n} }`,
+      ],
+      `s${n}.p`,
+      { kept: [...b.facts.kept, `o${n}`] }
+    ),
+  // r73 (conf71 F9): the spread source is a spread-only object (it writes the property by a spread alone), kept the same way
+  'spread present spread-only': (b, n) =>
+    wrap(
+      b,
+      [
+        `const w${n} = { p: ${b.expr} }`,
+        `const src${n} = { ...w${n} }`,
+        `const s${n} = { p: 'o${n}', ...src${n} }`,
+      ],
+      `s${n}.p`,
+      { kept: [...b.facts.kept, `o${n}`] }
+    ),
+  // r73: the element of an array that something else holds and nothing written fills (`push`): it reads `undefined`, and
+  // what holds the array may put a container there. Container leaves only: its warning is that of the held evidence
+  'held element': (b, n) => {
+    if (!b.facts.container) return undefined
+    return wrap(b, [`const he${n}: unknown[] = []`, `he${n}.push(${b.expr})`], `he${n}[0]`, {
+      ...NONE,
+      container: true,
+      absent: true,
+      held: true,
+    })
+  },
+  // r73: the same of a member read at a literal key out of an object that something else holds
+  'held member element': (b, n) => {
+    if (!b.facts.container) return undefined
+    return wrap(
+      b,
+      [`const hm${n}: Record<string, unknown> = {}`, `hm${n}['p'] = ${b.expr}`],
+      `hm${n}['p']`,
+      { ...NONE, container: true, absent: true, held: true }
+    )
+  },
   // conf71 F9: a namespace key whose last candidate names no export: a genuinely selected name that does not resolve,
   // which keeps the reader's failure beside the names that do (and beside a kept name, which is a located loss)
   'namespace missing': (b, n) => {
