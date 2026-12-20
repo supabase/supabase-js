@@ -1,6 +1,6 @@
 {
   "generator": 55,
-  "schemaInputFingerprint": "44162b1c91edc19909c981d693f03da3cda9dccbf80df6568ff262487bb02fc1",
+  "schemaInputFingerprint": "8573df1fea2a478ac3cd40dbe8a64718b35d9dde9bfbacd0d0237417af01ea06",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "b81086279045df3be953ab31da2c1626dfa6b1ad1ec1331bd94b04f89dd99763"
@@ -1648,6 +1648,10 @@
         "basis": "non-null expression; every element is the value of a returned row"
       },
       {
+        "routine": "public.s75_setof_empty()",
+        "basis": "non-null expression; every element is the value of a returned row"
+      },
+      {
         "routine": "public.s92_ovl(integer,integer)",
         "basis": "non-null expression; every element is the value of a returned row"
       },
@@ -2019,7 +2023,7 @@
   ],
   "coverage": {
     "relations": 339,
-    "proofs": 406,
+    "proofs": 407,
     "claims": 22,
     "redundant": 0,
     "applications": 87,

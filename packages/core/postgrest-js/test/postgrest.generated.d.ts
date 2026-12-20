@@ -3009,7 +3009,7 @@ declare global {
             id: number
             far: string
             near: string
-            short: string
+            short?: string
           }
           Update: {
             id?: number
@@ -15325,6 +15325,185 @@ declare global {
           SetofOptions: {
             from: '*'
             to: 's74_item'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s75_coalesce_full_join: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s75_coalesce_full_join_nullable_key: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s75_cte_one_alias: {
+          Args: Record<string, never>
+          Returns: {
+            id_a: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s75_cte_two_aliases: {
+          Args: Record<string, never>
+          Returns: {
+            id_a: number
+            id_b: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s75_equal_srfs: {
+          Args: Record<string, never>
+          Returns: {
+            a: number | null
+            b: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s75_intersect_common_null_tuple: {
+          Args: Record<string, never>
+          Returns: {
+            a: number | null
+            b: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s75_intersect_tuples: {
+          Args: Record<string, never>
+          Returns: {
+            a: number | null
+            b: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s75_lateral_whole_row_all: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s71_person'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s75_scalar_empty: {
+          Args: Record<string, never>
+          Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s75_setof_all_rows: {
+          Args: Record<string, never>
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s75_setof_empty: {
+          Args: Record<string, never>
+          Returns: number[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s75_subquery_no_row: {
+          Args: Record<string, never>
+          Returns: {
+            n: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s75_subquery_two_rows: {
+          Args: Record<string, never>
+          Returns: {
+            n: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s75_unequal_srfs: {
+          Args: Record<string, never>
+          Returns: {
+            a: number | null
+            b: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
             isOneToOne: false
             isSetofReturn: true
             isScalar: false
