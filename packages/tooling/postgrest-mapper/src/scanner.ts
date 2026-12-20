@@ -30,14 +30,17 @@ import {
   followConst,
   isPrimitive,
   isUndefinedLiteral,
+  memberKeys,
   objectKeys,
   objectProperty,
   provenProperty,
   provenString,
+  plainContainer,
   provenUndefined,
   resolveStrings,
   staticKey,
   treeColumns,
+  union,
   unwrapReceiver,
   writtenKey,
   type Access,
@@ -132,20 +135,66 @@ function isUndefinedCandidate(arg: Node, scope: Scope): boolean {
 }
 
 /**
+ * Whether a select argument is `undefined` in some alternative (an arm of a conditional) by what it follows to, where the
+ * proof of it is withheld (`opaque`): the star is planned for it (`selectValues`), and the request depends on the proof.
+ */
+function unprovenDefault(arg: Node, scope: Scope, access: Access): boolean {
+  const { node, scope: s } = followConst(arg, scope)
+  if (node.type === 'ConditionalExpression') {
+    return (
+      unprovenDefault(node.consequent as Node, s, access) ||
+      unprovenDefault(node.alternate as Node, s, access)
+    )
+  }
+  return isUndefinedCandidate(arg, scope) && classify(arg, scope, access).kind === 'opaque'
+}
+
+/**
  * The select strings an argument stands for. No argument, or one that is `undefined` (an alias of it too), selects the
  * star, as the SDK does: the candidate, whether or not it is proven (`provenUndefined`), so that withholding the proof
  * never loses it; `apply` warns where the request depends on the proof. A column list (`.select(['id', 'name'] as
  * const)`, a parameter annotated with a list of literals) selects plain columns of the relation, so it plans like the
- * star: nothing in it names an embed, a cast or a JSON path.
+ * star: nothing in it names an embed, a cast or a JSON path. The same holds for each alternative of a conditional.
  */
 function selectValues(arg: Node | undefined, scope: Scope): string[] | undefined {
   if (!arg || isUndefinedCandidate(arg, scope)) return ['*']
-  const { type } = followConst(arg, scope).node
-  if (type === 'ArrayExpression' || type === COLUMN_LIST) return ['*']
+  const { node, scope: s } = followConst(arg, scope)
+  if (node.type === 'ArrayExpression' || node.type === COLUMN_LIST) return ['*']
+  // each alternative of a conditional is a selection of its own, `undefined` (the star) and a list of columns included:
+  // read here, not in `resolveStrings`, where `undefined` is no string
+  if (node.type === 'ConditionalExpression') {
+    const a = selectValues(node.consequent as Node, s)
+    const b = a && selectValues(node.alternate as Node, s)
+    return a && b ? union([a, b]) : undefined
+  }
   return resolveStrings(arg, scope)
 }
 
 const EMPTY: Chain = { schemas: undefined, root: undefined, select: ['*'], request: undefined }
+
+/** Why the options of a call are not what the scanner reads: their value is not proven, or the type arguments fix their type (`typedOptions`). */
+function optionsReason(what: string, typed: boolean, effect: string): string {
+  return `the options of ${what} ${typed ? 'are typed by explicit type arguments, not by what they hold' : 'may differ from what is written'}: ${effect}`
+}
+
+/**
+ * The one builder the bare relation builders of several exports are (`db[key]` of a key that names them): the relations
+ * they name together, over the schema, the method and the select they share (as `from(a ? 'x' : 'y')` names both).
+ * `undefined` for any other chains: a request already made, a function, or builders that differ: the scan follows none.
+ */
+function joinChains(a: Chain, b: Chain): Chain | undefined {
+  if (a.request || b.request || a.root?.type !== 'relation' || b.root?.type !== 'relation') {
+    return undefined
+  }
+  const same = (x: unknown, y: unknown): boolean => JSON.stringify(x) === JSON.stringify(y)
+  if (!same(a.schemas, b.schemas) || !same(a.select, b.select)) return undefined
+  if (a.root.method !== b.root.method || a.root.head !== b.root.head) return undefined
+  const names =
+    a.root.names && b.root.names
+      ? [...new Set([...a.root.names, ...b.root.names])].sort()
+      : undefined
+  return { ...a, root: { ...a.root, names }, held: a.held ?? b.held }
+}
 
 interface NameUse {
   /** The schemas of every use (`scopeOf` of each): `'exposed'` once one of them is any exposed schema */
@@ -545,10 +594,13 @@ function optionsEvidence(
   const head = proven('head')
   const get = proven('get')
   // the `get` the options are written with where the proof is withheld (the object, or the object the flag is read from,
-  // has a method): its candidate, which resolves as `true`, is not lost with it
+  // has a method, or the `const` that holds the flag is annotated): its candidate, which resolves as `true`, is not lost
+  // with it. Precision loss: an annotated `const read: boolean = true` is the candidate `true` too, and warns
   const candidate = objectProperty(options, scope, 'get', true)
   const candidateNode =
-    typeof candidate === 'object' ? followConst(candidate.value, candidate.scope).node : undefined
+    typeof candidate === 'object'
+      ? followConst(candidate.value, candidate.scope, new Set(), true).node
+      : undefined
   return {
     methods: [...methods].sort(),
     unstable:
@@ -783,19 +835,23 @@ export class FileScanner {
   // -------------------------------------------------------------- chain evaluation
   private chainOf(expr: Node, scope: Scope): Chain {
     const e = unwrapReceiver(expr)
-    if (e.type === 'Identifier' || e.type === 'MemberExpression') {
-      const member = e.type === 'Identifier' ? undefined : this.namespaceMember(e, scope)
-      const b = e.type === 'Identifier' ? scope.resolve(e.name) : member?.binding
-      if (!b?.init || b.annotated || this.aliasing.has(b.init)) return EMPTY
-      this.aliasing.add(b.init)
-      try {
-        const chain = this.chainOf(b.init, b.scope)
-        return member?.unproven && chain.root
-          ? { ...chain, held: this.holdsKey(member.unproven, scope, chain.held) }
-          : chain
-      } finally {
-        this.aliasing.delete(b.init)
-      }
+    if (e.type === 'Identifier') return this.chainOfBinding(scope.resolve(e.name))
+    if (e.type === 'MemberExpression') {
+      const member = this.namespaceMember(e, scope)
+      if (!member) return EMPTY
+      const chains = member.bindings.map((b) => this.chainOfBinding(b))
+      const rooted = chains.filter((c) => c.root)
+      // a key that names several exports follows the builders of them that are one (`joinChains`), a single export as it is
+      const chain =
+        chains.length === 1
+          ? chains[0]
+          : rooted
+              .slice(1)
+              .reduce<Chain | undefined>((j, next) => j && joinChains(j, next), rooted[0])
+      if (!member.unproven || rooted.length === 0) return chain ?? EMPTY
+      // builders that are not one are followed by none, and the key warns for them as it does for a key that is not proven
+      const held = this.holdsKey(member.unproven, scope, chain?.held)
+      return chain ? { ...chain, held } : EMPTY
     }
     if (e.type !== 'CallExpression') return EMPTY
     const cached = this.memo.get(e)
@@ -809,34 +865,45 @@ export class FileScanner {
     return chain
   }
 
+  /** The chain a variable holds: the builder it was initialized with, when the scanner follows it (not an annotated one). */
+  private chainOfBinding(b: Binding | undefined): Chain {
+    if (!b?.init || b.annotated || this.aliasing.has(b.init)) return EMPTY
+    this.aliasing.add(b.init)
+    try {
+      return this.chainOf(b.init, b.scope)
+    } finally {
+      this.aliasing.delete(b.init)
+    }
+  }
+
   /**
-   * The export a member of a namespace import names (`db.base` of `import * as db from './base'`), resolved through the
+   * The exports a member of a namespace import names (`db.base` of `import * as db from './base'`), resolved through the
    * module graph as a named import is: a `const` with an initializer the scanner follows. The name of an export is what
-   * the member says, written inline or through a key that resolves to one string, proven or not (`resolveStrings`, the
-   * candidate discovery reads): withholding the proof of a key (a typed `const`, a parameter of a literal type, a
-   * constant of another module) never loses the export it names. `unproven` is that key when it is not proven
-   * (`provenString`): the use warns at it (`holdsKey`), apart from the proof of the builder the export is. Precision
-   * loss: a key that may name several exports is not followed, and a namespace member is not traced as a variable of its
-   * own (`readsIn`, `noteChange`): the request of another file warns at each use here (`isCaptured`), where an imported
-   * name is also compared with the changes made to it in this file.
+   * the member says, written inline or through a key that resolves to strings, proven or not (`memberKeys`, the candidate
+   * discovery reads for a value too): withholding the proof of a key (a typed `const`, a parameter of a literal type, a
+   * constant of another module) never loses an export it names, and a key that names several keeps each that is one.
+   * `unproven` is that key when it is not proven (`provenString`): the use warns at it (`holdsKey`), apart from the proof
+   * of the builder the export is. Precision loss: exports that are builders of different requests, or of different
+   * schemas or methods, are followed as none (`joinChains`: the key warns), and a namespace member is not traced as a
+   * variable of its own (`readsIn`, `noteChange`): the request of another file warns at each use here (`isCaptured`),
+   * where an imported name is also compared with the changes made to it in this file.
    */
   private namespaceMember(
     member: Node,
     scope: Scope
-  ): { binding: Binding; unproven?: Node } | undefined {
+  ): { bindings: Binding[]; unproven?: Node } | undefined {
     const property = member.property as Node
     const written = staticKey(member)
-    const candidates =
-      written === undefined && member.computed ? resolveStrings(property, scope) : undefined
-    const key = written ?? (candidates?.length === 1 ? candidates[0] : undefined)
     const object = unwrapReceiver(member.object as Node)
-    if (key === undefined || object.type !== 'Identifier') return undefined
-    const ns = scope.resolve(object.name)
-    const binding =
-      ns?.namespace === undefined ? undefined : scope.host?.exportOf(ns.namespace, key)
-    if (!binding?.init || binding.annotated) return undefined
+    if (object.type !== 'Identifier') return undefined
+    const namespace = scope.resolve(object.name)?.namespace
+    if (namespace === undefined) return undefined
+    const bindings = memberKeys(member, scope)
+      .map((key) => scope.host?.exportOf(namespace, key))
+      .filter((b): b is Binding => !!b?.init && !b.annotated)
+    if (bindings.length === 0) return undefined
     return {
-      binding,
+      bindings,
       ...(written === undefined && provenString(property, scope, this.access) === undefined
         ? { unproven: property }
         : {}),
@@ -844,10 +911,12 @@ export class FileScanner {
   }
 
   /**
-   * Where a namespace member is read through a key that is not proven (`namespaceMember`): a warning at the key, and the
-   * position the request the chain creates warns from, as for a held name (`holdsName`). The chain keeps the evidence it
-   * has of its own (`before`: what the builder the export is holds), which warns apart from the key. A key of another
-   * module warns there when that module is walked, and at the use that creates the request when it is not.
+   * Where a namespace member is read through a key that is not proven or names several exports (`namespaceMember`): a
+   * warning at the key, and the position the request the chain creates warns from, as for a held name (`holdsName`). The
+   * chain keeps the evidence it has of its own (`before`: what the builder the export is holds), which warns apart from
+   * the key. A key of another module warns there when that module is walked, and at the use that creates the request
+   * when it is not. Precision loss: where the exports are no one builder (`joinChains`) and the key is of a module that
+   * is not walked, nothing follows the use, and nothing warns.
    */
   private holdsKey(key: Node, scope: Scope, before: Chain['held']): Chain['held'] {
     const file = scope.file
@@ -859,9 +928,25 @@ export class FileScanner {
     this.warn(
       key,
       undefined,
-      'the key of the namespace member is a constant the scanner does not prove (a typed or imported one): the export it names is planned as written, whether the key holds it is not seen'
+      'the key of the namespace member is a constant the scanner does not prove (a typed or imported one) or names several exports: the exports it names are planned as written, whether the key holds one is not seen'
     )
     return before ?? key.start
+  }
+
+  /**
+   * Whether explicit type arguments (`select<'a'>('a', { head: true })`, `explain<{ analyze: boolean }>(opts)`) fix the type
+   * of the options of a call: the consumer types the response from them whatever the value holds, and the request the
+   * SDK sends is the value's, so the two may differ. Only for a call whose options type defaults to none (`select`,
+   * `explain`, `delete`, `rpc`): where inference reads it from the value, nothing changes. Precision loss: type arguments
+   * with options always warn, whatever the options hold, and no option written `undefined` does.
+   */
+  private typedOptions(call: Node, optionsArg: Node | undefined, scope: Scope): boolean {
+    return (
+      !!optionsArg &&
+      call.typeArguments != null &&
+      scope.file === this.fileName &&
+      !provenUndefined(optionsArg, scope, this.access)
+    )
   }
 
   private apply(name: string, call: Node, callee: Node, scope: Scope): Chain {
@@ -923,11 +1008,16 @@ export class FileScanner {
               Math.min(node.start, call.start)
             )
           }
-          if (optionsArg && options.unstable) {
+          const typed = this.typedOptions(call, optionsArg, scope)
+          if (optionsArg && (options.unstable || typed)) {
             this.warn(
               optionsArg,
               call,
-              `the options of ${names.join(' | ')} may differ from what is written: the method the request is sent with is not seen`
+              optionsReason(
+                names.join(' | '),
+                typed,
+                'the method the request is sent with is not seen'
+              )
             )
           }
         }
@@ -963,16 +1053,18 @@ export class FileScanner {
         // the count option changes the response of the request (`MutM`), as the options of a select do
         const at = name === 'delete' ? 0 : 1
         const optionsArg = spreadUpTo(args, at) ?? args[at]
+        // `insert`, `upsert` and `update` type their options as any the call may send when none are named: only `delete` types them by the type arguments
+        const typed = name === 'delete' && this.typedOptions(call, optionsArg, scope)
         if (
           optionsArg &&
           recv.root.names &&
           scope.file === this.fileName &&
-          optionsEvidence(optionsArg, scope, this.access).unstable
+          (typed || optionsEvidence(optionsArg, scope, this.access).unstable)
         ) {
           this.warn(
             optionsArg,
             created,
-            `the options of ${name} may differ from what is written: the response of the request is not seen`
+            optionsReason(name, typed, 'the response of the request is not seen')
           )
         }
         return {
@@ -998,7 +1090,11 @@ export class FileScanner {
             request,
             'the select string may differ from what is written: it is read out of an object that something else holds'
           )
-        } else if (arg && kind === 'opaque' && isUndefinedCandidate(arg, scope)) {
+        } else if (
+          arg &&
+          scope.file === this.fileName &&
+          unprovenDefault(arg, scope, this.access)
+        ) {
           // the star is planned (`selectValues`), where the proof that nothing else is selected is withheld
           this.warn(
             arg,
@@ -1011,11 +1107,17 @@ export class FileScanner {
         // the head and count of a select change the method and the response of the request, not its builder's type
         const optionsArg = args.slice(0, 2).find((x) => x.type === 'SpreadElement') ?? args[1]
         const options = optionsArg ? optionsEvidence(optionsArg, scope, this.access) : undefined
-        if (optionsArg && options?.unstable && recv.root.names && scope.file === this.fileName) {
+        const typed = this.typedOptions(call, optionsArg, scope)
+        if (
+          optionsArg &&
+          (options?.unstable || typed) &&
+          recv.root.names &&
+          scope.file === this.fileName
+        ) {
           this.warn(
             optionsArg,
             request,
-            `the options of select may differ from what is written: the method and response of the request are not seen`
+            optionsReason('select', typed, 'the method and response of the request are not seen')
           )
         }
         // a head that is proven `true` is the only value that sends HEAD (a non-literal one keeps today's grading, a
@@ -1197,7 +1299,7 @@ export class FileScanner {
       if (!binding?.init || !isReference(node, this.parents.get(node))) return
     } else if (node.type === 'MemberExpression') {
       // `db.q` of a namespace import: a use of the request another file made, as the named import `q` is
-      binding = this.namespaceMember(node, scope)?.binding
+      binding = this.namespaceMember(node, scope)?.bindings[0]
       if (!binding) return
     } else {
       return
@@ -2322,7 +2424,7 @@ export class FileScanner {
           this.checkEvidence(name, args, recv(), scope)
           this.recordOperands(name, args, recv(), scope)
         } else if (name === 'explain') {
-          this.checkExplain(args[0], recv(), scope)
+          this.checkExplain(call, args[0], recv(), scope)
         }
     }
   }
@@ -2337,7 +2439,7 @@ export class FileScanner {
    * constant names (it may write `format`), a held bag, a format read out of a held object. The other flags change the
    * contents of the plan only. Precision loss: a bag whose declared type names the format warns as any other.
    */
-  private checkExplain(options: Node | undefined, recv: Chain, scope: Scope): void {
+  private checkExplain(call: Node, options: Node | undefined, recv: Chain, scope: Scope): void {
     if (!options || !recv.request || scope.file !== this.fileName) return
     if (provenUndefined(options, scope, this.access)) return
     const bag = classify(options, scope, this.access)
@@ -2347,12 +2449,21 @@ export class FileScanner {
     const held =
       bag.kind === 'changed' ||
       format === 'unknown' ||
-      (format !== 'absent' && classify(format.value, format.scope, this.access).kind === 'changed')
-    if (held) {
+      // the absence of a format is evidence only of a container that is plain data (`plainContainer`): an accessor or a
+      // prototype of one may write it. Precision loss: a container with a method warns though it never writes a format
+      (format === 'absent'
+        ? !plainContainer(options, scope)
+        : classify(format.value, format.scope, this.access).kind === 'changed')
+    const typed = this.typedOptions(call, options, scope)
+    if (held || typed) {
       this.warn(
         options,
         recv.request,
-        'the options of `explain` may differ from what is written: the format of the plan is not seen, and the consumer types the body from it'
+        optionsReason(
+          '`explain`',
+          typed,
+          'the format of the plan is not seen, and the consumer types the body from it'
+        )
       )
     }
   }

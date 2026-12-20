@@ -44,11 +44,14 @@ export function unwrapValue(node: Node): Node {
   return node
 }
 
-/** The `const` binding an identifier refers to, when its initializer still carries a literal type. */
-function constBinding(node: Node, scope: Scope): Binding | undefined {
+/**
+ * The `const` binding an identifier refers to, when its initializer still carries a literal type (`annotated`: whether
+ * or not it does, the candidate it initializes the variable with).
+ */
+function constBinding(node: Node, scope: Scope, annotated: boolean): Binding | undefined {
   if (node.type !== 'Identifier') return undefined
   const b = scope.resolve(node.name)
-  return b?.init && !b.annotated ? b : undefined
+  return b?.init && (annotated || !b.annotated) ? b : undefined
 }
 
 /** A member's key when it is static: `a.b`, `a['b']`, `a['b' as const]`. */
@@ -58,20 +61,39 @@ export function staticKey(member: Node): string | undefined {
   return inlineString(p)
 }
 
-/** The export `b` of a namespace import `a` that `a.b` names, whatever it is. */
-function exportedBinding(member: Node, scope: Scope): Binding | undefined {
+/**
+ * The names a member reads, written or resolved: `a.b`, `a['b']` (`staticKey`), or the strings a computed key resolves to,
+ * proven or not (`resolveStrings`: a `const`, a typed parameter, a key of another module). Withholding the proof of a key
+ * never loses a name it may hold: the readers of a namespace member (a builder and a value) share this one resolution.
+ */
+export function memberKeys(member: Node, scope: Scope, active?: Set<Binding>): string[] {
+  const written = staticKey(member)
+  if (written !== undefined) return [written]
+  return member.computed ? (resolveStrings(member.property as Node, scope, active) ?? []) : []
+}
+
+/**
+ * The export `b` of a namespace import `a` that `a.b` names, whatever it is, when the member names one (`memberKeys`: a
+ * key that may name several is no one export).
+ */
+function exportedBinding(member: Node, scope: Scope, active?: Set<Binding>): Binding | undefined {
   if (member.type !== 'MemberExpression') return undefined
-  const key = staticKey(member)
   const object = unwrapValue(member.object as Node)
-  if (key === undefined || object.type !== 'Identifier') return undefined
-  const ns = scope.resolve(object.name)
-  return ns?.namespace === undefined ? undefined : scope.host?.exportOf(ns.namespace, key)
+  const namespace = object.type === 'Identifier' ? scope.resolve(object.name)?.namespace : undefined
+  if (namespace === undefined) return undefined
+  const [key, ...others] = memberKeys(member, scope, active)
+  return key === undefined || others.length > 0 ? undefined : scope.host?.exportOf(namespace, key)
 }
 
 /** The export `b` of a namespace import `a` that `a.b` names, when it is a `const` that carries a literal type. */
-function namespaceExport(member: Node, scope: Scope): Binding | undefined {
-  const b = exportedBinding(member, scope)
-  return b?.init && !b.annotated ? b : undefined
+function namespaceExport(
+  member: Node,
+  scope: Scope,
+  active: Set<Binding>,
+  annotated: boolean
+): Binding | undefined {
+  const b = exportedBinding(member, scope, active)
+  return b?.init && (annotated || !b.annotated) ? b : undefined
 }
 
 /**
@@ -83,18 +105,17 @@ function namespaceExport(member: Node, scope: Scope): Binding | undefined {
 function followMember(
   member: Node,
   scope: Scope,
-  active: Set<Binding>
+  active: Set<Binding>,
+  annotated: boolean
 ): {
   target?: { node: Node; scope: Scope }
   followed: Binding[]
   member: boolean
   asConst: boolean
 } {
-  const key = staticKey(member)
-  if (key === undefined) return { followed: [], member: false, asConst: false }
   const object = unwrapValue(member.object as Node)
   if (object.type === 'Identifier' && scope.resolve(object.name)?.namespace !== undefined) {
-    const exported = namespaceExport(member, scope)
+    const exported = namespaceExport(member, scope, active, annotated)
     return {
       ...(exported ? { target: { node: exported.init as Node, scope: exported.scope } } : {}),
       followed: exported ? [exported] : [],
@@ -102,7 +123,9 @@ function followMember(
       asConst: false,
     }
   }
-  const base = followConst(object, scope, active)
+  const key = staticKey(member)
+  if (key === undefined) return { followed: [], member: false, asConst: false }
+  const base = followConst(object, scope, active, annotated)
   const found =
     base.node.type === 'ObjectExpression'
       ? objectProperty(base.node, base.scope, key, true)
@@ -132,9 +155,16 @@ export interface Followed {
 /**
  * The initializer behind a chain of unannotated `const` identifiers (imports followed to the module they come from)
  * and static members (`T.posts`, `ns.list`), with the scope it is evaluated in. A binding in `active` is being
- * resolved up the stack, so it stops the chain; the bindings followed are added to it and returned.
+ * resolved up the stack, so it stops the chain; the bindings followed are added to it and returned. `annotated`
+ * follows an annotated `const` too (`const read: true = true`), which keeps no literal type: the candidate it was
+ * initialized with, for a caller that only discovers (`optionsEvidence`), never one that proves.
  */
-export function followConst(node: Node, scope: Scope, active = new Set<Binding>()): Followed {
+export function followConst(
+  node: Node,
+  scope: Scope,
+  active = new Set<Binding>(),
+  annotated = false
+): Followed {
   const followed: Binding[] = []
   const members = new Set<Node>()
   let via: Followed['via'] = 'inline'
@@ -147,7 +177,7 @@ export function followConst(node: Node, scope: Scope, active = new Set<Binding>(
       // `const a = { x: a.x }` has no end
       if (members.has(node)) return end()
       members.add(node)
-      const m = followMember(node, scope, active)
+      const m = followMember(node, scope, active, annotated)
       followed.push(...m.followed)
       if (!m.target) return end()
       if (m.member) {
@@ -161,7 +191,7 @@ export function followConst(node: Node, scope: Scope, active = new Set<Binding>(
       scope = m.target.scope
       continue
     }
-    const b = constBinding(node, scope)
+    const b = constBinding(node, scope, annotated)
     if (!b || active.has(b)) return end()
     active.add(b)
     followed.push(b)
@@ -519,7 +549,7 @@ function mayBeUndefined(n: Node): boolean {
   }
 }
 
-function union(parts: string[][]): string[] | undefined {
+export function union(parts: string[][]): string[] | undefined {
   const out = new Set<string>()
   for (const p of parts) for (const v of p) out.add(v)
   return out.size > MAX_RESOLVED_VALUES ? undefined : [...out]
@@ -733,45 +763,59 @@ const FUNCTIONS = new Set([
 ])
 
 /**
+ * How a value is reached, which decides what in it counts (`callable`): `own` the value itself, `copy` the own properties
+ * a spread copies (`{ ...v }`: not `v` itself, not its prototype), `inherit` a prototype, which a lookup follows to the
+ * end of its chain (`__proto__: v`: the properties of `v` and of the prototypes of `v`, not `v` itself).
+ */
+type Way = 'own' | 'copy' | 'inherit'
+
+/**
  * Whether a value is no data the request sends, whatever the proof reads of it (`Binding.source`): a function or a class,
- * which the serialization drops, and an object with an explicit `toJSON`, which replaces it, written in the object or
- * copied by a spread of one (`spread`: a spread copies the properties of what it spreads, so only a `toJSON` counts, not a
- * function that is spread). A name is read at what it holds, a namespace member at the export it names. Not the function
- * body: it is a maybe-key and a warning, as for a function written in place. A prototype set in the object (`__proto__: v`)
- * holds an inherited `toJSON`, and a conditional or a logical expression may hold a function in either alternative. A
- * spread copies own properties: the prototype of what it spreads is not read. Precision loss: a function behind `as T` is
- * not seen, and neither is a `toJSON` that a computed key, a call or a property of a parameter writes; an alternative that
- * a condition never selects warns all the same.
+ * which the serialization drops, and an object with a `toJSON`, which replaces it, written in the object, copied by a
+ * spread of one, or inherited through its prototypes (`__proto__: v`, followed down the chain: a lookup reads the
+ * prototype of a prototype, a spread copies the own properties of what it spreads and no prototype). A name is read at
+ * what it holds, a namespace member at the export it names. Not the function body: it is a maybe-key and a warning, as
+ * for a function written in place. A conditional or a logical expression may hold a function in either alternative.
+ * Each value is visited once per way it is reached (`Way`): `flag ? { ...f } : f` reads the function that is spread, which
+ * has no `toJSON` of its own, and the function that is not. Precision loss: a function behind `as T` is not seen, and
+ * neither is a `toJSON` that a computed key, a call or a property of a parameter writes; an alternative that a condition
+ * never selects warns all the same.
  *
  * Serialization boundary: a value the scanner does not see (a parameter, a call result, an `opaque` import) is assumed to
  * serialize ordinarily, with no `toJSON` and no function in it; only the evidence visible here keeps a warning.
  */
-function callable(node: Node, scope: Scope, seen = new Set<Node>(), spread = false): boolean {
+function callable(
+  node: Node,
+  scope: Scope,
+  way: Way = 'own',
+  seen = new Map<Node, Set<Way>>()
+): boolean {
   const { node: n, scope: s } = followConst(node, scope)
-  if (seen.has(n)) return false
-  seen.add(n)
-  if (FUNCTIONS.has(n.type)) return !spread
+  const reached = seen.get(n) ?? new Set<Way>()
+  seen.set(n, reached)
+  if (reached.has(way)) return false
+  reached.add(way)
+  if (FUNCTIONS.has(n.type)) return way === 'own'
   if (n.type === 'ConditionalExpression') {
     return (
-      callable(n.consequent as Node, s, seen, spread) ||
-      callable(n.alternate as Node, s, seen, spread)
+      callable(n.consequent as Node, s, way, seen) || callable(n.alternate as Node, s, way, seen)
     )
   }
   if (n.type === 'LogicalExpression') {
-    return callable(n.left as Node, s, seen, spread) || callable(n.right as Node, s, seen, spread)
+    return callable(n.left as Node, s, way, seen) || callable(n.right as Node, s, way, seen)
   }
   if (n.type === 'ObjectExpression') {
     return (n.properties as Node[]).some((p) =>
       p.type === 'SpreadElement'
-        ? callable(p.argument as Node, s, seen, true)
+        ? callable(p.argument as Node, s, 'copy', seen)
         : p.type === 'Property' &&
           (isProtoSetter(p)
-            ? !spread && callable(p.value as Node, s, seen, true)
+            ? way !== 'copy' && callable(p.value as Node, s, 'inherit', seen)
             : propertyKey(p, s) === 'toJSON')
     )
   }
   const b = n.type === 'Identifier' ? s.resolve(n.name) : exportedBinding(n, s)
-  return b?.source !== undefined && callable(b.source, b.scope, seen, spread)
+  return b?.source !== undefined && callable(b.source, b.scope, way, seen)
 }
 
 /**
@@ -1031,6 +1075,21 @@ export function provenProperty(
     }
   }
   return found ?? (unsure ? 'unknown' : 'absent')
+}
+
+/**
+ * Whether an object literal, and every object literal it spreads (followed as `objectProperty` follows them), is plain
+ * data (`isPlain`): the positive evidence that no accessor or prototype writes a property its text does not show, which
+ * the absence of a property read through `objectProperty` needs. `false` for anything the scanner does not read as one.
+ */
+export function plainContainer(node: Node, scope: Scope, depth = 0): boolean {
+  const { node: n, scope: s } = followConst(node, scope)
+  if (n.type !== 'ObjectExpression' || !isPlain(n)) return false
+  return (n.properties as Node[]).every(
+    (p) =>
+      p.type !== 'SpreadElement' ||
+      (depth < SPREAD_DEPTH && plainContainer(p.argument as Node, s, depth + 1))
+  )
 }
 
 /**

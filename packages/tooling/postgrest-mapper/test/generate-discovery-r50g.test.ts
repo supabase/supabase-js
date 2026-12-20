@@ -147,7 +147,7 @@ await db[key].select('username')
     expect(warnings).toEqual([])
   })
 
-  it('leaves a key that may name several exports unfollowed: an unconnected select (precision loss)', async () => {
+  it('plans the export a key that may name several exports names, and warns at the key', async () => {
     const { selects, failures, warnings } = await run({
       'lib/base.ts': CHOSEN,
       'src/app.ts': `import * as db from '../lib/base'
@@ -155,8 +155,9 @@ declare const key: 'base' | 'other'
 await db[key].select('username')
 `,
     })
-    expect(selects).toEqual([])
+    // round 52 F3: the one candidate that is a builder is recovered (it was an unconnected select), and the key warns
+    expect(selects).toEqual(['users|username'])
     expect(failures).toEqual([])
-    expect(warnings).toEqual(['src/app.ts:3:22 unconnected-select'])
+    expect(warnings).toEqual(['src/app.ts:3:10 escaped-builder'])
   })
 })
