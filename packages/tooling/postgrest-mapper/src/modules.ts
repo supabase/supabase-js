@@ -1,6 +1,14 @@
 import { posix } from 'node:path'
 import { parseSync } from 'oxc-parser'
-import { declareStatements, isNode, Scope, type Binding, type ModuleHost, type Node } from './ast'
+import {
+  declareStatements,
+  isNode,
+  patternIds,
+  Scope,
+  type Binding,
+  type ModuleHost,
+  type Node,
+} from './ast'
 
 /** One parsed source file of the module graph. */
 export interface ParsedModule {
@@ -93,7 +101,7 @@ export class ModuleGraph implements ModuleHost {
     let scope = this.scopes.get(fileName)
     if (!scope) {
       scope = new Scope(undefined, fileName, this)
-      declareStatements(scope, (this.modules.get(fileName)?.program.body ?? []) as Node[])
+      declareStatements(scope, (this.modules.get(fileName)?.program.body ?? []) as Node[], true)
       this.scopes.set(fileName, scope)
     }
     return scope
@@ -153,7 +161,8 @@ export class ModuleGraph implements ModuleHost {
       const scope = this.moduleScope(file)
       switch (entry.kind) {
         case 'default':
-          return { init: entry.node, annotated: false, scope }
+          // no variable declares it, so no read of the file counts (`reachIn`: public); `source` is what it holds
+          return { init: entry.node, annotated: false, scope, source: entry.node }
         case 'local': {
           const b = scope.lookup(entry.local)
           return b?.imported ? this.resolveImport(b) : b
@@ -213,9 +222,9 @@ export class ModuleGraph implements ModuleHost {
           const d = stmt.declaration as Node | null
           if (d?.type === 'VariableDeclaration') {
             for (const decl of d.declarations as Node[]) {
-              const id = decl.id as Node
-              if (id.type === 'Identifier')
+              for (const id of patternIds(decl.id as Node)) {
                 table.named.set(id.name, { kind: 'local', local: id.name })
+              }
             }
           } else if (d && isNode(d.id) && d.id.type === 'Identifier') {
             table.named.set(d.id.name, { kind: 'local', local: d.id.name })
