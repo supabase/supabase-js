@@ -26,29 +26,29 @@ import { ModuleGraph } from './modules'
 import {
   argumentKeys,
   classify,
+  alternativeStrings,
+  discover,
   discoverStrings,
   explainUnresolved,
-  exportsNamed,
   followConst,
   isPrimitive,
   isUndefinedLiteral,
-  memberKeys,
   objectProperty,
   propertyKey,
   provenProperty,
   provenString,
   plainContainer,
+  propertyRead,
   provenUndefined,
   resolveStrings,
   staticKey,
   union,
   unwrapReceiver,
+  unwrapValue,
   writtenKey,
-  writtenValues,
   type Access,
   type Reach,
   type Sent,
-  type Walk,
 } from './resolve'
 import { WarnedRequests } from './warned'
 import type {
@@ -135,10 +135,11 @@ interface Chain {
  * never loses it; `apply` warns where the request depends on the proof (`unprovenSelect`). A column list
  * (`.select(['id', 'name'] as const)`, a parameter annotated with a list of literals) selects plain columns of the
  * relation, so it plans like the star: nothing in it names an embed, a cast or a JSON path. The argument is read at each
- * alternative it was written as (`writtenValues`: an annotated alias, a `let`, a destructured name, a tuple element, a
- * default, each element of a loop, each alternative of a conditional, each export a namespace key names), each a selection
- * of its own: a candidate, never a proof, and `walk` records whether the candidates are all the selections (`Walk`: an
- * alternative that does not resolve is left out, and the result is incomplete). `active` is the stack of aliases followed up to here, so a conditional that names itself
+ * alternative it was written as (`discover`: an annotated alias, a `let`, a destructured name, a tuple element, a
+ * default, each element of a loop, each alternative of a conditional, each export a namespace key names, a property
+ * established absent), each a selection of its own: a candidate, never a proof, and `found` records whether the
+ * candidates are all the selections (an alternative that does not resolve is left out, and the result is incomplete).
+ * `active` is the stack of aliases followed up to here, so a conditional that names itself
  * (`const columns = true ? 'id' : columns`) ends, where independent alternatives that read one alias each
  * (`flag ? base : base`) still resolve.
  */
@@ -146,31 +147,30 @@ function selectValues(
   arg: Node | undefined,
   scope: Scope,
   active = new Set<Binding>(),
-  walk: Walk = { complete: true }
+  found = { complete: true }
 ): string[] | undefined {
   if (!arg) return ['*']
+  const discovered = discover(arg, scope, active)
+  if (!discovered.complete) found.complete = false
   const parts: string[][] = []
-  for (const { node, scope: s, followed } of writtenValues(arg, scope, active, walk)) {
-    // `undefined` (the star) and a list of columns are selections too: read here, not in `resolveStrings`, where
+  for (const alt of discovered.alternatives) {
+    // `undefined` (the star, an absent property too) and a list of columns are selections too: read here, where
     // `undefined` is no string
     if (
-      isUndefinedLiteral(node, s) ||
-      node.type === 'ArrayExpression' ||
-      node.type === COLUMN_LIST
+      alt.absent ||
+      isUndefinedLiteral(alt.node, alt.scope) ||
+      alt.node.type === 'ArrayExpression' ||
+      alt.node.type === COLUMN_LIST
     ) {
       parts.push(['*'])
       continue
     }
-    for (const b of followed) active.add(b)
-    try {
-      const values = resolveStrings(node, s, active, walk)
-      if (values) parts.push(values)
-    } finally {
-      for (const b of followed) active.delete(b)
-    }
+    const values = alternativeStrings(alt, active, found)
+    if (values) parts.push(values)
+    else found.complete = false
   }
   const values = parts.length > 0 ? union(parts) : undefined
-  if (!values) walk.complete = false
+  if (!values) found.complete = false
   return values
 }
 
@@ -673,13 +673,10 @@ function optionsEvidence(
   // has a method, or the `const` that holds the flag is annotated, destructured or a `let`): its candidate, which
   // resolves as `true`, is not lost with it. Precision loss: an annotated `const read: boolean = true` is the candidate
   // `true` too, and so is a destructured or `let` name written `true`: each warns
-  const candidate = objectProperty(options, scope, 'get', true)
-  // any alternative it was written as (`writtenValues`: each element of a loop, each export a key names)
-  const candidateGet =
-    typeof candidate === 'object' &&
-    writtenValues(candidate.value, candidate.scope).some(
-      ({ node }) => node.type === 'Literal' && node.value === true
-    )
+  // any alternative it was written as (`discover`: each element of a loop, each export a key names, what a spread writes)
+  const candidateGet = discover(propertyRead(options, 'get'), scope).alternatives.some(
+    ({ node }) => node.type === 'Literal' && node.value === true
+  )
   return {
     methods: [...methods].sort(),
     unstable:
@@ -729,18 +726,30 @@ type RefTable =
 function refTableOf(options: Node | undefined, scope: Scope, access: Access): RefTable {
   if (!options || provenUndefined(options, scope, access)) return { none: true }
   for (const name of ['referencedTable', 'foreignTable']) {
-    const p = objectProperty(options, scope, name, true)
-    if (p === 'unknown') return { unknown: true }
-    if (p === 'absent') continue
-    // the candidate: what is written, whatever the object has become (`tableStable` asks whether it is proven)
-    const value = followConst(p.value, p.scope)
-    if (isUndefinedLiteral(value.node, value.scope)) continue
-    const { values, complete } = discoverStrings(p.value, p.scope)
+    // the candidates: what is written, whatever the object has become (`tableStable` asks whether it is proven)
+    const read = propertyRead(options, name)
+    const found = discover(read, scope)
+    // an object discovery does not read into, or one it lost a value of, may name any table
+    if (found.lost || found.alternatives.some((a) => !a.absent && a.node === read))
+      return { unknown: true }
+    const named = found.alternatives.filter(
+      (a) => !a.absent && !isUndefinedLiteral(a.node, a.scope)
+    )
+    if (named.length === 0) continue
+    const state = { complete: found.complete }
+    const parts: string[][] = []
+    for (const alt of named) {
+      const strings = alternativeStrings(alt, new Set(), state)
+      if (strings) parts.push(strings)
+      else state.complete = false
+    }
+    const values = union(parts) ?? []
     if (values.length === 0) return { unresolved: true }
-    // the runtime prefixes only a truthy table: '' sends the filter unprefixed, to the root
+    // the runtime prefixes only a truthy table: '' sends the filter unprefixed, to the root, as an absent one does
     const tables = values.filter((t) => t !== '')
     if (tables.length === 0) return { none: true }
-    return { tables, root: tables.length < values.length, partial: !complete }
+    const root = tables.length < values.length || named.length < found.alternatives.length
+    return { tables, root, partial: !state.complete }
   }
   return { none: true }
 }
@@ -1054,7 +1063,7 @@ export class FileScanner {
   /**
    * The exports a member of a namespace import names (`db.base` of `import * as db from './base'`), resolved through the
    * module graph as a named import is: a `const` with an initializer the scanner follows. The name of an export is what
-   * the member says, written inline or through a key that resolves to strings, proven or not (`memberKeys`, the candidate
+   * the member says, written inline or through a key that resolves to strings, proven or not (`discoverStrings`, the candidate
    * discovery reads for a value too, a `let`, a destructured name or a finite annotated `const` among them): withholding
    * the proof of a key (a typed `const`, a parameter of a literal type, a constant of another module) never loses an
    * export it names, and a key that names several keeps each that is one.
@@ -1074,15 +1083,20 @@ export class FileScanner {
     if (object.type !== 'Identifier') return undefined
     const namespace = scope.resolve(object.name)?.namespace
     if (namespace === undefined) return undefined
-    const walk: Walk = { complete: true }
-    const bindings = memberKeys(member, scope, undefined, walk)
+    const found =
+      written !== undefined
+        ? { values: [written], lost: false }
+        : member.computed
+          ? discoverStrings(property, scope)
+          : { values: [], lost: false }
+    const bindings = found.values
       .map((key) => scope.host?.exportOf(namespace, key))
       .filter((b): b is Binding => !!b?.init && (!b.annotated || this.isUnwalked(b)))
     const unproven =
       written === undefined && provenString(property, scope, this.access) === undefined
-    // a key the program writes a name into that discovery drops (`Walk.lost`) may name a builder: it warns, never silently
+    // a key the program writes a name into that discovery drops (`lost`) may name a builder: it warns, never silently
     if (bindings.length === 0)
-      return unproven && walk.lost ? { bindings, unproven: property } : undefined
+      return unproven && found.lost ? { bindings, unproven: property } : undefined
     return { bindings, ...(unproven ? { unproven: property } : {}) }
   }
 
@@ -1330,29 +1344,18 @@ export class FileScanner {
    *   the annotation is what the call is typed by;
    * - a member of a namespace read through a key that names several exports: each is planned, which one is read is not
    *   seen. The warning is at the key where it is written in this file.
-   * `active` and `withheld` are the path of aliases followed and whether it went through an annotated one, so that a
-   * conditional that names itself ends (`selectValues`).
+   * Each is read off the one discovery of the argument (`discover`): an alternative's path says whether an annotated alias
+   * was followed, its keys which computed keys selected it.
    */
-  private unprovenSelect(
-    arg: Node,
-    scope: Scope,
-    active = new Set<Binding>(),
-    withheld = false
-  ): { reason: string; at?: Node } | undefined {
-    // the path before this argument is followed: a probe that reads the argument again starts from it, not from the
-    // aliases the first walk put on it (which would end the probe at the alias)
-    const before = new Set(active)
-    const { node, scope: s, followed } = followConst(arg, scope, active, { complete: true })
-    try {
-      const annotated = withheld || followed.some((b) => b.annotated)
-      if (node.type === 'ConditionalExpression') {
-        return (
-          this.unprovenSelect(node.consequent as Node, s, active, annotated) ??
-          this.unprovenSelect(node.alternate as Node, s, active, annotated)
-        )
-      }
-      const unseen = isUndefinedLiteral(node, s)
-      if (unseen && (annotated || classify(arg, scope, this.access).kind === 'opaque')) {
+  private unprovenSelect(arg: Node, scope: Scope): { reason: string; at?: Node } | undefined {
+    const found = discover(arg, scope)
+    const opaque = classify(arg, scope, this.access).kind === 'opaque'
+    for (const alt of found.alternatives) {
+      const annotated = alt.followed.some((b) => b.annotated)
+      const unseen = alt.absent === true || isUndefinedLiteral(alt.node, alt.scope)
+      // a member's `undefined` is unproven where the argument is (precision loss: an argument that is opaque for
+      // another reason, a conditional, grades a member of a proven object as unproven too)
+      if (unseen && (annotated || (alt.member && opaque))) {
         return {
           reason:
             'the select is `undefined` only as far as the scanner sees: its value is not proven (a member of an object with a method, or a typed constant), so the default star is planned and what the request selects is not seen',
@@ -1360,22 +1363,33 @@ export class FileScanner {
       }
       // planning the initializer of an annotated alias must not silence the unresolved select it replaces: the call is
       // typed by the annotation (`string`), not by the initializer that is planned
-      if (annotated && !unseen && selectValues(node, s, active) !== undefined) {
+      if (
+        annotated &&
+        !unseen &&
+        selectValues(alt.node, alt.scope, new Set(alt.followed)) !== undefined
+      ) {
         return {
           reason:
             'the select is read through a constant with a type annotation: what it was initialized with is planned, which is not the type the call sees',
         }
       }
-      // not where an export is no string: the select does not resolve, which is a finding of its own (`Walk`)
-      const walk: Walk = { complete: true }
-      const values = unseen ? undefined : selectValues(node, s, active, walk)
-      const at = s.file === this.fileName ? { at: node.property as Node } : {}
-      if (
-        node.type === 'MemberExpression' &&
-        exportsNamed(node, s, active, { complete: true }).length > 1 &&
-        values &&
-        walk.complete
-      ) {
+    }
+    // not where an export is no string: the select does not resolve, which is a finding of its own
+    const walk = { complete: true }
+    const values = selectValues(arg, scope, undefined, walk)
+    if (!values) return undefined
+    for (const key of found.alternatives.flatMap((alt) => alt.keys)) {
+      const object =
+        key.member.type === 'MemberExpression' ? unwrapValue(key.member.object as Node) : undefined
+      const namespace =
+        object?.type === 'Identifier' ? key.scope.resolve(object.name)?.namespace : undefined
+      if (namespace === undefined) continue
+      const at = key.scope.file === this.fileName ? { at: key.node } : {}
+      const names = discoverStrings(key.node, key.scope)
+      const exported = names.values.filter(
+        (n) => key.scope.host?.exportOf(namespace, n) !== undefined
+      )
+      if (walk.complete && exported.length > 1) {
         return {
           reason:
             'the select is read out of a namespace through a key that names several exports: each is planned as written, which one the key holds is not seen',
@@ -1383,42 +1397,24 @@ export class FileScanner {
         }
       }
       // a namespace key that may hold a name discovery does not see (a default, a variable written again): the exports
-      // it does name are planned. The member is where the proof stops (`followConst`), discovery reads through it.
-      const member = followConst(arg, scope, new Set(before))
-      const object = member.node.object as Node | undefined
-      if (
-        values &&
-        member.node.type === 'MemberExpression' &&
-        member.node.computed &&
-        object?.type === 'Identifier' &&
-        member.scope.resolve(object.name)?.namespace !== undefined &&
-        !discoverStrings(member.node.property as Node, member.scope, new Set(before)).complete
-      ) {
+      // it does name are planned
+      if (!names.complete) {
         return {
           reason:
             'the select is read out of a namespace through a key that may hold a name the scanner does not see: the exports it finds are planned, another may be read',
-          ...(member.scope.file === this.fileName ? { at: member.node.property as Node } : {}),
+          ...at,
         }
       }
-      // a name with no initializer of its own (a `let`, a destructured name, a loop variable): what it was written as is
-      // planned, which may not be the type the call sees (precision loss: a destructured `as const` element warns too)
-      if (
-        values &&
-        walk.complete &&
-        (node.type === 'Identifier' || node.type === 'MemberExpression')
-      ) {
-        const read = writtenValues(node, s, new Set(active))
-        if (read.some((alt) => alt.followed.some((b) => !b.init))) {
-          return {
-            reason:
-              'the select is read through a variable with no constant initializer: what it was written as is planned, which may not be the type the call sees',
-          }
-        }
-      }
-      return undefined
-    } finally {
-      for (const b of followed) active.delete(b)
     }
+    // a name with no initializer of its own (a `let`, a destructured name, a loop variable): what it was written as is
+    // planned, which may not be the type the call sees (precision loss: a destructured `as const` element warns too)
+    if (walk.complete && found.alternatives.some((alt) => alt.followed.some((b) => !b.init))) {
+      return {
+        reason:
+          'the select is read through a variable with no constant initializer: what it was written as is planned, which may not be the type the call sees',
+      }
+    }
+    return undefined
   }
 
   /**
@@ -2136,11 +2132,12 @@ export class FileScanner {
         constant: false,
       }
     }
-    const { node, scope: s } = classify(arg, scope, this.access, true)
-    // only a key written as an inline string literal is a name (`writtenKey`: the object-key grammar); precision loss: a
-    // key that a constant names (`[k]` of `const k = 'a.b'`) is no constant here
-    const constant = (node.properties as Node[]).every(
-      (p) => !p.computed || writtenKey(p, s) !== undefined
+    // only a key written as an inline string literal is a name (`writtenKey`: the object-key grammar), in every object the
+    // argument may be; precision loss: a key that a constant names (`[k]` of `const k = 'a.b'`) is no constant here
+    const constant = discover(arg, scope).alternatives.every(
+      ({ node, scope: s }) =>
+        node.type !== 'ObjectExpression' ||
+        (node.properties as Node[]).every((p) => !p.computed || writtenKey(p, s) !== undefined)
     )
     return { keys: sent.keys, maybe: sent.maybe, stable: sent.unstable === undefined, constant }
   }
@@ -2756,7 +2753,8 @@ export class FileScanner {
     const bag = classify(options, scope, this.access)
     // the format is read from what the container writes, whether or not the container proves its properties (a bag that a
     // member reaches, a key an alias names): evidence that it is held does not depend on the proof
-    const format = objectProperty(options, scope, 'format', true)
+    const read = propertyRead(options, 'format')
+    const format = discover(read, scope)
     // one evidence rule for a format that is absent and for one that is present: the container is plain data whose keys
     // are all written (`plainContainer`), since the consumer's type names a `format` only from a written key (a computed key
     // a constant or a member names is an index signature, which a spread beside an explicit property drops) and an accessor
@@ -2764,9 +2762,10 @@ export class FileScanner {
     // constant names, warns though it resolves
     const held =
       bag.kind === 'changed' ||
-      format === 'unknown' ||
+      format.lost ||
+      format.alternatives.some((a) => !a.absent && a.node === read) ||
       !plainContainer(options, scope) ||
-      (format !== 'absent' && classify(format.value, format.scope, this.access).kind === 'changed')
+      classify(read, scope, this.access).kind === 'changed'
     if (held) {
       this.warn(
         options,
@@ -2874,7 +2873,7 @@ export class FileScanner {
   private recordSelect(call: Node, args: Node[], recv: Chain, scope: Scope): void {
     const arg = args[0]
     const bare = !arg || provenUndefined(arg, scope, this.access)
-    const walk: Walk = { complete: true }
+    const walk = { complete: true }
     const values = selectValues(arg, scope, undefined, walk)
     const at = bare ? this.locateCall(call) : this.locateNode(arg)
     const root = recv.root
@@ -2993,7 +2992,7 @@ export class FileScanner {
     // with a referencedTable the column belongs to the embed; unknown options might hold one, so the column stays
     const columnIsRoot = 'tables' in ref ? ref.root : !('unresolved' in ref)
     if (COLUMN_METHOD_SET.has(name) && columnIsRoot && args[0]) {
-      // every candidate is planned; one that may not be every column is unresolved (`Walk`)
+      // every candidate is planned; one that may not be every column is unresolved (`complete`)
       const columns = discoverStrings(args[0], scope)
       const at = this.locateNode(args[0])
       const via = name === 'order' ? 'order' : 'column'
