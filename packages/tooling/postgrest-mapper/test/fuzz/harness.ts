@@ -3,6 +3,13 @@ import { nodeExec, type ExecFn } from '../../src'
 
 export const say = (text: string): void => void writeSync(1, `${text}\n`)
 
+export const describeException = (e: unknown): string =>
+  e instanceof Error ? `${e.name}: ${e.message}` : String(e)
+
+/** An exception of the environment (the database went away): the run stops after accounting for it */
+export const isInfrastructureError = (e: unknown): boolean =>
+  /ECONNREFUSED|Connection terminated|ECONNRESET/.test(describeException(e))
+
 /**
  * The schema dumps come from one PostgREST container that shares the database's network namespace: a `docker run` per
  * case would cost seconds, a `docker exec` into it a few hundred milliseconds

@@ -47,6 +47,7 @@ supabase.rpc('s29_repo_names', { p: 1 })
 ${FUNCTIONS.slice(1)
   .map((f) => `supabase.rpc('${f}')`)
   .join('\n')}
+supabase.rpc('s59_named_projection_unmatched')
 supabase.from('s59_matched').select('a, b, c, n')
 `
 
@@ -80,6 +81,48 @@ const messages = (r: GenerateDeclarationsResult): string[] =>
 const claimColumn = (column: string): string => `export type Overrides = {
   columns: {
     '${column}': { read: { nullable: false }, reason: 'r' },
+  }
+}
+`
+
+/** The `name: type` pairs of a printed planned row */
+function fieldsOf(row: string): Record<string, string> {
+  return Object.fromEntries(
+    row.split('; ').map((f) => [f.slice(0, f.indexOf(': ')), f.slice(f.indexOf(': ') + 2)])
+  )
+}
+
+/** What `Returns` of the function `name` says, on one line */
+function returnsOf(text: string, name: string): string {
+  const start = text.indexOf(`        ${name}: {\n          Args:`)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const from = text.indexOf('Returns: ', start) + 'Returns: '.length
+  const ends = ['\n          SetofOptions', '\n        }']
+    .map((m) => text.indexOf(m, from))
+    .filter((i) => i >= 0)
+  return text
+    .slice(from, Math.min(...ends))
+    .split('\n')
+    .map((l) => l.trim())
+    .join(' ')
+}
+
+/** The `Row` printed for the view `name` in `Database['public']['Views']`, on one line */
+function viewRowOf(text: string, name: string): string {
+  const start = text.indexOf(`        ${name}: {\n          Row: {`)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const from = text.indexOf('{', start + `        ${name}: {\n          Row: `.length - 1)
+  return text
+    .slice(from, text.indexOf('\n          }', from))
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '{')
+    .join('; ')
+}
+
+const claimLabel = (signature: string): string => `export type Overrides = {
+  functions: {
+    '${signature}': { returns: { fields: { label: { nullable: false } } }, reason: 'r' },
   }
 }
 `
@@ -168,49 +211,142 @@ describe('a LEFT JOIN on a foreign key that always matches', () => {
     180_000
   )
 
-  // The three joins below find a row in every legal state, but the tracer proves a match only where a plain table is read
-  // with the whole key equated. That leaves the NULL in the type (an unknown, kept by the test above), and an unknown is
-  // never evidence: a declaration that says what PostgreSQL guarantees is no contradiction (corrected: valid declaration,
-  // which the old tracer refused from the NULL of the join).
+  // The joins below find a row in every legal state, but the tracer proves a match only where a plain table is read with
+  // the whole key equated. That leaves the NULL in the type (an unknown, kept by the test above), and an unknown is never
+  // evidence: a declaration that says what PostgreSQL guarantees is no contradiction (corrected: a valid declaration,
+  // which the old tracer refused from the NULL of the join, is accepted and narrows the type).
   //  - s29_one_of_two: the key (org_id, repo_id) is validated and not deferrable, so every connection has a pair row,
   //    and the one column the ON clause equates (org_id) is the same in that row (the check of ri_triggers.c).
   //  - s29_view_side, s29_subquery_side: the view and the subquery are the referenced table, row for row.
-  it.each([
-    ['public.s29_one_of_two()'],
-    ['public.s29_view_side()'],
-    ['public.s29_subquery_side()'],
-  ])(
-    'F5: does not refuse nullable: false for %s, whose join always matches',
-    async (signature) => {
-      const r = await run(claim(signature))
-      expect(messages(r)).toEqual([])
-      // no other diagnostic suppresses the file, and the declaration is applied
-      expect(r.diagnostics).toEqual([])
-      const fn = signature.replace(/^public\./, '').replace(/\(\)$/, '')
-      expect(plannedRow(r.text, `f|public|${fn}|*`)).toBe('repo_name: string')
-    },
-    180_000
-  )
+  //  - s59_matched.n: the rows of `g` with a NULL `c` (the grouping set (a, b)) satisfy the ON clause of every row of
+  //    `s59_items`, and `g` has them whenever `s59_items` has a row. The join never NULL-extends, `n` is a count.
+  // The setup is a test of its own: the declaration is generated, the call is planned, and the type without the
+  // declaration is the nullable one. The acceptance tests assert a generation with no diagnostic and the type the
+  // declaration gives.
+  describe('F5: a join that always matches', () => {
+    const SIGNATURES = [
+      'public.s29_one_of_two()',
+      'public.s29_view_side()',
+      'public.s29_subquery_side()',
+    ]
+    const name = (signature: string): string => signature.slice(7, -2)
+    const callOf = (signature: string): string => `f|public|${name(signature)}|*`
+    let declared: Record<string, GenerateDeclarationsResult>
+    let declaredN: GenerateDeclarationsResult
+    beforeAll(async () => {
+      declared = {}
+      for (const signature of SIGNATURES) declared[signature] = await run(claim(signature))
+      declaredN = await run(claimColumn('public.s59_matched.n'))
+    }, 900_000)
 
-  // `s59_matched.n`: the rows of `g` with a NULL `c` (the grouping set (a, b)) satisfy the ON clause of every row of
-  // `s59_items`, and `g` has them whenever `s59_items` has a row. The join never NULL-extends, `n` is a count. The
-  // columns a, b and c hold the NULLs of the grouping sets and of the CASEs (not refused any more: missed refusals).
-  it('F5: does not refuse nullable: false for the count of s59_matched', async () => {
-    const r = await run(claimColumn('public.s59_matched.n'))
-    expect(messages(r)).toEqual([])
-    expect(r.diagnostics).toEqual([])
-    expect(plannedRow(r.text, 'r|public|s59_matched|a, b, c, n')).toMatch(/(^|; )n: number(;|$)/)
-  }, 180_000)
+    it.each(SIGNATURES)(
+      'plans %s with a nullable repo_name, with and without the declaration',
+      (signature) => {
+        expect(fieldsOf(plannedRow(plain.text, callOf(signature)))).toEqual({
+          repo_name: 'string | null',
+        })
+        expect(returnsOf(plain.text, name(signature))).toBe('{ repo_name: string | null }[]')
+        expect(plannedRow(declared[signature]!.text, callOf(signature))).not.toBe('')
+      }
+    )
 
+    it.each(SIGNATURES)(
+      'F5: accepts nullable: false for %s, whose join always matches, and types repo_name string',
+      (signature) => {
+        const r = declared[signature]!
+        expect(messages(r)).toEqual([])
+        expect(r.diagnostics).toEqual([])
+        expect(fieldsOf(plannedRow(r.text, callOf(signature)))).toEqual({ repo_name: 'string' })
+        expect(returnsOf(r.text, name(signature))).toBe('{ repo_name: string }[]')
+      }
+    )
+
+    it('plans the read of s59_matched with the four columns nullable, with and without the declaration', () => {
+      const key = 'r|public|s59_matched|a, b, c, n'
+      expect(fieldsOf(plannedRow(plain.text, key))).toEqual({
+        a: 'string | null',
+        b: 'string | null',
+        c: 'string | null',
+        n: 'number | null',
+      })
+      expect(viewRowOf(plain.text, 's59_matched')).toBe(
+        'a: string | null; b: string | null; c: string | null; n: number | null'
+      )
+      expect(plannedRow(declaredN.text, key)).not.toBe('')
+    })
+
+    // a view column is consumed as the `Row` of the view and as the planned select: both lose the NULL of `n` (a count,
+    // which the join never null-extends) and the columns the declaration does not name keep the exact plain type
+    it('F5: accepts nullable: false for the count of s59_matched, and types n number', () => {
+      expect(messages(declaredN)).toEqual([])
+      expect(declaredN.diagnostics).toEqual([])
+      expect(fieldsOf(plannedRow(declaredN.text, 'r|public|s59_matched|a, b, c, n'))).toEqual({
+        a: 'string | null',
+        b: 'string | null',
+        c: 'string | null',
+        n: 'number',
+      })
+      expect(viewRowOf(declaredN.text, 's59_matched')).toBe(
+        'a: string | null; b: string | null; c: string | null; n: number'
+      )
+    })
+  })
+
+  // The columns a, b and c of `s59_matched` hold the NULLs of the grouping sets and of the CASEs, which are inside the
+  // opaque boundary of a grouping set. Their declarations are false, and refusing them is an unsupported refusal: a view
+  // gets no refusal and a grouping set is no literal, so a missed one is a documented miss and no conforming tracer owes
+  // it. The acceptance below pins the current outcome (no diagnostic of any kind, the declaration applied); the plain
+  // types and the rows are asserted by the test after it. The row of `s59_items` whose status is NULL cannot match in
+  // s59_named_projection_unmatched, so its three COALESCE arguments are NULL in one row: the same NULL, in a function
+  // field, and the same missed refusal (below).
   it.each(['a', 'b', 'c'])(
     "accepts nullable: false for s59_matched.%s: its NULL is a grouping set's (a missed refusal)",
     async (c) => {
-      // missed refusal (outside the refusal grammar): a view gets no refusal, and a grouping set is no literal
       const r = await run(claimColumn(`public.s59_matched.${c}`))
       expect(messages(r)).toEqual([])
     },
     180_000
   )
+
+  it('types a, b and c of s59_matched nullable, as the rows have a NULL in each, and n has none', async () => {
+    const key = 'r|public|s59_matched|a, b, c, n'
+    expect(fieldsOf(plannedRow(plain.text, key))).toMatchObject({
+      a: 'string | null',
+      b: 'string | null',
+      c: 'string | null',
+    })
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      const { rows } = await client.query<Record<string, unknown>>(
+        'select * from public.s59_matched'
+      )
+      expect(rows.length).toBeGreaterThan(0)
+      for (const c of ['a', 'b', 'c'])
+        expect([c, rows.some((r) => r[c] === null)]).toEqual([c, true])
+      expect(rows.some((r) => r.n === null)).toBe(false)
+    } finally {
+      await client.end()
+    }
+  }, 60_000)
+
+  // a missed refusal: the declaration is false (the unmatched row has no label, executed below), and the refusal
+  // certifier reads no join, so it says nothing. The NULL is the join's, in a grouping boundary the tracer does not enter
+  it('does not refuse nullable: false for s59_named_projection_unmatched, whose unmatched row has no label (missed refusal)', async () => {
+    const r = await run(claimLabel('public.s59_named_projection_unmatched()'))
+    expect(messages(r)).toEqual([])
+    expect(r.diagnostics).toEqual([])
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      const { rows } = await client.query<{ label: string | null }>(
+        'select label from public.s59_named_projection_unmatched()'
+      )
+      expect(rows.some((row) => row.label === null)).toBe(true)
+    } finally {
+      await client.end()
+    }
+  }, 180_000)
 
   it('executes as the verdicts say: the joins find a row, the ones not proved have a NULL row in a legal state', async () => {
     const client = new Client({ connectionString: await stackDbUrl() })

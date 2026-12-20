@@ -20,7 +20,7 @@ import {
   type Verdict,
 } from './findings'
 import { SCHEMA_NAME, connectFuzz, dropRunSchemas, schemaPrefix, targetFromEnv } from './guard'
-import { execIn, say } from './harness'
+import { describeException, execIn, isInfrastructureError, say } from './harness'
 import { PATH_SQL } from './render'
 import {
   buildUniverse,
@@ -497,61 +497,107 @@ describe('embeds fuzz', () => {
       const seen = new Set<string>()
       const shrunk = new Map<string, number>()
       const gen = new Map<string, number>()
-      const stats = { cases: 0, ok: 0, gen: 0, issues: 0, raw: 0, over: 0, embeds: 0 }
+      const stats = {
+        attempted: 0,
+        cases: 0,
+        ok: 0,
+        gen: 0,
+        issues: 0,
+        exceptions: 0,
+        shrinkExceptions: 0,
+        raw: 0,
+        over: 0,
+        embeds: 0,
+      }
+      /** An exception of the infrastructure aborts the run after the case that met it is accounted for */
+      let fatal: unknown = null
+      const exceptionSamples = new Map<string, number>()
+      /** An unexpected exception of the property: `fc.check` would capture it silently; it is a counted mapper issue */
+      const exception = (e: unknown, caseSeed: number, phase: string): void => {
+        stats.exceptions++
+        const error = `property exception: ${describeException(e)}`
+        const k = normalize(error).slice(0, 150)
+        exceptionSamples.set(k, (exceptionSamples.get(k) ?? 0) + 1)
+        appendFileSync(
+          join(OUT, 'embeds-mapper-issues.jsonl'),
+          `${JSON.stringify({ seed: caseSeed, error, phase })}\n`
+        )
+        if (isInfrastructureError(e)) fatal = e
+      }
       const unique: string[] = []
       try {
         if (REPLAY) {
           await replayAll(REPLAY, client, generator, exec, prefix)
           return
         }
-        for (let i = 0; i < CASES; i++) {
+        for (let i = 0; i < CASES && fatal === null; i++) {
           const caseSeed = (SEED * 1_000_003 + i) % 2_147_483_647
+          stats.attempted++
           let first = true
           let target: string | null = null
           let evals = 0
           const property = fc.asyncProperty(specArb, async (spec) => {
-            if (target !== null && ++evals > SHRINK_BUDGET) return true
-            const res = await runCase(client, generator, exec, prefix, spec, { control: CONTROL })
-            if (first) {
-              first = false
-              stats.cases++
-              if (res.status === 'ok') {
-                stats.ok++
-                stats.over += res.overNullable
-                stats.embeds += res.embeds
-              } else if (res.status === 'generator-error') {
-                stats.gen++
-                const k = normalize(res.error ?? '').slice(0, 150)
-                gen.set(k, (gen.get(k) ?? 0) + 1)
-              } else {
-                stats.issues++
-                appendFileSync(
-                  join(OUT, 'embeds-mapper-issues.jsonl'),
-                  `${JSON.stringify({ seed: caseSeed, error: res.error, body: res.r.body })}\n`
+            try {
+              if (target !== null && ++evals > SHRINK_BUDGET) return true
+              const res = await runCase(client, generator, exec, prefix, spec, {
+                control: CONTROL,
+              })
+              if (first) {
+                first = false
+                stats.cases++
+                if (res.status === 'ok') {
+                  stats.ok++
+                  stats.over += res.overNullable
+                  stats.embeds += res.embeds
+                } else if (res.status === 'generator-error') {
+                  stats.gen++
+                  const k = normalize(res.error ?? '').slice(0, 150)
+                  gen.set(k, (gen.get(k) ?? 0) + 1)
+                } else {
+                  stats.issues++
+                  appendFileSync(
+                    join(OUT, 'embeds-mapper-issues.jsonl'),
+                    `${JSON.stringify({ seed: caseSeed, error: res.error, body: res.r.body })}\n`
+                  )
+                }
+                const f = res.findings.find(
+                  (x) => !seen.has(`${x.kind}|${x.name}|${normalize(res.r.body)}`)
                 )
+                stats.raw += res.findings.length
+                if (f && (shrunk.get(f.kind) ?? 0) < MAX_SHRINKS) {
+                  target = `${f.kind}|${f.name}`
+                  return false
+                }
+                return true
               }
-              const f = res.findings.find(
-                (x) => !seen.has(`${x.kind}|${x.name}|${normalize(res.r.body)}`)
-              )
-              stats.raw += res.findings.length
-              if (f && (shrunk.get(f.kind) ?? 0) < MAX_SHRINKS) {
-                target = `${f.kind}|${f.name}`
-                return false
-              }
+              return !res.findings.some((x) => `${x.kind}|${x.name}` === target)
+            } catch (e) {
+              exception(e, caseSeed, first ? 'first evaluation' : 'shrinking')
+              if (first) {
+                first = false
+                stats.cases++
+                stats.issues++
+              } else stats.shrinkExceptions++
               return true
             }
-            return !res.findings.some((x) => `${x.kind}|${x.name}` === target)
           })
           const out = await fc.check(property, { seed: caseSeed, numRuns: 1, endOnFailure: false })
           // an exception of the harness (a failure with no oracle behind it) is reported, not dropped
           if (isHarnessError(out, target !== null)) {
             harness.record('embeds', caseSeed, out)
             say(`  harness error in embeds, seed ${caseSeed}: ${String(out.errorInstance)}`)
-          } else if (out.failed && target !== null) {
+          } else if (out.failed && target !== null && fatal === null) {
             const [kind, name] = (target as string).split('|') as [Kind, string]
             shrunk.set(kind, (shrunk.get(kind) ?? 0) + 1)
             const spec = out.counterexample![0] as Spec
-            const res = await runCase(client, generator, exec, prefix, spec, { control: CONTROL })
+            let res: Result
+            try {
+              res = await runCase(client, generator, exec, prefix, spec, { control: CONTROL })
+            } catch (e) {
+              stats.shrinkExceptions++
+              exception(e, caseSeed, 'counterexample rerun')
+              continue
+            }
             const f = res.findings.find((x) => x.kind === kind && x.name === name)
             if (f) {
               seen.add(`${kind}|${name}|${normalize(res.r.body)}`)
@@ -598,11 +644,19 @@ describe('embeds fuzz', () => {
         await generator.close?.()
       }
       const secs = (Date.now() - started) / 1000
+      const reconciled =
+        stats.attempted === CASES &&
+        stats.cases === CASES &&
+        stats.cases === stats.ok + stats.gen + stats.issues
       say(`\nembeds: seed ${SEED}, ${CASES} cases in ${secs.toFixed(1)}s`)
       say(
-        `generator errors: ${stats.gen}/${stats.cases} (${((100 * stats.gen) / Math.max(stats.cases, 1)).toFixed(1)}%), mapper issues: ${stats.issues}`
+        `accounting: requested ${CASES}, attempted ${stats.attempted}, counted ${stats.cases} = ok ${stats.ok} + generator errors ${stats.gen} + mapper-issue cases ${stats.issues}; property exceptions ${stats.exceptions} (${stats.shrinkExceptions} while shrinking; each is recorded as a mapper issue): ${reconciled ? 'RECONCILED' : 'MISMATCH'}`
+      )
+      say(
+        `generator errors: ${stats.gen}/${stats.cases} (${((100 * stats.gen) / Math.max(stats.cases, 1)).toFixed(1)}%), mapper issues: ${stats.issues + stats.shrinkExceptions}`
       )
       for (const [k, n] of gen) say(`  generator error ${n}x ${k}`)
+      for (const [k, n] of exceptionSamples) say(`  mapper issue ${n}x ${k}`)
       say(
         `embeds typed non-null or nullable: ${stats.embeds} evaluated; typed nullable but never null: ${stats.over}`
       )
@@ -613,6 +667,12 @@ describe('embeds fuzz', () => {
       )
       say(`coverage line: cases ${stats.cases}, ok ${stats.ok}`)
       say(`findings: ${OUT}/embeds.md`)
+      if (fatal !== null) throw fatal
+      if (!reconciled) {
+        throw new Error(
+          `embeds accounting does not reconcile: requested ${CASES}, attempted ${stats.attempted}, counted ${stats.cases}, ok ${stats.ok} + generator errors ${stats.gen} + mapper-issue cases ${stats.issues}`
+        )
+      }
       if (harness.count() > 0) {
         throw new Error(
           `${harness.count()} harness errors (see ${OUT}/embeds-harness-errors.jsonl): the run is not trustworthy`

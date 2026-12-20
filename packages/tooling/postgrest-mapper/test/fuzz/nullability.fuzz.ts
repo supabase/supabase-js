@@ -22,7 +22,7 @@ import {
 } from './findings'
 import { groupingFamily } from './grouping'
 import { SCHEMA_NAME, connectFuzz, dropRunSchemas, schemaPrefix, targetFromEnv } from './guard'
-import { execIn, say } from './harness'
+import { describeException, execIn, isInfrastructureError, say } from './harness'
 import { exoticFamily } from './exotic'
 import { joinsFamily } from './joins'
 import type { Family, Plan } from './plan'
@@ -42,6 +42,13 @@ import { setsFamily } from './sets'
  *  - suspect-refusal: a refusal of a column that is NULL in no fill. It is not a bug by itself (a refusal is right
  *    for a column PostgreSQL can make NULL on other data); the findings group them by reason.
  *
+ * Every failure instance of every case is retained BEFORE shrinking and deduplication, in `<family>-instances.jsonl`
+ * (original case seed, schema, SQL, call, column, verdict, reason, normalized reason, the actual failing fill and the
+ * function declaration, and the replay payload): the shrink limits and the dedup key only bound the shrunk findings
+ * (`<family>.jsonl`), never what is retained and counted. An unexpected exception of the property is counted and
+ * recorded as a mapper issue (`fc.check` would swallow it), and the summary reconciles the cases attempted and counted
+ * with the requested budget.
+ *
  * Missed refusals are not checked. Fill 0 has no NULL in the tables, so a NULL there is the query's own. It runs
  * under jest only for its TypeScript and module support (`run.cjs`); the configuration matches `*.fuzz.ts`, which the
  * default one does not.
@@ -58,6 +65,12 @@ const OUT = resolve(process.env['FUZZ_OUT'] ?? join(__dirname, 'findings'))
 const SHRINK_BUDGET = Number(process.env['FUZZ_SHRINK_BUDGET'] ?? 80)
 /** Failures of one kind (oracle and reason) shrunk per run: the rest are only counted */
 const MAX_SHRINKS = Number(process.env['FUZZ_MAX_SHRINKS'] ?? 3)
+/**
+ * Qualification (`pnpm fuzz --qualify`): no case is shrunk. Every evaluation is then a first evaluation, so no finding
+ * can surface in a shrink evaluation and be dropped there; the retained instances (`<family>-instances.jsonl`) are the
+ * whole record and are adjudicated directly
+ */
+const QUALIFY = process.env['FUZZ_QUALIFY'] === '1'
 const OVERRIDES = 'src/supabase.overrides.ts'
 
 const FAMILIES: Family<never>[] = [
@@ -71,6 +84,13 @@ const exec = execIn(TARGET.rest)
 
 type Oracle = 'hard' | 'wrong-refusal-grouping' | 'grouping-proof' | 'suspect-refusal'
 const ORACLES: Oracle[] = ['hard', 'wrong-refusal-grouping', 'grouping-proof', 'suspect-refusal']
+/** The SQL that reproduces one failure: the schema and data of the failing fill, the function, the calls (schema `fz`) */
+interface Repro {
+  setup: string[]
+  create: string
+  calls: string[]
+  text: string
+}
 interface Failure {
   oracle: Oracle
   column: string
@@ -86,19 +106,29 @@ interface Failure {
   call: string
   /** The fill the rows and the call were observed in */
   fill: number
+  /** The complete reproduction: every statement of the schema and of the failing fill, nothing pruned */
+  repro: Repro
+  /** The same with the statements the function does not need removed: for the shrunk findings' text */
+  minimized: Repro
+  /** What replays the failure exactly (format 1): the schema, the failing fill, the function as declared, the calls */
+  replay: NullabilityReplay
   refusal?: string
+}
+interface Context {
+  schema: string
+  /** The declared type of each output column, in order */
+  declaredTypes: string[]
+  verdict: string[]
+  /** Only with `details`: the row type the mapper prints */
+  rowType: string
 }
 interface CaseResult {
   status: 'ok' | 'generator-error' | 'mapper-issue'
   error?: string
   failures: Failure[]
   plan?: Plan
-  /** Only with `details`: the row type the mapper prints, the diagnostics and, per failure, its repro and replay */
-  detail?: {
-    rowType: string
-    verdict: string[]
-    make(f: Failure): { repro: string; replay: NullabilityReplay }
-  }
+  /** Of a completed evaluation (status ok) */
+  context?: Context
 }
 
 const normalize = (s: string): string =>
@@ -108,12 +138,26 @@ const normalize = (s: string): string =>
     .replace(/\d+/g, 'N')
     .replace(/\s+/g, ' ')
 
+/** The text of a repro or of a retained argument, from the case's own schema to the replay schema `fz` */
+const toFz = (text: string, schema: string): string =>
+  text.replace(new RegExp(`${schema}(?![\\w])`, 'g'), 'fz')
+
 const newStats = (features: readonly string[]) => ({
   cases: 0,
   ok: 0,
+  /** Cases whose first evaluation was started: the loop's own count, reconciled with the requested budget */
+  attempted: 0,
   generatorErrors: 0,
+  /** Cases whose first evaluation was a mapper issue, a property exception included */
   mapperIssues: 0,
+  /** Unexpected exceptions of the property: on the first evaluation of a case, and while shrinking */
+  exceptions: 0,
+  shrinkExceptions: 0,
+  /** Shrink runs started */
+  shrinks: 0,
   raw: Object.fromEntries(ORACLES.map((o) => [o, 0])) as Record<Oracle, number>,
+  /** Instances written to `<family>-instances.jsonl`, before shrinking and deduplication */
+  retained: Object.fromEntries(ORACLES.map((o) => [o, 0])) as Record<Oracle, number>,
   unique: Object.fromEntries(ORACLES.map((o) => [o, 0])) as Record<Oracle, number>,
   features: Object.fromEntries(features.map((f) => [f, 0])) as Record<string, number>,
   generatorErrorSamples: new Map<string, number>(),
@@ -199,7 +243,14 @@ function prune(statements: string[], create: string): string[] {
       if (name !== null) {
         const users = [
           create,
-          ...kept.filter((o, j) => j !== i && !/^(INSERT|CREATE CAST|CREATE FUNCTION)/.test(o)),
+          // a cast helper (cx<n>) is kept only for a kept cast, so it cannot keep the type that cast needs; every other
+          // function (a setup helper such as `RETURNS fz.e0[]`) is kept unconditionally and does keep the types it names
+          ...kept.filter(
+            (o, j) =>
+              j !== i &&
+              !/^(INSERT|CREATE CAST)/.test(o) &&
+              !/^CREATE FUNCTION \S+?\.cx\d+\(/.test(o)
+          ),
         ]
         return users.some((u) => mentions(u, name))
       }
@@ -410,6 +461,36 @@ async function runCase(
     if (plan.params.length > 0) stats.paramCases++
 
     // ---- the oracles
+    // the SQL that reproduces a failure of the observation at `fill`: its own fill's data, the function as declared, every call
+    const reproOf = (fill: number, minimize: boolean): Repro => {
+      const rename = (text: string): string => toFz(text, schema)
+      const statements = [
+        ...plan.ddl.filter((st) => !st.startsWith('GRANT')),
+        ...(plan.fills[fill] ?? []),
+      ]
+      const setup = (minimize ? prune(statements, create) : statements).map(rename)
+      const calls = plan.args.map((a) => rename(`SELECT * FROM ${schema}.f(${a.join(', ')})`))
+      const text = [...setup, rename(create), ...calls]
+        .map((st) => (st.endsWith(';') || st.startsWith('--') ? st : `${st};`))
+        .join('\n')
+      return { setup, create: rename(create), calls, text }
+    }
+    const replayOf = (fill: number): NullabilityReplay => {
+      const tok = (t: string): string => tokenize(t, schema)
+      return {
+        ddl: plan.ddl.map(tok),
+        path: tok(plan.path),
+        fill: (plan.fills[fill] ?? []).map(tok),
+        params: plan.params.map((p) => ({ name: p.name, type: tok(p.type) })),
+        strict: plan.strict,
+        bodyFn: tok(plan.body('fn')),
+        bodyView: tok(plan.body('view')),
+        columns: columns.map((c) => ({ name: c.name, type: tok(c.type) })),
+        declared: declared.map(tok),
+        args: plan.args.map((a) => a.map(tok)),
+        grouping: plan.grouping,
+      }
+    }
     const failures: Failure[] = []
     const at = (name: string): number => names.indexOf(name)
     const shape = (name: string): string =>
@@ -427,6 +508,9 @@ async function runCase(
       rows: o.rows,
       call: o.call,
       fill: o.fill,
+      repro: reproOf(o.fill, false),
+      minimized: reproOf(o.fill, true),
+      replay: replayOf(o.fill),
     })
     for (const name of proven) {
       const j = at(name)
@@ -459,45 +543,69 @@ async function runCase(
         })
       }
     }
-    const out: CaseResult = { status: 'ok', failures, plan }
-    if (details) {
-      const make = (f: Failure): { repro: string; replay: NullabilityReplay } => {
-        const fill = plan.fills[f.fill] ?? []
-        const repro = [
-          ...prune([...plan.ddl.filter((s) => !s.startsWith('GRANT')), ...fill], create),
-          create,
-          ...plan.args.map((a) => `SELECT * FROM ${schema}.f(${a.join(', ')})`),
-        ]
-          .map((s) => (s.endsWith(';') || s.startsWith('--') ? s : `${s};`))
-          .join('\n')
-          .replace(new RegExp(schema, 'g'), 'fz')
-        const tok = (t: string): string => tokenize(t, schema)
-        return {
-          repro,
-          replay: {
-            ddl: plan.ddl.map(tok),
-            path: tok(plan.path),
-            fill: fill.map(tok),
-            params: plan.params.map((p) => ({ name: p.name, type: tok(p.type) })),
-            strict: plan.strict,
-            bodyFn: tok(plan.body('fn')),
-            bodyView: tok(plan.body('view')),
-            columns: columns.map((c) => ({ name: c.name, type: tok(c.type) })),
-            declared: declared.map(tok),
-            args: plan.args.map((a) => a.map(tok)),
-            grouping: plan.grouping,
-          },
-        }
-      }
-      out.detail = { rowType, verdict, make }
+    return {
+      status: 'ok',
+      failures,
+      plan,
+      context: { schema, declaredTypes: declared, verdict, rowType },
     }
-    return out
   } finally {
     await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => undefined)
   }
 }
 
 // -----------------------------------------------------------------------------------------------------------------
+
+/** The retained form of a failure (format 1: it replays), shared by the raw instances and the shrunk findings */
+function instanceEntry(
+  family: string,
+  failure: Failure,
+  seed: number,
+  r: CaseResult
+): Record<string, unknown> {
+  const c = r.context!
+  const plan = r.plan!
+  return {
+    format: FORMAT,
+    family: 'nullability' as const,
+    subfamily: family,
+    oracle: failure.oracle,
+    column: failure.column,
+    key: failure.key,
+    seed,
+    control: false,
+    schema: c.schema,
+    refusal: failure.refusal ?? null,
+    reason: failure.reason,
+    normalizedReason: normalize(failure.reason),
+    queryType: failure.type,
+    declaredType: failure.declared,
+    declaredTypes: c.declaredTypes,
+    params: plan.params,
+    strict: plan.strict,
+    args: plan.args,
+    fill: failure.fill,
+    mapperRowType: c.rowType,
+    mapperDiagnostics: c.verdict,
+    observedCall: failure.call,
+    observedRows: failure.rows.slice(0, 12),
+    setup: failure.repro.setup,
+    create: failure.repro.create,
+    calls: failure.repro.calls,
+    repro: failure.repro.text,
+    replay: failure.replay,
+  }
+}
+
+/** Retains one failure instance as it came out of its case: before shrinking, before the dedup key and its limits */
+function retain(family: string, failure: Failure, seed: number, r: CaseResult, stats: Stats): void {
+  stats.retained[failure.oracle]++
+  mkdirSync(OUT, { recursive: true })
+  appendFileSync(
+    join(OUT, `${family}-instances.jsonl`),
+    `${JSON.stringify({ ...instanceEntry(family, failure, seed, r), shrunk: false })}\n`
+  )
+}
 
 function record(
   family: string,
@@ -510,27 +618,13 @@ function record(
   if (known.has(failure.key)) return
   known.add(failure.key)
   stats.unique[failure.oracle]++
-  const d = r.detail!
-  const made = d.make(failure)
+  // the record is complete like a retained instance (it replays); the minimized text is an optional extra
   const entry = {
-    format: FORMAT,
-    family: 'nullability' as const,
-    subfamily: family,
-    oracle: failure.oracle,
-    column: failure.column,
-    key: failure.key,
-    seed,
-    control: false,
-    refusal: failure.refusal ?? null,
-    queryType: failure.type,
-    declaredType: failure.declared,
-    mapperRowType: d.rowType,
-    mapperDiagnostics: d.verdict,
-    observedCall: failure.call,
-    observedRows: failure.rows.slice(0, 12),
-    repro: made.repro,
-    replay: made.replay,
+    ...instanceEntry(family, failure, seed, r),
+    shrunk: true,
+    minimized: failure.minimized.text,
   }
+  mkdirSync(OUT, { recursive: true })
   appendFileSync(join(OUT, `${family}.jsonl`), `${JSON.stringify(entry)}\n`)
   appendFileSync(
     join(OUT, `${family}.md`),
@@ -539,18 +633,21 @@ function record(
       '',
       `- dedup key: \`${failure.key}\``,
       `- query type: \`${failure.type}\`, declared as \`${failure.declared}\``,
-      `- mapper row type: \`${d.rowType}\``,
+      `- mapper row type: \`${r.context!.rowType}\``,
       `- refusal: ${failure.refusal ?? 'none (the column is proven non-null)'}`,
-      `- observed (\`${failure.call}\`, first rows): \`${JSON.stringify(entry.observedRows)}\``,
+      `- observed (\`${failure.call}\`, fill ${failure.fill}, first rows): \`${JSON.stringify(failure.rows.slice(0, 12))}\``,
       '',
       '```sql',
-      made.repro,
+      failure.minimized.text,
       '```',
       '',
       '',
     ].join('\n')
   )
 }
+
+/** What a family run leaves unreconciled: printed in its summary, thrown at the end of the test */
+const accountingErrors: string[] = []
 
 async function runFamily(
   family: Family<never>,
@@ -561,86 +658,125 @@ async function runFamily(
   const d: Deps = { ...deps, stats }
   const known = new Set<string>()
   const jsonl = join(OUT, `${family.name}.jsonl`)
+  mkdirSync(OUT, { recursive: true })
   if (existsSync(jsonl)) {
     for (const line of readFileSync(jsonl, 'utf8').split('\n')) {
       if (line) known.add((JSON.parse(line) as { key: string }).key)
     }
   }
   const started = Date.now()
-  for (let i = 0; i < CASES; i++) {
+  /** An exception of the infrastructure aborts the run after the case that met it is accounted for */
+  let fatal: unknown = null
+  for (let i = 0; i < CASES && fatal === null; i++) {
     const caseSeed = (SEED * 1_000_003 + i) % 2_147_483_647
+    stats.attempted++
     let target: string | null = null
     let first = true
     let shrinkEvaluations = 0
     let skipShrink = false
     const property = fc.asyncProperty(family.arb, async (spec: unknown) => {
-      // a shrink that is over budget (or not wanted) passes every candidate at once
-      if (target !== null && (skipShrink || ++shrinkEvaluations > SHRINK_BUDGET)) return true
-      const t0 = Date.now()
-      const r = await runCase(spec, family, d, false)
-      const dt = Date.now() - t0
-      if (first) {
-        first = false
-        stats.cases++
-        stats.evalMs += dt
-        if (r.status === 'ok') {
-          stats.ok++
-          for (const f of r.plan!.features) stats.features[f] = (stats.features[f] ?? 0) + 1
-        } else if (r.status === 'generator-error') {
-          stats.generatorErrors++
-          const key = normalize(r.error ?? '').slice(0, 160)
-          stats.generatorErrorSamples.set(key, (stats.generatorErrorSamples.get(key) ?? 0) + 1)
-          appendFileSync(
-            join(OUT, `${family.name}-generator-errors.jsonl`),
-            `${JSON.stringify({ seed: caseSeed, error: r.error, query: r.plan?.body('fn'), ddl: r.plan?.ddl })}\n`
-          )
-        } else {
-          stats.mapperIssues++
-          const key = normalize(r.error ?? '').slice(0, 160)
-          stats.mapperIssueSamples.set(key, (stats.mapperIssueSamples.get(key) ?? 0) + 1)
-          appendFileSync(
-            join(OUT, `${family.name}-mapper-issues.jsonl`),
-            `${JSON.stringify({ seed: caseSeed, error: r.error, query: r.plan?.body('fn') })}\n`
-          )
-        }
-        for (const f of r.failures) {
-          if (f.oracle === 'suspect-refusal' || f.oracle === 'wrong-refusal-grouping') {
-            const k = `${f.oracle}: ${normalize(f.reason).slice(0, 110)}`
-            const cur = stats.reasons.get(k)
-            if (cur) cur.n++
-            else
-              stats.reasons.set(k, {
-                n: 1,
-                example: `seed ${caseSeed}: ${r.plan!.body('fn').slice(0, 300)}`,
-              })
+      try {
+        // a shrink that is over budget (or not wanted) passes every candidate at once
+        if (target !== null && (skipShrink || ++shrinkEvaluations > SHRINK_BUDGET)) return true
+        const t0 = Date.now()
+        const r = await runCase(spec, family, d, false)
+        const dt = Date.now() - t0
+        if (first) {
+          first = false
+          stats.cases++
+          stats.evalMs += dt
+          if (r.status === 'ok') {
+            stats.ok++
+            for (const f of r.plan!.features) stats.features[f] = (stats.features[f] ?? 0) + 1
+          } else if (r.status === 'generator-error') {
+            stats.generatorErrors++
+            const key = normalize(r.error ?? '').slice(0, 160)
+            stats.generatorErrorSamples.set(key, (stats.generatorErrorSamples.get(key) ?? 0) + 1)
+            appendFileSync(
+              join(OUT, `${family.name}-generator-errors.jsonl`),
+              `${JSON.stringify({ seed: caseSeed, error: r.error, query: r.plan?.body('fn'), ddl: r.plan?.ddl })}\n`
+            )
+          } else {
+            stats.mapperIssues++
+            const key = normalize(r.error ?? '').slice(0, 160)
+            stats.mapperIssueSamples.set(key, (stats.mapperIssueSamples.get(key) ?? 0) + 1)
+            appendFileSync(
+              join(OUT, `${family.name}-mapper-issues.jsonl`),
+              `${JSON.stringify({ seed: caseSeed, error: r.error, query: r.plan?.body('fn') })}\n`
+            )
           }
+          for (const f of r.failures) {
+            retain(family.name, f, caseSeed, r, stats)
+            if (f.oracle === 'suspect-refusal' || f.oracle === 'wrong-refusal-grouping') {
+              const k = `${f.oracle}: ${normalize(f.reason).slice(0, 110)}`
+              const cur = stats.reasons.get(k)
+              if (cur) cur.n++
+              else
+                stats.reasons.set(k, {
+                  n: 1,
+                  example: `seed ${caseSeed}: ${r.plan!.body('fn').slice(0, 300)}`,
+                })
+            }
+          }
+        } else {
+          stats.shrinkMs += dt
         }
-      } else {
-        stats.shrinkMs += dt
+        if (target === null) {
+          if (r.failures.length === 0) return true
+          for (const f of r.failures) stats.raw[f.oracle]++
+          target = r.failures[0]!.target
+          const done = shrunk.get(target) ?? 0
+          // a refusal of a column that is never NULL is not a bug by itself: one shrunk example per reason is enough
+          // (every instance is retained before this limit applies: `retain`)
+          const limit = r.failures[0]!.oracle === 'suspect-refusal' ? 1 : MAX_SHRINKS
+          if (QUALIFY || done >= limit) skipShrink = true
+          else {
+            shrunk.set(target, done + 1)
+            stats.shrinks++
+          }
+          return false
+        }
+        return !r.failures.some((f) => f.target === target)
+      } catch (e) {
+        // `fc.check` would capture this as a failed run and nothing would report it: count it, record it as a mapper
+        // issue, and let the case stand as a mapper-issue case
+        stats.exceptions++
+        const error = `property exception: ${describeException(e)}`
+        const key = normalize(error).slice(0, 160)
+        stats.mapperIssueSamples.set(key, (stats.mapperIssueSamples.get(key) ?? 0) + 1)
+        appendFileSync(
+          join(OUT, `${family.name}-mapper-issues.jsonl`),
+          `${JSON.stringify({ seed: caseSeed, error, phase: first ? 'first evaluation' : 'shrinking' })}\n`
+        )
+        if (first) {
+          first = false
+          stats.cases++
+          stats.mapperIssues++
+        } else stats.shrinkExceptions++
+        if (isInfrastructureError(e)) fatal = e
+        return true
       }
-      if (target === null) {
-        if (r.failures.length === 0) return true
-        for (const f of r.failures) stats.raw[f.oracle]++
-        target = r.failures[0]!.target
-        const done = shrunk.get(target) ?? 0
-        // a refusal of a column that is never NULL is not a bug by itself: one example per reason is enough
-        const limit = r.failures[0]!.oracle === 'suspect-refusal' ? 1 : MAX_SHRINKS
-        if (done >= limit) skipShrink = true
-        else shrunk.set(target, done + 1)
-        return false
-      }
-      return !r.failures.some((f) => f.target === target)
     })
     const result = await fc.check(property, { seed: caseSeed, numRuns: 1, verbose: 0 })
     // an exception of the harness (a failure with no oracle behind it) is reported, not dropped
     if (isHarnessError(result, target !== null)) {
       harness.record(family.name, caseSeed, result)
       say(`  harness error in ${family.name}, seed ${caseSeed}: ${String(result.errorInstance)}`)
-    } else if (result.failed && result.counterexample && !skipShrink) {
+    } else if (result.failed && result.counterexample && !skipShrink && fatal === null) {
       const spec = result.counterexample[0]
-      const r = await runCase(spec, family, d, true)
-      for (const f of r.failures.filter((x) => x.target === target)) {
-        record(family.name, f, caseSeed, r, known, stats)
+      try {
+        const r = await runCase(spec, family, d, true)
+        for (const f of r.failures.filter((x) => x.target === target)) {
+          record(family.name, f, caseSeed, r, known, stats)
+        }
+      } catch (e) {
+        stats.exceptions++
+        stats.shrinkExceptions++
+        appendFileSync(
+          join(OUT, `${family.name}-mapper-issues.jsonl`),
+          `${JSON.stringify({ seed: caseSeed, error: `property exception: ${describeException(e)}`, phase: 'counterexample rerun' })}\n`
+        )
+        if (isInfrastructureError(e)) fatal = e
       }
     }
     if ((i + 1) % 25 === 0)
@@ -648,15 +784,31 @@ async function runFamily(
   }
   const elapsed = (Date.now() - started) / 1000
   const evalSeconds = stats.evalMs / 1000
+  const mapperIssues = stats.mapperIssues + stats.shrinkExceptions
+  const missing = ORACLES.filter((o) => stats.retained[o] !== stats.raw[o])
+  const reconciled =
+    stats.attempted === CASES &&
+    stats.cases === CASES &&
+    stats.cases === stats.ok + stats.generatorErrors + stats.mapperIssues &&
+    missing.length === 0 &&
+    (!QUALIFY || (stats.shrinks === 0 && stats.shrinkMs === 0))
+  if (!reconciled) {
+    accountingErrors.push(
+      `${family.name}: attempted ${stats.attempted}, counted ${stats.cases}, ok ${stats.ok} + generator errors ${stats.generatorErrors} + mapper-issue cases ${stats.mapperIssues}, requested ${CASES}; instances retained != raw for [${missing.join(', ')}]`
+    )
+  }
   say('')
   say(
     `${family.name}: seed ${SEED}, ${CASES} cases in ${elapsed.toFixed(1)}s (shrinking ${(stats.shrinkMs / 1000).toFixed(1)}s)`
   )
   say(
+    `accounting: requested ${CASES}, attempted ${stats.attempted}, counted ${stats.cases} = ok ${stats.ok} + generator errors ${stats.generatorErrors} + mapper-issue cases ${stats.mapperIssues}; property exceptions ${stats.exceptions} (${stats.shrinkExceptions} while shrinking; each is recorded as a mapper issue): ${reconciled ? 'RECONCILED' : 'MISMATCH'}`
+  )
+  say(
     `throughput: ${(stats.cases / Math.max(evalSeconds, 0.001)).toFixed(2)} cases/s (excluding shrinking), ${(stats.cases / elapsed).toFixed(2)} cases/s overall`
   )
   say(
-    `generator errors: ${stats.generatorErrors}/${stats.cases} (${((100 * stats.generatorErrors) / Math.max(stats.cases, 1)).toFixed(1)}%), mapper issues: ${stats.mapperIssues}`
+    `generator errors: ${stats.generatorErrors}/${stats.cases} (${((100 * stats.generatorErrors) / Math.max(stats.cases, 1)).toFixed(1)}%), mapper issues: ${mapperIssues}`
   )
   for (const [k, n] of [...stats.generatorErrorSamples].sort((a, b) => b[1] - a[1]).slice(0, 6)) {
     say(`  generator error ${n}x ${k}`)
@@ -670,6 +822,14 @@ async function runFamily(
   say(
     `findings (raw / unique): ${ORACLES.map((o) => `${o} ${stats.raw[o]}/${stats.unique[o]}`).join(', ')}`
   )
+  if (QUALIFY) {
+    say(
+      `qualification mode: shrinking disabled (${stats.shrinks} shrinks started, ${stats.shrinkMs} ms spent shrinking)`
+    )
+  }
+  say(
+    `instances retained / raw (before shrinking and dedup; ${stats.shrinks} shrinks started): ${ORACLES.map((o) => `${o} ${stats.retained[o]}/${stats.raw[o]}`).join(', ')}`
+  )
   for (const [k, v] of [...stats.reasons].sort((a, b) => b[1].n - a[1].n).slice(0, 30)) {
     say(`  ${String(v.n).padStart(4)}x ${k}\n        e.g. ${v.example.replace(/\n/g, ' ')}`)
   }
@@ -679,7 +839,9 @@ async function runFamily(
       .map(([f, n]) => `  ${f.padEnd(26)} ${n}`)
       .join('\n')
   )
+  say(`instances: ${OUT}/${family.name}-instances.jsonl`)
   say(`findings: ${OUT}/${family.name}.md`)
+  if (fatal !== null) throw fatal
 }
 
 /**
@@ -761,6 +923,9 @@ describe('nullability fuzz', () => {
         await dropRunSchemas(client, prefix)
         await client.end()
         await generator.close?.()
+      }
+      if (accountingErrors.length > 0) {
+        throw new Error(`fuzz accounting does not reconcile:\n${accountingErrors.join('\n')}`)
       }
       if (harness.count() > 0) {
         throw new Error(
