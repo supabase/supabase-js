@@ -319,7 +319,7 @@ export default class RealtimeClient {
 
     this._connectivity = options?.connectivity
     if (this._connectivity) {
-      this._lastConnectivityState = this._connectivity.getSnapshot()
+      this._lastConnectivityState = this._isOffline() ? 'offline' : 'online'
       const timer = this.socketAdapter.getSocket().reconnectTimer
       const originalReconnect = timer.callback
       this._reconnectCallback = originalReconnect
@@ -777,7 +777,7 @@ export default class RealtimeClient {
     if (!this._connectivity || this._connectivityUnsubscribe) {
       return
     }
-    this._lastConnectivityState = this._connectivity.getSnapshot()
+    this._lastConnectivityState = this._isOffline() ? 'offline' : 'online'
     this._connectivityUnsubscribe = this._connectivity.subscribe(() => {
       this._onConnectivityChange()
     })
@@ -803,7 +803,7 @@ export default class RealtimeClient {
 
   /** @internal */
   private _onConnectivityChange(): void {
-    const nextState = this._connectivity?.getSnapshot() ?? 'online'
+    const nextState = this._isOffline() ? 'offline' : 'online'
     const prevState = this._lastConnectivityState
     this._lastConnectivityState = nextState
 

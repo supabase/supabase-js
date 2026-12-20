@@ -537,6 +537,18 @@ describe('Shared connectivity signal', () => {
     nodeClient.realtime.connect()
     expect(socketConnectSpy).toHaveBeenCalledTimes(1)
 
+    // Inferred offline transition after connect() must not cancel an active reconnectTimer
+    const timer = (nodeClient.realtime as any).socketAdapter.getSocket().reconnectTimer
+    timer.timer = setTimeout(() => {}, 10_000)
+    ;(nodeClient as any)._connectivityManager.markOnline()
+    fail = true
+    await nodeClient.from('items').select('*')
+    expect(nodeClient.connection.getSnapshot()).toBe('offline')
+    expect(timer.timer).toBeDefined()
+    clearTimeout(timer.timer)
+    timer.timer = undefined
+    await nodeClient.realtime.disconnect()
+
     // Probe window opens at +5s: Auth probe check must not consume it
     nowSpy.mockReturnValue(7000)
     expect((nodeClient as any)._connectivityManager.canProbeRecovery()).toBe(true)
