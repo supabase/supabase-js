@@ -89,6 +89,13 @@ export interface Alternative {
   containers: { node: Node; scope: Scope }[]
   /** The member read finds the property established absent: `undefined` (`node` is the member) */
   absent?: true
+  /**
+   * With `absent`: the property is absent only where a spread found to write it in every alternative does not, a write
+   * that is no proof (`construct`). A reader of presence keeps the absence (the key may be absent, an option it stands
+   * for may apply); a reader of the strings does not, as no value the program shows is missing (conf69 F2).
+   * Precision loss: the property stays a maybe-write, and what an absence of it would select is planned beside it.
+   */
+  unproven?: true
 }
 
 /**
@@ -681,6 +688,7 @@ export function stringsOf(found: Discovery, active = new Set<Binding>()): String
   const parts: string[][] = []
   for (const alt of found.alternatives) {
     state.keys!.push(...alt.keys)
+    if (alt.unproven) continue
     const values = alt.absent ? undefined : alternativeStrings(alt, active, state, found.budget)
     if (values) parts.push(values)
     else {
@@ -731,22 +739,30 @@ export function alternativeStrings(
   if (n.type === 'Literal') return typeof n.value === 'string' ? [n.value] : undefined
   if (n.type !== 'TemplateLiteral') return undefined
   const path = new Set([...active, ...alt.followed])
-  let out: string[] = ['']
+  // `undefined` once no string can be made; every substitution is discovered all the same (charged to `budget`), so the
+  // causes of one after it, an independently unresolved value or a loss, are kept (conf69 F8)
+  let out: string[] | undefined = ['']
   const quasis = n.quasis as Node[]
   const expressions = n.expressions as Node[]
   for (let i = 0; i < quasis.length; i++) {
     const cooked = quasis[i]!.value?.cooked
-    if (typeof cooked !== 'string') return undefined
-    out = out.map((prefix) => prefix + cooked)
+    if (typeof cooked !== 'string') out = undefined
+    else out = out?.map((prefix) => prefix + cooked)
     const expression = expressions[i]
     if (!expression) continue
     const values = substitutionStrings(expression, s, path, state, budget)
-    if (!values || values.length === 0 || out.length * values.length > MAX_RESOLVED_VALUES) {
-      return undefined
+    if (
+      !out ||
+      !values ||
+      values.length === 0 ||
+      out.length * values.length > MAX_RESOLVED_VALUES
+    ) {
+      out = undefined
+      continue
     }
     out = out.flatMap((prefix) => values.map((v) => prefix + v))
   }
-  return [...new Set(out)]
+  return out && [...new Set(out)]
 }
 
 /**
@@ -767,6 +783,7 @@ function substitutionStrings(
   const parts: string[][] = []
   for (const a of found.alternatives) {
     state.keys?.push(...a.keys)
+    if (a.unproven) continue
     const v = a.node
     const values = a.absent
       ? undefined
@@ -1254,11 +1271,15 @@ function project(s: State, active: Set<Binding>, budget: Budget, depth: number, 
   const value = (n: Node): State => projected(s, sel, rest, n)
   if (sel.partial && (node.type === 'ObjectExpression' || node.type === 'ArrayExpression')) {
     // precision loss: what else an incomplete key names out of a literal is dropped, a hook it may select there or not
-    // (the known names are read all the same)
+    // (the known names are read all the same, a property or an element: conf69 F4)
     gap(out, 'unsupported', sel.member, sel.scope, {
       key: { node: sel.member.property as Node, scope: sel.scope, member: sel.member },
     })
-    if (node.type === 'ArrayExpression' || sel.names!.length === 0) return []
+    // a key that names nothing found reads no value, but what it is read out of is evidence of it (a held one may change)
+    if (sel.names!.length === 0) {
+      out.provenance.push(alternative(s))
+      return []
+    }
   }
   if (node.type === 'ObjectExpression' && sel.names)
     return construct(s, sel, rest, active, budget, depth, out)
@@ -1341,22 +1362,52 @@ function container(s: State): State['containers'] {
  * read out of it (that throws), and the spread's absence, with what reached it, where a spread is read for the property it
  * may write (`construct`). `chained` where an optional member reads a nullish base: the chain ends there.
  */
-function absence(s: State, sel: Select, rest: Select[], out: Run, chained = false): void {
+function absence(
+  s: State,
+  sel: Select,
+  rest: Select[],
+  out: Run,
+  chained = false,
+  unproven = false
+): void {
   const holders = [...s.holders, ...s.segment]
+  const absent = (state: State): Alternative => ({
+    ...alternative(state, true),
+    ...(unproven ? { unproven: true as const } : {}),
+  })
   if (s.optional === rest.length) {
-    out.missing.push(alternative({ ...s, holders }, true))
+    out.missing.push(absent({ ...s, holders }))
+    return
+  }
+  // a default replaces it, at whatever depth the members read out of the default are (`{ p: e = { v } } = t; e.v`): no
+  // value, but the evidence of the absence it stands for (a held object may come to hold one, conf69 F1)
+  if (rest.length > 0 && s.defaults.includes(rest.length)) {
+    out.provenance.push(
+      absent({
+        ...s,
+        node: sel.member,
+        scope: sel.scope,
+        segment: sel.segment,
+        holders,
+        member: true,
+      })
+    )
     return
   }
   // the member that reads the missing value: an optional one ends the chain there, whatever follows it
   if (!chained && rest.length > 0 && !rest[rest.length - 1]!.member.optional) return
   const outer = rest[0] ?? sel
-  const absent = alternative(
-    { ...s, node: outer.member, scope: outer.scope, segment: outer.segment, holders, member: true },
-    true
-  )
+  const value = absent({
+    ...s,
+    node: outer.member,
+    scope: outer.scope,
+    segment: outer.segment,
+    holders,
+    member: true,
+  })
   // a default replaces it: no value, but the evidence of the absence it stands for (a held object may come to hold one)
-  if (s.defaults.includes(0)) out.provenance.push(absent)
-  else out.alternatives.push(absent)
+  if (s.defaults.includes(0)) out.provenance.push(value)
+  else out.alternatives.push(value)
 }
 
 /**
@@ -1395,6 +1446,9 @@ function construct(
   for (const name of sel.names as string[]) {
     let writes: Write[] = []
     let written = false
+    // a spread found to write the property wherever it is read, which is no proof (`provenProperty`): the absence it leaves
+    // is `unproven` (conf69 F2)
+    let unproven = false
     let unknown: Node | undefined
     // since the last definite write, the computed keys found to name another property and the spreads found not to
     // write it: what survives them depends on what they hold, conditions and holders of it (`held` reads a held one)
@@ -1446,6 +1500,7 @@ function construct(
             },
             proven && !missing && !sub.opaque && sub.complete
           )
+          if (!sub.opaque && sub.missing.every((a) => a.unproven)) unproven = true
         } else {
           out.provenance.push(...sub.provenance)
         }
@@ -1495,7 +1550,7 @@ function construct(
       out.provenance.push(...w.provenance.map(survive))
       next.push(...w.states.map(survive))
     }
-    if (!written) absence(survive(s), sel, rest, out)
+    if (!written) absence(survive(s), sel, rest, out, false, unproven)
   }
   return next
 }
@@ -1784,7 +1839,7 @@ export function argumentKeys(
   const every: Presence[] = []
   // an alternative that is no object literal (a parameter, `undefined`) establishes no key: what it sends is not known
   const sets: Map<string, Presence>[] = found.alternatives
-    .filter((a) => !objects.includes(a))
+    .filter((a) => a.absent || a.node.type !== 'ObjectExpression')
     .map(() => new Map())
   for (const object of objects) {
     // what the grammar does not read (`eligible`: an accessor, a method, a prototype setter, a binding that is annotated or

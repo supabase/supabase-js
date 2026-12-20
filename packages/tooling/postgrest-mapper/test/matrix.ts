@@ -31,6 +31,20 @@ export interface Facts {
   proof: boolean
   /** It is written as a template, which is sent as a string whatever it holds (no hook, never `undefined`) */
   string: boolean
+  /** An alternative is an object or an array, no string: the string facts other than `cands` do not apply to it */
+  container: boolean
+  /** An alternative is a serialization hook (`toJSON` returning `undefined`): the key that holds it is dropped */
+  hook: boolean
+  /**
+   * The value is a property only a spread through a binding writes: an absence is kept for presence (the write is no
+   * proof), never for the strings (`Alternative.unproven`, conf69 F2)
+   */
+  unproven: boolean
+  /**
+   * The calls (by callee) whose value resolves to no string independently: each keeps an `unresolved` gap located at
+   * it, whatever else a template holds (scope4 §4 trap 4, conf69 F8)
+   */
+  calls: string[]
 }
 
 export interface Built {
@@ -57,6 +71,10 @@ export const NONE: Facts = {
   failing: false,
   proof: false,
   string: false,
+  container: false,
+  hook: false,
+  unproven: false,
+  calls: [],
 }
 
 export const incomplete = (f: Facts): boolean =>
@@ -98,9 +116,33 @@ export const LEAVES: Record<string, Built> = {
     libs: {},
     expr: 'pick()',
     inBody: false,
-    facts: { ...NONE, unresolved: true, failing: true },
+    facts: { ...NONE, unresolved: true, failing: true, calls: ['pick'] },
   },
 }
+
+const leaf = (expr: string, facts: Partial<Facts>): Built => ({
+  module: [],
+  body: [],
+  params: [],
+  libs: {},
+  expr,
+  inBody: false,
+  facts: { ...NONE, ...facts },
+})
+
+/**
+ * The leaves the engine matrix adds (conf69 §3, F1, F4): a canonical index, which a written array reads; a container,
+ * which the grammar proves (plain data written in place); a hook-bearing object, which the serialization drops.
+ */
+export const ENGINE_LEAVES: Record<string, Built> = {
+  ...LEAVES,
+  index: leaf("'0'", { cands: ['0'], proof: true }),
+  container: leaf('{ n: 1 }', { container: true, proof: true }),
+  hook: leaf('{ toJSON() { return undefined } }', { container: true, hook: true }),
+}
+
+/** Whether a string is a canonical array index (`'0'`, not `'00'` or `'q1'`): an element a written array holds. */
+const isIndex = (c: string): boolean => String(Number(c)) === c && Number.isInteger(Number(c))
 
 export type Shape = (b: Built, n: number) => Built | undefined
 
@@ -109,10 +151,14 @@ export type Shape = (b: Built, n: number) => Built | undefined
  * declaration, a declared set or a namespace key of `undefined`).
  */
 export const SHAPES: Record<string, Shape> = {
+  // the grammar proves a direct member (b) where it is read only: the alias of one is no proof
   alias: (b, n) =>
-    wrap(b, [`const a${n} = ${b.expr}`], `a${n}`, { proof: b.facts.proof, string: b.facts.string }),
+    wrap(b, [`const a${n} = ${b.expr}`], `a${n}`, {
+      proof: b.facts.proof && !b.expr.endsWith(']'),
+      string: b.facts.string,
+    }),
   declared: (b, n) => {
-    if (b.facts.absent) return undefined
+    if (b.facts.absent || b.facts.container) return undefined
     const set = [...b.facts.cands, `d${n}`]
     const type = set.map((c) => `'${c}'`).join(' | ')
     // the type bounds the value; the initializer is evidence of what holds it only
@@ -126,7 +172,7 @@ export const SHAPES: Record<string, Shape> = {
     if (b.inBody || b.facts.absent) return undefined
     return {
       ...b,
-      params: [...b.params, `k${n}: string = ${b.expr}`],
+      params: [...b.params, `k${n}: ${b.facts.container ? 'object' : 'string'} = ${b.expr}`],
       expr: `k${n}`,
       inBody: true,
       facts: { ...b.facts, external: true, proof: false },
@@ -157,7 +203,7 @@ export const SHAPES: Record<string, Shape> = {
       absent: true,
     }),
   template: (b) => {
-    if (b.facts.absent) return undefined
+    if (b.facts.absent || b.facts.container) return undefined
     const cands = b.facts.cands.map((c) => `x${c}`)
     const kept = b.facts.kept.map((c) => `x${c}`)
     return wrap(b, [], `\`x\${${b.expr}}\``, {
@@ -165,10 +211,13 @@ export const SHAPES: Record<string, Shape> = {
       kept,
       unresolved: b.facts.unresolved,
       string: true,
+      unproven: false,
     })
   },
   namespace: (b, n) => {
-    if (b.facts.absent) return undefined
+    if (b.facts.absent || b.facts.container) return undefined
+    if (![...b.facts.cands, ...b.facts.kept].every((c) => /^[A-Za-z_$][\w$]*$/.test(c)))
+      return undefined
     const file = `ns${n}.ts`
     const written = b.facts.cands.map((c) => `export const ${c} = 'n${c}'`)
     const partial = incomplete(b.facts)
@@ -180,11 +229,13 @@ export const SHAPES: Record<string, Shape> = {
         ...NONE,
         cands: b.facts.cands.map((c) => `n${c}`),
         held: b.facts.held,
-        // conf67 F2: an incomplete key into a loaded namespace may select a value the program writes
-        lost: b.facts.lost || partial,
+        // conf67 F2: an incomplete key into a loaded namespace may select a value the program writes. Precision loss
+        // (conf69 F9, conf67 F5, scope4 §1 object construction): a kept pre-spread name (`spread present`) names no
+        // export, a value the program may write that is dropped: `lost`, and no alternative that resolves to no string
+        lost: b.facts.lost || partial || b.facts.kept.length > 0,
         key: partial,
         several: b.facts.cands.length > 1,
-        unresolved: b.facts.cands.length === 0,
+        unresolved: b.facts.cands.length + b.facts.kept.length === 0,
       },
       {
         module: [`import * as ns${n} from './ns${n}'`, ...b.module],
@@ -214,10 +265,103 @@ export const SHAPES: Record<string, Shape> = {
     wrap(b, [`let u${n} = ${b.expr}`, `u${n} = pick()`], `u${n}`, { lost: true }),
 }
 
+/** A computed key read out of a written literal (`array key`, `object key`): what it selects, by construction. */
+const keyed = (b: Built, cands: string[]): Partial<Facts> => {
+  const partial = incomplete(b.facts)
+  return {
+    ...NONE,
+    cands,
+    held: b.facts.held,
+    // precision loss (`project`): what else an incomplete key names out of a literal is dropped, a value the program
+    // writes there (`lost`, located at the key); the names it is found to hold are read all the same (conf69 F4)
+    lost: b.facts.lost || partial,
+    key: partial,
+  }
+}
+
+/**
+ * The shapes the engine matrix adds (conf69 F1, F2, F4, F8): the member of a default a held object chose, a property only
+ * a spread writes, the value as the computed key of a written array and of a written object, and the value beside an
+ * independently unresolved one in a template, both orders.
+ */
+export const ENGINE_SHAPES: Record<string, Shape> = {
+  ...SHAPES,
+  // conf69 F1: the default is a container whose member is read; its absence chose the value all the same
+  'held default member': (b, n) => {
+    if (b.facts.absent) return undefined
+    return wrap(
+      b,
+      [
+        `const t${n}: { p?: { v: unknown } } = {}`,
+        `touch(t${n})`,
+        `const { p: e${n} = { v: ${b.expr} } } = t${n}`,
+      ],
+      `e${n}.v`,
+      { held: true }
+    )
+  },
+  // conf69 F2: the spread alone writes the property (no proof: a spread through a binding is no definite write). Precision
+  // loss (scope4 §1 object construction): the absence is kept for presence, never as an unresolved string
+  'spread only': (b, n) =>
+    wrap(b, [`const src${n} = { p: ${b.expr} }`, `const s${n} = { ...src${n} }`], `s${n}.p`, {
+      unproven: true,
+    }),
+  // conf69 F4: the value is the index a written tuple is read at
+  'array key': (b, n) => {
+    const names = [...b.facts.cands, ...b.facts.kept]
+    if (b.facts.absent || b.facts.container || !names.every(isIndex)) return undefined
+    const size = Math.max(0, ...names.map(Number)) + 1
+    const elements = Array.from({ length: size }, (_, i) => `'r${i}'`)
+    return wrap(
+      b,
+      [`const r${n} = [${elements.join(', ')}] as const`],
+      `r${n}[${b.expr}]`,
+      keyed(
+        b,
+        b.facts.cands.map((c) => `r${c}`)
+      ),
+      {}
+    )
+  },
+  // the value is the key a written object is read at; a kept name names a property of its own
+  'object key': (b, n) => {
+    if (b.facts.absent || b.facts.container) return undefined
+    const names = [...b.facts.cands, ...b.facts.kept]
+    const props = names.length > 0 ? names.map((c) => `'${c}': 'r${c}'`) : ["other: 'r'"]
+    return wrap(b, [`const r${n} = { ${props.join(', ')} }`], `r${n}[${b.expr}]`, {
+      ...keyed(
+        b,
+        b.facts.cands.map((c) => `r${c}`)
+      ),
+      kept: b.facts.kept.map((c) => `r${c}`),
+      // the grammar's direct member (b): a property of a written object read at a literal key
+      proof: /^'[^']*'$/.test(b.expr),
+    })
+  },
+  // conf69 F8: a template of several substitutions, one independently unresolved, in both orders
+  'template pair': (b) => pair(b, (e) => `\`\${${e}},\${other()}\``),
+  'pair template': (b) => pair(b, (e) => `\`\${other()},\${${e}}\``),
+}
+
+/** `b` beside `other()` in a template: no string is made, and every cause of both is kept. */
+function pair(b: Built, template: (expr: string) => string): Built | undefined {
+  if (b.facts.absent || b.facts.container) return undefined
+  return wrap(b, [], template(b.expr), {
+    cands: [],
+    kept: [],
+    unresolved: true,
+    failing: true,
+    calls: [...b.facts.calls, 'other'],
+    string: true,
+    unproven: false,
+  })
+}
+
 export const PRELUDE = [
   'declare const flag: boolean',
   'declare function touch(x: unknown): void',
   'declare function pick(): string',
+  'declare function other(): string',
   'declare const base: { a: number }',
 ]
 
@@ -226,14 +370,18 @@ export interface Case {
   built: Built
 }
 
-export function cases(): Case[] {
+/** Every shape composed with every other at depth 2 over each leaf (the reader matrix reads the round-68 set). */
+export function cases(
+  leaves: Record<string, Built> = LEAVES,
+  shapes: Record<string, Shape> = SHAPES
+): Case[] {
   const out: Case[] = []
-  for (const [leaf, base] of Object.entries(LEAVES)) {
-    for (const [inner, s1] of Object.entries(SHAPES)) {
+  for (const [leaf, base] of Object.entries(leaves)) {
+    for (const [inner, s1] of Object.entries(shapes)) {
       const one = s1(base, 1)
       if (!one) continue
       out.push({ name: `${inner}(${leaf})`, built: one })
-      for (const [outer, s2] of Object.entries(SHAPES)) {
+      for (const [outer, s2] of Object.entries(shapes)) {
         const two = s2(one, 2)
         if (two) out.push({ name: `${outer}(${inner}(${leaf}))`, built: two })
       }
@@ -312,8 +460,13 @@ export const OBJECT_SHAPES: Record<string, (b: BuiltObject, n: number) => BuiltO
     spread: (b) => wrapObject(b, [], `{ ...${b.expr} }`, { sure: [], open: true }),
     held: (b, n) =>
       wrapObject(b, [`const h${n} = ${b.expr}`, `touch(h${n})`], `h${n}`, { sure: [], held: true }),
+    // the object assigned is dropped, and may be any object: its coverage is kept (conf69 F10)
     unsourced: (b, n) =>
-      wrapObject(b, [`let u${n} = ${b.expr}`, `u${n} = base`], `u${n}`, { sure: [], lost: true }),
+      wrapObject(b, [`let u${n} = ${b.expr}`, `u${n} = base`], `u${n}`, {
+        sure: [],
+        lost: true,
+        open: true,
+      }),
     'optional nullish': (b) =>
       wrapObject(b, [], `(flag ? ${b.expr} : undefined)`, { sure: [], open: true }),
   }
