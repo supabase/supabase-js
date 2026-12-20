@@ -1,6 +1,11 @@
-import { canEnumerate, variantsOf } from '../src/generate/requests'
+import { canEnumerate, rangesOf, variantsOf } from '../src/generate/requests'
 
-const sig = (required: string[], optional: string[], body = false) => ({ required, optional, body })
+const sig = (required: string[], optional: string[], body = false) => ({
+  id: JSON.stringify([required, optional, body]),
+  required,
+  optional,
+  body,
+})
 const keysOf = (keys: string[], signatures: ReturnType<typeof sig>[], maybe: string[]) =>
   variantsOf(keys, signatures, maybe).map((v) => v.keys)
 
@@ -22,10 +27,10 @@ describe('F10: the tail of the varying keys', () => {
     expect(canEnumerate(EIGHT, EIGHT, overloads)).toBe(false)
     // five keys sure, three maybe keys fit the head: no tail
     expect(canEnumerate(EIGHT, ['f', 'g', 'h'], overloads)).toBe(true)
-    // precision loss kept: the tail of two keys is all sent or all absent, plus each single omission
-    const sets = new Set(keysOf(EIGHT, overloads, EIGHT).map((k) => k.join(',')))
-    expect(sets.has(['g', 'h'].join(','))).toBe(true)
-    expect(sets.has(EIGHT.filter((k) => k !== 'h').join(','))).toBe(true)
-    expect(sets.has(['a', 'g'].join(','))).toBe(false)
+    // round 56: no head and tail past the bound, the interval is one range and only the set as written is listed
+    expect(keysOf(EIGHT, overloads, EIGHT)).toEqual([EIGHT])
+    expect(rangesOf(EIGHT, overloads, EIGHT, 'POST')).toEqual([
+      { lo: [], hi: EIGHT, overload: sig([], EIGHT).id, bodyFallback: false },
+    ])
   })
 })

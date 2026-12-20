@@ -74,15 +74,7 @@ export interface FunctionTarget {
   function: string
   keys: string[] | null
   maybe?: string[]
-  /** The planning treatments of the keys (`Sent.prior`) */
-  prior?: KeyTreatment[]
   method: RpcMethod
-}
-
-/** A planning treatment of the keys of an rpc call: the keys it sends, fixed or varying, and those of them that vary */
-export interface KeyTreatment {
-  keys: string[]
-  maybe: string[]
 }
 
 export type PlanTarget = RelationTarget | FunctionTarget

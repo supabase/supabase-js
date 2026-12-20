@@ -147,7 +147,9 @@ describe('plan requests', () => {
 })
 
 describe('rpc plan keys of a select that no chain reaches', () => {
-  const SIGNATURES = new Map([['public.f', [{ required: ['a'], optional: ['b'], body: false }]]])
+  const SIGNATURES = new Map([
+    ['public.f', [{ id: 'f(a, b)', required: ['a'], optional: ['b'], body: false }]],
+  ])
   const HELPER = `
     function projected(builder) { return builder.select('x') }
     projected(supabase.rpc('f', { a: 1 }, { get: true }))
@@ -177,6 +179,7 @@ describe('rpc plan keys of a select that no chain reaches', () => {
 
 describe('the key sets planned for an rpc target', () => {
   const sig = (required: string[], optional: string[], body = false) => ({
+    id: JSON.stringify([required, optional, body]),
     required,
     optional,
     body,
@@ -354,7 +357,7 @@ describe('order requests', () => {
         `supabase.rpc('f', { a: 1 }).select('id, channels(id)').order('id', { referencedTable: 'channels' })`,
         { exposedSchemas: ['public'] }
       ),
-      new Map([['public.f', [{ required: ['a'], optional: [], body: false }]]])
+      new Map([['public.f', [{ id: 'f(a)', required: ['a'], optional: [], body: false }]]])
     )
     expect(keys.map((k) => [k.entry, operandRequestOf(k).url])).toEqual([
       [
@@ -389,7 +392,7 @@ describe('order requests', () => {
       scanSource('a.ts', `supabase.rpc('f', { a: 1 }).select('id').order('offset').order('x')`, {
         exposedSchemas: ['public'],
       }),
-      new Map([['public.f', [{ required: ['a'], optional: [], body: false }]]])
+      new Map([['public.f', [{ id: 'f(a)', required: ['a'], optional: [], body: false }]]])
     )
     expect(keys.map((k) => operandRequestOf(k).url)).toEqual([
       '/rpc/f?select=id&order=offset.asc',

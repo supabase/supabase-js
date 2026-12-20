@@ -29,6 +29,7 @@ import {
   printRpcEntry,
   printSelects,
   printedRelations,
+  routineOfCall,
   routineSignatures,
   triggerViewsOf,
 } from '../printer'
@@ -41,7 +42,14 @@ import {
 import type { OverridesOutput, OverridesSource } from '../overrides'
 import { findObsoleteSidecars } from '../overrides/obsolete'
 import { relationKey } from '../keys'
-import type { CallOutcome, OperandInput, RpcCall, SelectsEntry } from '../printer'
+import type {
+  CallOutcome,
+  CallRange,
+  OperandInput,
+  RpcCall,
+  RpcRange,
+  SelectsEntry,
+} from '../printer'
 import { FALLBACK_PAIR_LIMIT } from '../methods'
 import { ModuleGraph } from '../modules'
 import { scanFiles } from '../scanner'
@@ -63,6 +71,7 @@ import {
   type CoverageEntry,
   type CoverageKind,
   type FunctionTarget,
+  type RpcMethod,
 } from '../types'
 import {
   CACHE_FORMAT,
@@ -1028,7 +1037,10 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       const stored = planned.entries.get(id)
       return stored && 'error' in stored ? stored.code : null
     }
-    /** A failure the call has no entry for: a guessed key set, or a function of another schema of the candidates */
+    /**
+     * A failure the call has no entry for: a guessed key set, or a function of another schema of the candidates. `exact`
+     * is true too for a key set of a range (`RpcPlanKey.ranged`), whose failure the consumer takes over the range's answer
+     */
     const dropped = (id: string, exact: boolean, schemaCount: number): boolean =>
       !exact || (codeOf(id) === 'PGRST202' && schemaCount > 1)
     /** No function takes the key set (`PGRST202`) or several do (`PGRST203`): the request is an error, never a row */
@@ -1056,7 +1068,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         if (!canEnumerate(target.keys, target.maybe ?? [], overloads)) {
           return target.maybe?.length ? 'mixed' : 'other'
         }
-        for (const variant of variantsOf(target.keys, overloads, target.maybe, target.prior)) {
+        for (const variant of variantsOf(target.keys, overloads, target.maybe)) {
           const k = rpcKeyById.get(
             callIdOf(
               { schema, function: target.function, keys: variant.keys, method: target.method },
@@ -1080,19 +1092,82 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       return rows > 0 && target.maybe?.length ? 'mixed' : 'other'
     }
     const judged = judgeCoverage(scan.coverage, options.unresolved ?? [], projectDir, answerOf)
-    const rpcEntries = new Map<string, { select: string; calls: RpcCall[] }>()
+    /**
+     * The ranges of the calls of each entry (`rangesOf`), once per range and method whichever call planned them, with the
+     * end the planner dispatched to the range's overload (`routineOfCall`): its plan answers for every key set of the
+     * range. When neither end did, the range answers opaquely (`RpcRange.call`) and a warning says so: the planner never
+     * said what it answers, and no key set of it is taken to be absent.
+     */
+    const rangeWarnings: string[] = []
+    const rangesByEntry = <K extends { id: string; entry: string; method: RpcMethod }>(
+      keys: readonly (K & { ranges?: CallRange[] })[]
+    ): Map<string, { range: CallRange; method: RpcMethod; end: K | undefined }[]> => {
+      const grouped = new Map<
+        string,
+        Map<string, { range: CallRange; method: RpcMethod; ends: K[] }>
+      >()
+      for (const k of keys) {
+        for (const range of k.ranges ?? []) {
+          const byRange = grouped.get(k.entry) ?? new Map()
+          grouped.set(k.entry, byRange)
+          const id = JSON.stringify([range, k.method])
+          const known = byRange.get(id) ?? { range, method: k.method, ends: [] }
+          byRange.set(id, known)
+          known.ends.push(k)
+        }
+      }
+      const out = new Map<string, { range: CallRange; method: RpcMethod; end: K | undefined }[]>()
+      for (const [entry, byRange] of grouped) {
+        out.set(
+          entry,
+          [...byRange.values()].map(({ range, method, ends }) => {
+            const end = ends.find((k) => {
+              const outcome = outcomeOf(k.id)
+              return (
+                outcome !== undefined &&
+                'plan' in outcome &&
+                routineOfCall(routines, outcome.plan)?.signature.id === range.overload
+              )
+            })
+            if (!end) {
+              rangeWarnings.push(
+                `${entry}: no planned key set from ${JSON.stringify(range.lo)} to ${JSON.stringify(range.hi)} (${method}) reached ${range.overload}, so their result is unknown`
+              )
+            }
+            return { range, method, end }
+          })
+        )
+      }
+      return out
+    }
+    const rpcRanges = rangesByEntry(rpcKeys)
+    const rpcEntries = new Map<string, { select: string; calls: RpcCall[]; ranges: RpcRange[] }>()
+    const callOf = (k: RpcPlanKey, outcome: CallOutcome): RpcCall => ({
+      keys: k.keys,
+      method: k.method,
+      outcome,
+      ...(k.signature ? { signature: k.signature } : {}),
+      ...(k.select === '*' ? {} : { star: outcomeOf(callIdOf(k, '*')) }),
+    })
     for (const k of rpcKeys) {
       const outcome = outcomeOf(k.id)
-      if (!outcome || ('error' in outcome && dropped(k.id, k.exact, k.schemaCount))) continue
-      const group = rpcEntries.get(k.entry) ?? { select: k.select, calls: [] }
+      if (
+        !outcome ||
+        ('error' in outcome && dropped(k.id, k.exact || k.ranged === true, k.schemaCount))
+      )
+        continue
+      const group = rpcEntries.get(k.entry) ?? { select: k.select, calls: [], ranges: [] }
       rpcEntries.set(k.entry, group)
-      group.calls.push({
-        keys: k.keys,
-        method: k.method,
-        outcome,
-        ...(k.signature ? { signature: k.signature } : {}),
-        ...(k.select === '*' ? {} : { star: outcomeOf(callIdOf(k, '*')) }),
-      })
+      group.calls.push(callOf(k, outcome))
+    }
+    for (const [entry, ranges] of rpcRanges) {
+      const group = rpcEntries.get(entry)
+      if (!group) continue
+      group.ranges = ranges.map(({ range, method, end }) => ({
+        range,
+        method,
+        call: end && callOf(end, outcomeOf(end.id)!),
+      }))
     }
     // the declarations are checked against the same facts the types print from, then applied by the printer
     const printed = printedRelations(contextInput)
@@ -1150,8 +1225,8 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         : undefined
     }
 
-    for (const [key, { select, calls }] of rpcEntries) {
-      const printed = printRpcEntry(context, key, select, calls)
+    for (const [key, { select, calls, ranges }] of rpcEntries) {
+      const printed = printRpcEntry(context, key, select, calls, ranges)
       if (printed) entries.push(printed)
     }
 
@@ -1165,6 +1240,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       string,
       { operand: string; calls: RpcCall[]; plain: boolean; order: { order?: true } }
     >()
+    const operandRanges = rangesByEntry(operandKeys.flatMap((k) => (k.kind === 'f' ? [k] : [])))
     for (const k of operandKeys) {
       const outcome = outcomeOf(k.id)
       if (!outcome) continue
@@ -1186,7 +1262,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         continue
       }
       if ('error' in outcome) {
-        if (dropped(k.id, k.exact, k.schemaCount)) continue
+        if (dropped(k.id, k.exact || k.ranged === true, k.schemaCount)) continue
         if (k.select !== '*' && 'error' in (outcomeOf(callIdOf(k, k.select)) ?? {})) continue
       }
       const group = rpcOperands.get(k.entry) ?? {
@@ -1211,7 +1287,12 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     }
     for (const [key, group] of rpcOperands) {
       if (group.plain) continue // a column of every call's row: the consumer reads the row
-      operands.push({ key, operand: group.operand, calls: group.calls, ...group.order })
+      const ranges = (operandRanges.get(key) ?? []).map(({ range, method, end }) => ({
+        range,
+        method,
+        outcome: end && outcomeOf(end.id),
+      }))
+      operands.push({ key, operand: group.operand, calls: group.calls, ranges, ...group.order })
     }
 
     const text = printModule({
@@ -1290,6 +1371,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         ...(prepared?.warnings ?? []),
         ...(overrides?.warnings ?? []),
         ...judged.warnings,
+        ...rangeWarnings,
         ...scan.files
           .filter((file) => file.fallbackTruncated)
           .map(

@@ -376,6 +376,8 @@ export const leavesOutNullDefault = (
 
 /** The key sets of one overload as the generator plans them: the names a call must pass, and those it may leave out. */
 export interface RoutineSignature {
+  /** The overload's `RoutineDescriptor.signature.id`: what a range of its key sets names (`CallRange.overload`) */
+  id: string
   /** Names the caller must pass: required members of `Args` (`''` is an unnamed argument) */
   required: string[]
   /** Members printed optional (`name?:`): a default value */
@@ -396,6 +398,23 @@ export interface CallSignature {
 }
 
 /**
+ * The key sets `K` with `lo <= K <= hi` a call may send that one overload of a function with several takes, past the
+ * bound the generator lists key sets to (`rangesOf`): the consumer matches a key set it has no call of its own for
+ * against them (`PickAll`), and the planner's answer for a key set of the range that reached `overload` answers for all.
+ */
+export interface CallRange {
+  lo: string[]
+  hi: string[]
+  /** The overload every key set of the range selects (`RoutineDescriptor.signature.id`) */
+  overload: string
+  /**
+   * The overload takes the range as the whole body of a POST (its lone unnamed json or jsonb parameter): PostgREST
+   * falls back to it only for a key set no overload takes by its names (`REST/Plan.hs` `findProc`)
+   */
+  bodyFallback: boolean
+}
+
+/**
  * The exposed overloads of every function by `relationKey(schema, function)`: the same names and optionality
  * `printDatabase` puts in `Args`, so the key sets the generator plans are the ones the consumer's `KeyMethods` looks up.
  */
@@ -405,6 +424,7 @@ export function routineSignatures(routines: RoutineDescriptors): Map<string, Rou
     const signatures = overloads
       .filter((r) => r.exposed)
       .map((r) => ({
+        id: r.signature.id,
         required: [...r.requiredKeys],
         optional: r.allowedKeys.filter((name) => !r.requiredKeys.includes(name)),
         body: r.transport.body === 'json' || r.transport.body === 'jsonb',

@@ -1,5 +1,5 @@
 import { FAILING_COVERAGE, ModuleGraph, scanFiles } from '../src'
-import { variantsOf } from '../src/generate/requests'
+import { inRange, rangesOf, variantsOf } from '../src/generate/requests'
 import { scan } from './helpers'
 
 // Round 54, the planning treatments of the keys of an rpc call (`argumentKeys`, `variantsOf`) of the function with two
@@ -8,7 +8,12 @@ import { scan } from './helpers'
 // strict consumer's key set. F6: the held omissions charge the families no other treatment lists.
 
 const FUNCTION = 'polymorphic_function_with_named_and_unnamed_jsonb'
-const sig = (required: string[], optional: string[], body = false) => ({ required, optional, body })
+const sig = (required: string[], optional: string[], body = false) => ({
+  id: JSON.stringify([required, optional, body]),
+  required,
+  optional,
+  body,
+})
 const OVERLOADS = [sig(['n'], []), sig([''], [], true)]
 
 type Result = ReturnType<typeof scan>
@@ -48,8 +53,13 @@ function plan(body: string[], walked = true) {
   const r = scanFiles(walked ? files : files.slice(0, 1), { modules })
   const target = r.selects.map((s) => s.target).find((t) => t.kind === 'f')
   if (target?.kind !== 'f') throw new Error('no rpc call was planned')
-  const variants = variantsOf(target.keys, OVERLOADS, target.maybe, target.prior)
-  return { r, target, sets: variants.map((v) => v.keys.join(',')) }
+  const variants = variantsOf(target.keys, OVERLOADS, target.maybe)
+  const sets = variants.map((v) => v.keys.join(','))
+  const ranges = rangesOf(target.keys, OVERLOADS, target.maybe ?? [], target.method)
+  // round 56: a key set is planned on its own or lies in a range of its overload (`rangesOf`)
+  const covers = (keys: string): boolean =>
+    sets.includes(keys) || ranges.some((range) => inRange(keys.split(','), range))
+  return { r, target, covers }
 }
 
 const call = (args: string): string => `await supabase.rpc('${FUNCTION}', ${args})`
@@ -72,11 +82,11 @@ describe('F5A: optional values a namespace or an import resolves, next to a held
     ['a named import', ["import { low, high } from './fields'"], 'low', 'high'],
   ])('plans the set that sends a and omits b and g for %s', (_what, imports, lo, hi) => {
     for (const walked of [true, false]) {
-      const { r, sets } = plan(
+      const { r, covers } = plan(
         [...imports, ...HOLDER, call(`{ a: holder.a, b: ${lo}, c, d, e, f, g: ${hi}, h }`)],
         walked
       )
-      expect(sets).toContain(['a', 'c', 'd', 'e', 'f', 'h'].join(','))
+      expect(covers(['a', 'c', 'd', 'e', 'f', 'h'].join(','))).toBe(true)
       expect(failing(r)).toEqual([])
       // the holder is read again
       expect(escaped(r).length).toBeGreaterThan(0)
@@ -86,13 +96,13 @@ describe('F5A: optional values a namespace or an import resolves, next to a held
 
 describe('F5B: a toJSON a prototype of a prototype holds', () => {
   it('plans the set that sends a while the held members b and g vary, and warns', () => {
-    const { r, sets } = plan([
+    const { r, covers } = plan([
       'const pair = { b, g }',
       call(
         '{ a: { __proto__: { __proto__: { toJSON() { return 1 } } } }, b: pair.b, c, d, e, f, g: pair.g, h }'
       ),
     ])
-    expect(sets).toContain(['a', 'c', 'd', 'e', 'f', 'h'].join(','))
+    expect(covers(['a', 'c', 'd', 'e', 'f', 'h'].join(','))).toBe(true)
     expect(failing(r)).toEqual([])
     expect(escaped(r)).toEqual([7])
   })
@@ -100,13 +110,13 @@ describe('F5B: a toJSON a prototype of a prototype holds', () => {
 
 describe('F6: the held omissions charge the families no other treatment lists', () => {
   it('plans the set that omits b and g next to an annotated held value', () => {
-    const { r, sets } = plan([
+    const { r, covers } = plan([
       'const holder = { a: d, b, c, d }',
       'const hidden: { e: number } = { e }',
       'console.log(hidden)',
       call('{ a: holder.a, b: holder.b, c: holder.c, d: holder.d, e: hidden.e, f, g, h, i, j, k }'),
     ])
-    expect(sets).toContain(['a', 'c', 'd', 'e', 'f', 'h', 'i', 'j', 'k'].join(','))
+    expect(covers(['a', 'c', 'd', 'e', 'f', 'h', 'i', 'j', 'k'].join(','))).toBe(true)
     expect(failing(r)).toEqual([])
     expect(escaped(r).length).toBeGreaterThan(0)
   })
