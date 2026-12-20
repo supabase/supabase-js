@@ -165,9 +165,11 @@ export interface CallVariant {
  * false); a call that sends some of the later ones and leaves out two or more of the others is not planned.
  *
  * Where that bound is reached, the sets are also the ones planned with only the keys of a treatment of `prior` varying, the
- * others sent (what a member read out of a held object, or a value with a `toJSON`, was planned as before round 43), so
- * such a key that is now a maybe-key does not displace the sets an established strict consumer needs. The keys of a
- * treatment vary independently of one another, as `maybe` does. Precision loss: those treatments are planned though the
+ * others sent (`Sent.prior`: what a member read out of a held object, or a value with a `toJSON`, was planned as before
+ * round 43, and the data properties of an object whose accessor withholds its proof), so such a key that is now a
+ * maybe-key does not displace the sets an established strict consumer needs. The keys of a treatment vary independently of
+ * one another, as `maybe` does, and each treatment is bounded as `maybe` is (at most `MAX_MAYBE_KEYS + 1` varying keys are
+ * all listed, so the treatments add at most a few enumerations). Precision loss: those treatments are planned though the
  * key may be absent, and only at the bound (a prior key never makes a set that is listed less complete).
  */
 function serializedKeySets(
