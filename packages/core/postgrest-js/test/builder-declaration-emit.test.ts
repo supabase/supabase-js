@@ -147,9 +147,9 @@ describe('builders returned from exported functions survive declaration emit', (
     const rpc = 'import("../../../src/types/planner/rpc")'
     // a read builder
     expect(flat).toContain(`${lookup}.RB<SupabaseDatabase, "public", "users", "username, status">`)
-    // a write builder, reselected
+    // a write builder, reselected: the statement it answers the row of is part of the type
     expect(flat).toContain(
-      `${lookup}.Reselect<${lookup}.WB<SupabaseDatabase, "public", "users">, "username">`
+      `${lookup}.Reselect<${lookup}.WB<SupabaseDatabase, "public", "users", "insert">, "username">`
     )
     // a read builder, reselected
     expect(flat).toContain(

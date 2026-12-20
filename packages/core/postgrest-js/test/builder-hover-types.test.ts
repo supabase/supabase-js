@@ -82,7 +82,7 @@ const cases: { name: string; expression: string; member: string; builder: string
     name: 'reselect',
     expression: `postgrest.from('users').insert({ username: 'x' }).select('username')`,
     member: 'select',
-    builder: 'Reselect<WB<SupabaseDatabase, "public", "users">, "username">',
+    builder: 'Reselect<WB<SupabaseDatabase, "public", "users", "insert">, "username">',
   },
   {
     name: 'reselectRead',
@@ -277,14 +277,19 @@ describe('builder hovers are compact', () => {
     expect(text).not.toMatch(/Insert: \{|Update: \{|Relationships:/)
   })
 
-  test.each(['insert', 'update', 'upsert'])('%s result is the compact write builder', (name) => {
+  // the statement parameter is the statement whose row the write answers: an upsert answers the row of either
+  test.each([
+    ['insert', '"insert"'],
+    ['update', '"update"'],
+    ['upsert', '"insert" | "update"'],
+  ])('%s result is the compact write builder', (name, statement) => {
     expect(variableHoverOf(cases.find((x) => x.name === name)!)).toContain(
-      `const ${name}Q: PostgrestFilterBuilder<WB<SupabaseDatabase, "public", "users">`
+      `const ${name}Q: PostgrestFilterBuilder<WB<SupabaseDatabase, "public", "users", ${statement}>`
     )
   })
 
   test.each([
-    ['reselect', 'Reselect<WB<SupabaseDatabase, "public", "users">, "username">'],
+    ['reselect', 'Reselect<WB<SupabaseDatabase, "public", "users", "insert">, "username">'],
     ['reselectRead', 'Reselect<RB<SupabaseDatabase, "public", "users", "username">, "status">'],
     ['rpc', 'RpcB<SupabaseDatabase, "public", "function_returning_set_of_rows", {}, {}>'],
     [
