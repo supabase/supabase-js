@@ -130,7 +130,7 @@ const byId = (a: { id: string }, b: { id: string }): number =>
 export type Signatures = ReadonlyMap<string, readonly RoutineSignature[]>
 
 /** At most this many optional keys of a function with several overloads are enumerated: the consumer treats more as dynamic. */
-const MAX_MAYBE_KEYS = 6
+export const MAX_MAYBE_KEYS = 6
 
 /** The sorted key sets of every subset of `optional` added to `required`. */
 function subsetsOf(required: readonly string[], optional: readonly string[]): string[][] {
