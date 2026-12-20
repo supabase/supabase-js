@@ -81,7 +81,7 @@ type Root =
       names: string[] | undefined
       keys: string[] | null
       maybe: string[]
-      prior?: string[][]
+      prior?: Sent['prior']
       methods: RpcMethod[]
       head?: true
       sent?: 'GET' | 'HEAD'
@@ -1114,7 +1114,9 @@ export class FileScanner {
           function: fn,
           keys: root.keys ? [...root.keys] : null,
           ...(root.maybe.length > 0 ? { maybe: [...root.maybe] } : {}),
-          ...(root.prior ? { prior: root.prior.map((p) => [...p]) } : {}),
+          ...(root.prior
+            ? { prior: root.prior.map((p) => ({ keys: [...p.keys], maybe: [...p.maybe] })) }
+            : {}),
           method,
         })
       )

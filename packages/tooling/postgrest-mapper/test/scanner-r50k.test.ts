@@ -44,6 +44,7 @@ const call = (args: string): string => `await supabase.rpc('${FUNCTION}', ${args
 describe('F2: the sets a strict consumer reads that an earlier treatment planned', () => {
   // the consumer's key set when `b` and `g` are absent
   const STRICT = ['a', 'c', 'd', 'e', 'f', 'h']
+  const ALL = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 
   it('plans the set that sends one of three held keys (annotated holder, base fbd5acfa)', () => {
     const { sets } = plan(
@@ -60,14 +61,17 @@ describe('F2: the sets a strict consumer reads that an earlier treatment planned
     expect(sets).toContain(STRICT.join(','))
     // the object proves nothing, so it grades every key as maybe-sent; the literal is planned as sent (`prior`)
     expect(target.maybe).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
-    expect(target.prior).toContainEqual(['b', 'c', 'd', 'e', 'f', 'g', 'h'])
+    expect(target.prior).toContainEqual({ keys: ALL, maybe: ['b', 'c', 'd', 'e', 'f', 'g', 'h'] })
   })
 
   it('plans it for an object with a prototype setter, and keeps the prototype key', () => {
     const { sets, target } = plan(call('{ __proto__: null, a: 1, b, c, d, e: 1, f, g, h }'))
     expect(sets).toContain(['__proto__', ...STRICT].join(','))
     expect(target.maybe).toEqual(['__proto__', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
-    expect(target.prior).toContainEqual(['__proto__', 'b', 'c', 'd', 'f', 'g', 'h'])
+    expect(target.prior).toContainEqual({
+      keys: ['__proto__', ...ALL],
+      maybe: ['__proto__', 'b', 'c', 'd', 'f', 'g', 'h'],
+    })
   })
 
   it('plans an object with a method like one with a getter (control)', () => {
