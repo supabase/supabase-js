@@ -28,6 +28,7 @@ import {
   classify,
   explainUnresolved,
   exportAlternatives,
+  exportsNamed,
   followConst,
   isPrimitive,
   isUndefinedLiteral,
@@ -44,6 +45,7 @@ import {
   union,
   unwrapReceiver,
   writtenKey,
+  writtenValue,
   type Access,
   type Reach,
   type Sent,
@@ -694,55 +696,6 @@ function optionsEvidence(
 }
 
 /**
- * What a value was written as, for discovery: where `followConst` follows (an annotated `const` too), and from a name it
- * does not follow (one that is destructured, or a `let`) what it was given (`Binding.source`), and from a numeric
- * index (a tuple's element, `const [read] = [true]`: no key `followConst` follows) the element of the array it reads,
- * whether or not anything proves it still holds that. A candidate, never a proof. Precision loss: an index past a spread,
- * a hole or an array that is no literal ends the walk at the member, which is no candidate.
- */
-function writtenValue(
-  node: Node,
-  scope: Scope,
-  seen = new Set<Binding | Node>()
-): { node: Node; scope: Scope } {
-  let end = followConst(node, scope, new Set(), true)
-  for (;;) {
-    let next: { node: Node; scope: Scope } | undefined
-    if (end.node.type === 'Identifier') {
-      const b = end.scope.resolve(end.node.name)
-      if (b?.source && !seen.has(b)) {
-        seen.add(b)
-        next = { node: b.source, scope: b.scope }
-      }
-    } else if (end.node.type === 'MemberExpression' && !seen.has(end.node)) {
-      seen.add(end.node)
-      next = writtenElement(end.node, end.scope, seen)
-    }
-    if (!next) return end
-    end = followConst(next.node, next.scope, new Set(), true)
-  }
-}
-
-/** The element `array[i]` reads when `array` is written as an array literal and nothing before `i` shifts the index. */
-function writtenElement(
-  member: Node,
-  scope: Scope,
-  seen: Set<Binding | Node>
-): { node: Node; scope: Scope } | undefined {
-  const index = (member.property as Node).value
-  if (!member.computed || typeof index !== 'number' || !Number.isInteger(index) || index < 0) {
-    return undefined
-  }
-  const array = writtenValue(member.object as Node, scope, seen)
-  if (array.node.type !== 'ArrayExpression') return undefined
-  const elements = array.node.elements as (Node | null)[]
-  const element = elements[index]
-  return element && !elements.slice(0, index + 1).some((e) => e?.type === 'SpreadElement')
-    ? { node: element, scope: array.scope }
-    : undefined
-}
-
-/**
  * Whether a select may name an embed: it has a `(` (an embed, but an aggregate or a cast too) or it does not resolve
  * (`undefined`). A column that is not a constant can reach an embedded relation only through such a select; `*` holds
  * none (on an rpc or a mutation builder it is the select that `.select(q)` has yet to set).
@@ -1031,8 +984,9 @@ export class FileScanner {
    * The exports a member of a namespace import names (`db.base` of `import * as db from './base'`), resolved through the
    * module graph as a named import is: a `const` with an initializer the scanner follows. The name of an export is what
    * the member says, written inline or through a key that resolves to strings, proven or not (`memberKeys`, the candidate
-   * discovery reads for a value too): withholding the proof of a key (a typed `const`, a parameter of a literal type, a
-   * constant of another module) never loses an export it names, and a key that names several keeps each that is one.
+   * discovery reads for a value too, a `let`, a destructured name or a finite annotated `const` among them): withholding
+   * the proof of a key (a typed `const`, a parameter of a literal type, a constant of another module) never loses an
+   * export it names, and a key that names several keeps each that is one.
    * `unproven` is that key when it is not proven (`provenString`): the use warns at it (`holdsKey`), apart from the proof
    * of the builder the export is. Precision loss: exports that are builders of different requests, or of different
    * schemas or methods, are followed as none (`joinChains`: the key warns), and a namespace member is not traced as a
@@ -1049,7 +1003,7 @@ export class FileScanner {
     if (object.type !== 'Identifier') return undefined
     const namespace = scope.resolve(object.name)?.namespace
     if (namespace === undefined) return undefined
-    const bindings = memberKeys(member, scope)
+    const bindings = memberKeys(member, scope, undefined, true)
       .map((key) => scope.host?.exportOf(namespace, key))
       .filter((b): b is Binding => !!b?.init && (!b.annotated || this.isUnwalked(b)))
     if (bindings.length === 0) return undefined
@@ -1325,7 +1279,7 @@ export class FileScanner {
       // not where an export is no string: the select does not resolve, which is a finding of its own
       if (
         node.type === 'MemberExpression' &&
-        (this.namespaceMember(node, s)?.bindings.length ?? 0) > 1 &&
+        exportsNamed(node, s, active, true).length > 1 &&
         selectValues(node, s, active) !== undefined
       ) {
         return {
@@ -2043,7 +1997,7 @@ export class FileScanner {
         constant: false,
       }
     }
-    const { node, scope: s } = classify(arg, scope, this.access)
+    const { node, scope: s } = classify(arg, scope, this.access, true)
     // only a key written as an inline string literal is a name (`writtenKey`: the object-key grammar); precision loss: a
     // key that a constant names (`[k]` of `const k = 'a.b'`) is no constant here
     const constant = (node.properties as Node[]).every(
