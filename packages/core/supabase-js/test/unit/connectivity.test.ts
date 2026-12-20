@@ -688,4 +688,43 @@ describe('Shared connectivity signal', () => {
       await client.realtime.disconnect()
     }
   })
+
+  it('defers reconnect if external store goes offline while reconnect auth is pending', async () => {
+    let externalStatus: 'online' | 'offline' = 'online'
+    let resolveAuth!: (token: string | null) => void
+    const accessToken = jest.fn(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveAuth = resolve
+        })
+    )
+    const client = createClient('https://example.supabase.co', 'anon-key', {
+      auth: { autoRefreshToken: false, persistSession: false },
+      accessToken,
+      connectivity: {
+        getSnapshot: () => externalStatus,
+        subscribe: () => () => {},
+      },
+    })
+
+    try {
+      const socket = (client.realtime as any).socketAdapter.getSocket()
+      const transportConnectSpy = jest
+        .spyOn(socket, 'transportConnect')
+        .mockImplementation(() => {})
+      const pendingSetAuth = client.realtime.setAuth()
+      const reconnectPromise = (client.realtime as any)._reconnectAuth().then(() => {
+        socket.connect()
+      })
+      await Promise.resolve()
+      externalStatus = 'offline'
+      resolveAuth('late-token')
+      await pendingSetAuth
+      await reconnectPromise
+      expect(transportConnectSpy).not.toHaveBeenCalled()
+      expect((client.realtime as any)._pendingOnlineReconnect).toBe(true)
+    } finally {
+      await client.realtime.disconnect()
+    }
+  })
 })

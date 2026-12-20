@@ -320,6 +320,10 @@ export default class RealtimeClient {
       if (this._manuallyDisconnected) {
         return
       }
+      if (this._isOffline()) {
+        this._pendingOnlineReconnect = true
+        return
+      }
       return originalSocketConnect(...args)
     }
     this.httpEndpoint = httpEndpointURL(endPoint)
