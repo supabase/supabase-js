@@ -577,12 +577,14 @@ export default class RealtimeClient {
 
     try {
       const resolveAuth = async () => {
+        let waitedForAuth = false
         while (true) {
           const pending = this._authPromise
           if (!pending) break
+          waitedForAuth = true
           await pending.catch(() => {})
         }
-        if (this.accessToken) {
+        if (this.accessToken && !waitedForAuth) {
           await this.setAuth().catch(() => {})
           while (true) {
             const pending = this._authPromise

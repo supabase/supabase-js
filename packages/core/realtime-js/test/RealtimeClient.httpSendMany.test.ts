@@ -237,4 +237,32 @@ describe('RealtimeClient.httpSendMany', () => {
     expect(fetchStub.mock.calls[0][0]).toBe('https://example.supabase.co/realtime/v1/api/broadcast')
     expect(client.httpEndpoint).toBe(beforeHttpEndpoint)
   })
+
+  test('reuses an in-flight accessToken refresh across concurrent httpSendMany calls', async () => {
+    let resolveToken!: (token: string | null) => void
+    const accessToken = vi.fn().mockImplementation(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveToken = resolve
+        })
+    )
+    const fetchStub = vi.fn().mockImplementation(() => Promise.resolve(createMockResponse(202)))
+    const client = new RealtimeClient('https://example.supabase.co/realtime/v1', {
+      params: { apikey: 'anon-key' },
+      accessToken,
+      fetch: fetchStub,
+    })
+
+    const first = client.httpSendMany([{ topic: 'room', event: 'msg', payload: { idx: 1 } }])
+    const second = client.httpSendMany([{ topic: 'room', event: 'msg', payload: { idx: 2 } }])
+
+    await Promise.resolve()
+    resolveToken('shared-token')
+    await Promise.all([first, second])
+
+    expect(accessToken).toHaveBeenCalledTimes(1)
+    expect(fetchStub).toHaveBeenCalledTimes(2)
+    expect(fetchStub.mock.calls[0][1].headers.Authorization).toBe('Bearer shared-token')
+    expect(fetchStub.mock.calls[1][1].headers.Authorization).toBe('Bearer shared-token')
+  })
 })
