@@ -517,7 +517,8 @@ describe('operands', () => {
         .order('b3', { referencedTable: 'e', ...NONE })
         .order('c1', { referencedTable: 'e', ...rest })
     `)
-    // `...rest` has keys the scan can't see: it may overwrite the table, as before
+    // `...rest` has keys the scan can't see: it may overwrite the table, as before; the table written before it is
+    // kept beside the root (conf65 F12)
     expect(operands(r)).toEqual([
       'r|*|t|a, e(id), f(id)|e#a1',
       'r|*|t|a, e(id), f(id)|e#a2',
@@ -525,6 +526,7 @@ describe('operands', () => {
       'r|*|t|a, e(id), f(id)|f#b1',
       'r|*|t|a, e(id), f(id)|f#b2',
       'r|*|t|a, e(id), f(id)|b3',
+      'r|*|t|a, e(id), f(id)|e#c1',
       'r|*|t|a, e(id), f(id)|c1',
       'r|*|t|a, e(id), f(id)|@e',
       'r|*|t|a, e(id), f(id)|@f',
@@ -557,10 +559,12 @@ describe('operands', () => {
         .order('y', { ...rest, referencedTable: 'e' })
         .order('z', { referencedTable: 'e', ...rest })
     `)
-    // the last write wins, as at run time: `...rest` after `referencedTable` may overwrite it
+    // the last write wins, as at run time: `...rest` after `referencedTable` may overwrite it, and may not (conf65
+    // F12: the recovered table stays beside the root)
     expect(operands(r)).toEqual([
       'r|*|t|a, e(id)|e#x',
       'r|*|t|a, e(id)|e#y',
+      'r|*|t|a, e(id)|e#z',
       'r|*|t|a, e(id)|z',
       'r|*|t|a, e(id)|@e',
     ])

@@ -15,6 +15,7 @@ import {
   FALLBACK_PAIR_LIMIT,
   MATCH_METHOD_SET,
   MAX_CALL_REQUESTS,
+  MAX_RESOLVED_VALUES,
   MUTATION_METHODS,
   NOT_A_CLIENT,
   NOT_A_CLIENT_NAMESPACED,
@@ -28,6 +29,7 @@ import {
   classify,
   alternativeStrings,
   discover,
+  discoverMember,
   discoverStrings,
   explainUnresolved,
   isPrimitive,
@@ -45,8 +47,10 @@ import {
   writtenKey,
   type Access,
   type Alternative,
+  type Classified,
   type Discovery,
   type Gap,
+  type Key,
   type Reach,
   type Sent,
 } from './resolve'
@@ -106,10 +110,10 @@ function sendsHead(root: Extract<Root, { type: 'function' }>): boolean {
 /**
  * What a builder chain looks like at one point, mirroring the builder's type state: the schema (`undefined`: no
  * `.schema()` call, so the default schema; `'unresolved'`: a `.schema()` whose argument does not resolve, so any exposed
- * schema), what `.from()` / `.rpc()` named, and the select the builder carries.
+ * schema; `'exposed'`: one that may name a schema besides those it finds, where no exposed schemas are known), what `.from()` / `.rpc()` named, and the select the builder carries.
  */
 interface Chain {
-  schemas: string[] | 'unresolved' | undefined
+  schemas: string[] | 'unresolved' | 'exposed' | undefined
   root: Root | undefined
   /** the current select: `['*']` until a `.select(q)`; `undefined` when it doesn't resolve */
   select: string[] | undefined
@@ -147,11 +151,13 @@ interface Selection {
   complete: boolean
   unresolved: boolean
   found: Discovery
+  /** The grade of the argument, of this discovery (`classify`) */
+  classified: Classified
   /** What each alternative selects, `undefined` where it does not resolve */
   parts: { alt: Alternative; values: string[] | undefined }[]
 }
 
-function selectValues(arg: Node, scope: Scope): Selection {
+function selectValues(arg: Node, scope: Scope, access: Access): Selection {
   const found = discover(arg, scope)
   const state = { complete: found.complete }
   const parts = found.alternatives.map((alt) => {
@@ -167,7 +173,8 @@ function selectValues(arg: Node, scope: Scope): Selection {
   const resolved = parts.flatMap((p) => (p.values ? [p.values] : []))
   const values = resolved.length > 0 ? union(resolved) : undefined
   const unresolved = values === undefined || resolved.length < parts.length
-  return { values, complete: state.complete && !unresolved, unresolved, found, parts }
+  const classified = classify(arg, scope, access, found)
+  return { values, complete: state.complete && !unresolved, unresolved, found, classified, parts }
 }
 
 const EMPTY: Chain = { schemas: undefined, root: undefined, select: ['*'], request: undefined }
@@ -716,77 +723,131 @@ type RefTable =
   | { tables: string[]; root: boolean; partial: boolean }
 
 /**
- * The `referencedTable` (or deprecated `foreignTable`) option of a call: every table discovery finds is a candidate
- * (`partial`: the walk is incomplete, so another may be named).
+ * The `referencedTable` (or deprecated `foreignTable`) option of a call, read out of every object the options may be
+ * (`discoverMember`): the SDK reads `referencedTable`, and `foreignTable` where that is `undefined`, so each object that
+ * leaves the first unset is read for the second. Every table discovery finds is a candidate (`partial`: the walk is
+ * incomplete, so another may be named), kept beside the root where an object names none or may name any (`unknown`).
  */
 function refTableOf(options: Node | undefined, scope: Scope, access: Access): RefTable {
   if (!options || provenUndefined(options, scope, access)) return { none: true }
-  for (const name of ['referencedTable', 'foreignTable']) {
+  const bags = discover(options, scope)
+  const tables = new Set<string>()
+  // an object discovery lost a value of may name any table
+  let unknown = bags.lost
+  let root = false
+  let partial = !bags.complete
+  let unresolved = false
+  /** Reads `name` out of one object, the tables it names collected: whether it may be `undefined` there */
+  const unset = (bag: Alternative, name: string): boolean => {
     // the candidates: what is written, whatever the object has become (`tableStable` asks whether it is proven)
     const read = propertyRead(options, name)
-    const found = discover(read, scope)
-    // an object discovery does not read into, or one it lost a value of, may name any table
-    if (found.lost || found.alternatives.some((a) => !a.absent && a.node === read))
-      return { unknown: true }
-    const named = found.alternatives.filter(
-      (a) => !a.absent && !isUndefinedLiteral(a.node, a.scope)
-    )
-    if (named.length === 0) continue
+    const found = discoverMember(bag, name, read, bags.budget)
     const state = { complete: found.complete }
-    const parts: string[][] = []
-    for (const alt of named) {
-      const strings = alternativeStrings(alt, new Set(), state, found.budget)
-      if (strings) parts.push(strings)
-      else state.complete = false
+    // an object discovery does not read into, or one it lost a value of, may name any table
+    if (found.lost) unknown = true
+    let none = false
+    for (const alt of found.alternatives) {
+      if (alt.absent || isUndefinedLiteral(alt.node, alt.scope)) none = true
+      else if (alt.node === read) unknown = true
+      else {
+        const strings = alternativeStrings(alt, new Set(), state, found.budget)
+        if (!strings) unresolved = true
+        // the runtime prefixes only a truthy table: '' sends the filter unprefixed, to the root, as an absent one does
+        for (const t of strings ?? []) {
+          if (t === '') root = true
+          else tables.add(t)
+        }
+      }
     }
-    const values = union(parts) ?? []
-    if (values.length === 0) return { unresolved: true }
-    // the runtime prefixes only a truthy table: '' sends the filter unprefixed, to the root, as an absent one does
-    const tables = values.filter((t) => t !== '')
-    if (tables.length === 0) return { none: true }
-    const root = tables.length < values.length || named.length < found.alternatives.length
-    return { tables, root, partial: !state.complete }
+    if (!state.complete) partial = true
+    return none
   }
-  return { none: true }
+  for (const bag of bags.alternatives) {
+    if (bag.absent || isUndefinedLiteral(bag.node, bag.scope)) root = true
+    else if (unset(bag, 'referencedTable') && unset(bag, 'foreignTable')) root = true
+  }
+  if (tables.size > MAX_RESOLVED_VALUES) return { unresolved: true }
+  if (tables.size === 0)
+    return unknown ? { unknown: true } : unresolved ? { unresolved: true } : { none: true }
+  // options that may name any table keep the column on the root, as unknown ones do, beside the tables they may name
+  return { tables: [...tables], root: root || unknown, partial: partial || unknown || unresolved }
 }
 
-/** The column of one condition of an `or([...])` tree: what it reads (`node`, in `scope`) and its candidates. */
+/** The column of one condition of an `or([...])` tree (`treeColumns`). */
 interface TreeColumn {
+  /** Where the condition writes it: the value of its last `column` property, or the condition */
   node: Node
   scope: Scope
+  /** The column's discovery, read out of the containers of the tree: what holds them is kept (`classify`) */
+  found: Discovery
   values: string[]
+  /** The column and every container it is read out of are all their values, none lost */
   complete: boolean
 }
 
-/**
- * The column of every condition in an `or([...])` tree, over every value each part may be (`discover`): an array of
- * conditions, `{ and: [...] }` / `{ or: [...] }` groups and `{ not: ... }` objects, each projected as a member is
- * (`propertyRead`). Every column a condition may name is a candidate (`discoverStrings`). Precision loss: a column with
- * no candidate at all, a spread and a part discovery does not see (a call, a parameter) are skipped, as an
- * `or(filters)` is no tree.
- */
-function treeColumns(
-  node: Node,
-  scope: Scope,
-  out: TreeColumn[] = [],
-  seen = new Set<Node>()
-): TreeColumn[] {
-  for (const { node: n, scope: s, absent } of discover(node, scope).alternatives) {
-    // an array that holds itself has no end
-    if (absent || seen.has(n)) continue
-    seen.add(n)
-    if (n.type === 'ArrayExpression') {
-      for (const e of n.elements as (Node | null)[]) {
-        if (e && e.type !== 'SpreadElement') treeColumns(e, s, out, seen)
-      }
-    } else if (n.type === 'ObjectExpression') {
-      for (const key of ['and', 'or', 'not']) treeColumns(propertyRead(n, key), s, out, seen)
-      const column = propertyRead(n, 'column')
-      const found = discoverStrings(column, s)
-      if (found.values.length > 0) out.push({ node: column, scope: s, ...found })
-    }
+/** Where a condition object writes its column (`TreeColumn.node`): a location, read off the syntax. */
+function columnAt(condition: Node, scope: Scope): Node {
+  const properties = condition.properties as Node[]
+  for (let i = properties.length - 1; i >= 0; i--) {
+    const p = properties[i]!
+    if (p.type === 'Property' && writtenKey(p, scope) === 'column') return p.value as Node
   }
-  return out
+  return condition
+}
+
+/**
+ * The column of every condition in an `or([...])` tree, over every value each part may be: the tree's discovery, and
+ * every element of an array of conditions, `{ and: [...] }` / `{ or: [...] }` group and `{ not: ... }` object read out
+ * of the alternative it is in (`discoverMember`), so that a column keeps what holds the containers it is read out of and
+ * their uncertainty (`complete`). Every column a condition may name is a candidate. `lost` where a value written into
+ * the tree is dropped before any column of it is located: the use of the tree warns. Precision loss: a column with no
+ * candidate at all, a spread and a part discovery does not see (a call, a parameter) are skipped, as an `or(filters)` is
+ * no tree.
+ */
+function treeColumns(tree: Node, scope: Scope): { columns: TreeColumn[]; lost: boolean } {
+  const top = discover(tree, scope)
+  const columns: TreeColumn[] = []
+  const seen = new Set<Node>()
+  let lost = false
+  // the columns located in the parts of one container, which is whole when it and those it is read out of are
+  const visit = (parts: Discovery, outer: boolean): number => {
+    const whole = outer && parts.complete && !parts.lost
+    let located = 0
+    for (const alt of parts.alternatives) {
+      const n = alt.node
+      // an array that holds itself has no end
+      if (alt.absent || seen.has(n)) continue
+      seen.add(n)
+      if (n.type === 'ArrayExpression') {
+        ;(n.elements as (Node | null)[]).forEach((e, i) => {
+          if (e && e.type !== 'SpreadElement')
+            located += visit(discoverMember(alt, i, e, top.budget), whole)
+        })
+      } else if (n.type === 'ObjectExpression') {
+        for (const key of ['and', 'or', 'not'])
+          located += visit(discoverMember(alt, key, propertyRead(n, key), top.budget), whole)
+        const found = discoverMember(alt, 'column', propertyRead(n, 'column'), top.budget)
+        const state = { complete: whole && found.complete && !found.lost }
+        const parts: string[][] = []
+        for (const a of found.alternatives) {
+          const strings = a.absent ? undefined : alternativeStrings(a, new Set(), state, top.budget)
+          if (strings) parts.push(strings)
+          else state.complete = false
+        }
+        const values = union(parts) ?? []
+        if (values.length === 0) {
+          if (found.lost) lost = true
+          continue
+        }
+        columns.push({ node: columnAt(n, alt.scope), scope: alt.scope, found, values, ...state })
+        located++
+      }
+    }
+    if (parts.lost && located === 0) lost = true
+    return located
+  }
+  visit(top, true)
+  return { columns, lost }
 }
 
 // ---------------------------------------------------------------- per-file scan
@@ -952,7 +1013,7 @@ export class FileScanner {
     this.addCoverage(`unresolved-${what}`, this.locateNode(node), explainUnresolved(node, scope))
   }
 
-  private scopeOf(schemas: string[] | 'unresolved' | undefined): SchemaScope {
+  private scopeOf(schemas: Chain['schemas']): SchemaScope {
     if (Array.isArray(schemas)) return [...new Set(schemas)].sort()
     const { defaultSchema, exposedSchemas } = this.options
     if (schemas === undefined && defaultSchema !== undefined) return [defaultSchema]
@@ -975,7 +1036,10 @@ export class FileScanner {
           : rooted
               .slice(1)
               .reduce<Chain | undefined>((j, next) => j && joinChains(j, next), rooted[0])
-      if (!member.unproven || (rooted.length === 0 && chains.length > 0)) return chain ?? EMPTY
+      // exports that are no builder hold no request, unless the key lost a name it was written (`lost`): that one may be
+      // a builder
+      if (!member.unproven || (rooted.length === 0 && chains.length > 0 && !member.lost))
+        return chain ?? EMPTY
       // builders that are not one are followed by none, and the key warns for them as it does for a key that is not proven
       const held = this.holdsKey(
         member.unproven,
@@ -1048,7 +1112,7 @@ export class FileScanner {
   private namespaceMember(
     member: Node,
     scope: Scope
-  ): { bindings: Binding[]; unproven?: Node } | undefined {
+  ): { bindings: Binding[]; unproven?: Node; lost?: true } | undefined {
     const property = member.property as Node
     const written = staticKey(member)
     const object = unwrapReceiver(member.object as Node)
@@ -1068,8 +1132,12 @@ export class FileScanner {
       written === undefined && provenString(property, scope, this.access) === undefined
     // a key the program writes a name into that discovery drops (`lost`) may name a builder: it warns, never silently
     if (bindings.length === 0)
-      return unproven && found.lost ? { bindings, unproven: property } : undefined
-    return { bindings, ...(unproven ? { unproven: property } : {}) }
+      return unproven && found.lost ? { bindings, unproven: property, lost: true } : undefined
+    return {
+      bindings,
+      ...(unproven ? { unproven: property } : {}),
+      ...(unproven && found.lost ? { lost: true as const } : {}),
+    }
   }
 
   /**
@@ -1141,9 +1209,14 @@ export class FileScanner {
         if (!args[0]) return { ...recv, schemas: undefined }
         // every candidate is planned, as for `from`; one that may be another warns (`holdsName`)
         const found = discoverStrings(args[0], scope)
+        // a name that may be another may be any exposed schema: those are planned beside the ones found (precision loss:
+        // where none are configured, the request is planned in every schema)
+        const exposed = this.options.exposedSchemas
+        const partial = exposed ? [...found.values, ...exposed] : 'exposed'
         return {
           ...recv,
-          schemas: found.values.length > 0 ? found.values : 'unresolved',
+          schemas:
+            found.values.length === 0 ? 'unresolved' : found.complete ? found.values : partial,
           held: this.holdsName(args[0], scope, 'schema name', recv.held, found),
         }
       }
@@ -1270,7 +1343,9 @@ export class FileScanner {
         // not graded by the select it may have lost (`WarnedRequests`)
         const arg = args[0]
         const kind =
-          arg && scope.file === this.fileName ? classify(arg, scope, this.access).kind : undefined
+          arg && scope.file === this.fileName
+            ? this.selection(arg, scope).classified.kind
+            : undefined
         if (arg && kind === 'changed') {
           this.warn(
             arg,
@@ -1279,12 +1354,12 @@ export class FileScanner {
           )
         }
         if (arg && scope.file === this.fileName) {
-          // a key warns where it is written beside a changed select, a cause of its own; an incomplete key leaves the
-          // failure of an alternative that does not resolve for any other reason (`independent`)
+          // a key warns where it is written beside a changed select, a cause of its own; every cause warns, and a gap no
+          // warning explains leaves the failure of the selection (`independent`)
           const unproven = this.unprovenSelect(arg, scope)
-          if (unproven && (kind !== 'changed' || unproven.at)) {
-            const by = unproven.independent ? undefined : request
-            this.warn(unproven.at ?? arg, by, unproven.reason, arg.start)
+          const by = unproven.independent ? undefined : request
+          for (const w of unproven.warnings) {
+            if (kind !== 'changed' || w.at) this.warn(w.at ?? arg, by, w.reason, arg.start)
           }
         }
         // each select the request has counts, the ones that follow a filter too: `decideWarnings` asks
@@ -1314,91 +1389,103 @@ export class FileScanner {
   }
 
   /**
-   * Why a select argument is planned where the proof of what it selects is withheld, in the first alternative (an arm of
-   * a conditional) that has such a reason; `selectValues` plans what the argument may be, this is where grading warns.
+   * Why a select argument is planned where the proof of what it selects is withheld, each cause graded together;
+   * `selectValues` plans what the argument may be, this is where grading warns.
    * - `undefined` that is not proven: the star is planned for it, and what the request selects is not seen. Not proven is a
    *   member of an object with a method (`opaque`), or an alias that is annotated (a candidate of discovery only);
    * - a string or list that an annotated alias was initialized with (`const columns: string = 'id'`): planned as written,
    *   the annotation is what the call is typed by;
-   * - a member of a namespace read through a key that names several exports: each is planned, which one is read is not
-   *   seen. The warning is at the key where it is written in this file.
+   * - a member of a namespace read through a key that names several exports, or that may hold a name the scanner does not
+   *   see: each export it finds is planned, which one is read is not seen. Each such key warns where it is written in
+   *   this file (at the argument otherwise).
    * Each is read off the one selection of the argument (`selection`): an alternative's path says whether an annotated
-   * alias was followed, its keys which computed keys selected it. A key that may hold a name the scanner does not see
-   * explains the gaps it leaves: another cause of an incomplete selection, an alternative that does not resolve or a gap
-   * elsewhere, is `independent`, and keeps its own failure (`recordSelect`).
+   * alias was followed, its keys which computed keys selected it, the gaps of the discovery which key left them. A gap no
+   * namespace key explains, or an alternative that does not resolve, is a cause of its own: `independent`, it keeps the
+   * failure of the selection (`recordSelect`) beside the warnings.
    */
   private unprovenSelect(
     arg: Node,
     scope: Scope
-  ): { reason: string; at?: Node; independent?: true } | undefined {
+  ): { warnings: { reason: string; at?: Node }[]; independent: boolean } {
     const selection = this.selection(arg, scope)
     const found = selection.found
-    const opaque = classify(arg, scope, this.access).kind === 'opaque'
+    const opaque = selection.classified.kind === 'opaque'
+    const warnings: { reason: string; at?: Node }[] = []
     for (const { alt, values } of selection.parts) {
       const annotated = alt.followed.some((b) => b.annotated)
       const unseen = alt.absent === true || isUndefinedLiteral(alt.node, alt.scope)
       // a member's `undefined` is unproven where the argument is (precision loss: an argument that is opaque for
       // another reason, a conditional, grades a member of a proven object as unproven too)
       if (unseen && (annotated || (alt.member && opaque))) {
-        return {
+        warnings.push({
           reason:
             'the select is `undefined` only as far as the scanner sees: its value is not proven (a member of an object with a method, or a typed constant), so the default star is planned and what the request selects is not seen',
-        }
+        })
+        break
       }
       // planning the initializer of an annotated alias must not silence the unresolved select it replaces: the call is
       // typed by the annotation (`string`), not by the initializer that is planned
       if (annotated && !unseen && values !== undefined) {
-        return {
+        warnings.push({
           reason:
             'the select is read through a constant with a type annotation: what it was initialized with is planned, which is not the type the call sees',
-        }
+        })
+        break
       }
     }
-    // not where an export is no string: the select does not resolve, which is a finding of its own
-    if (!selection.values) return undefined
-    for (const key of found.alternatives.flatMap((alt) => alt.keys)) {
+    // the namespace keys of the selection, each once: what they leave out is a gap at the key (`Gap.key`), or a name
+    // that is no export at the member they are written in
+    // (a key that names no export selects no alternative: it is known by its gap)
+    const keys = new Map<Node, { key: Key; namespace: string }>()
+    for (const key of [
+      ...found.alternatives.flatMap((alt) => alt.keys),
+      ...found.gaps.flatMap((g) => g.key ?? []),
+    ]) {
       const object =
         key.member.type === 'MemberExpression' ? unwrapValue(key.member.object as Node) : undefined
       const namespace =
         object?.type === 'Identifier' ? key.scope.resolve(object.name)?.namespace : undefined
-      if (namespace === undefined) continue
-      const at = key.scope.file === this.fileName ? { at: key.node } : {}
-      // how many exports the key names (precision loss: the key's strings are a discovery of the key of their own)
-      const names = discoverStrings(key.node, key.scope)
-      const exported = names.values.filter(
+      if (namespace !== undefined) keys.set(key.node, { key, namespace })
+    }
+    const explained = (g: Gap): boolean =>
+      [...keys.values()].some(
+        ({ key }) => g.key?.node === key.node || (g.node === key.member && !g.key && !g.binding)
+      )
+    const independent = selection.unresolved || !found.gaps.every(explained)
+    // not where an export is no string: the select does not resolve, which is a finding of its own
+    if (!selection.values) return { warnings, independent }
+    const warnedAt = new Set<Node | undefined>()
+    for (const { key, namespace } of keys.values()) {
+      const at = key.scope.file === this.fileName ? key.node : undefined
+      const exported = (key.names ?? []).filter(
         (n) => key.scope.host?.exportOf(namespace, n) !== undefined
       )
-      if (selection.complete && exported.length > 1) {
-        return {
-          reason:
-            'the select is read out of a namespace through a key that names several exports: each is planned as written, which one the key holds is not seen',
-          ...at,
-        }
-      }
       // a namespace key that may hold a name discovery does not see (a default, a variable written again): the exports
       // it does name are planned
-      if (!names.complete) {
-        // the gaps the key leaves are at its member or at the key (precision loss: so is the gap of an export that is
-        // written again, which the key's warning then explains)
-        const explained = (g: Gap): boolean => g.node === key.member || g.node === key.node
-        const independent = selection.unresolved || !found.gaps.every(explained)
-        return {
-          reason:
-            'the select is read out of a namespace through a key that may hold a name the scanner does not see: the exports it finds are planned, another may be read',
-          ...at,
-          ...(independent ? { independent: true as const } : {}),
-        }
+      const incomplete = found.gaps.some((g) => g.key?.node === key.node)
+      const reason = incomplete
+        ? 'the select is read out of a namespace through a key that may hold a name the scanner does not see: the exports it finds are planned, another may be read'
+        : selection.complete && exported.length > 1
+          ? 'the select is read out of a namespace through a key that names several exports: each is planned as written, which one the key holds is not seen'
+          : undefined
+      if (reason && !warnedAt.has(at)) {
+        warnedAt.add(at)
+        warnings.push({ reason, ...(at ? { at } : {}) })
       }
     }
     // a name with no initializer of its own (a `let`, a destructured name, a loop variable): what it was written as is
     // planned, which may not be the type the call sees (precision loss: a destructured `as const` element warns too)
-    if (selection.complete && found.alternatives.some((alt) => alt.followed.some((b) => !b.init))) {
-      return {
+    if (
+      warnings.length === 0 &&
+      selection.complete &&
+      found.alternatives.some((alt) => alt.followed.some((b) => !b.init))
+    ) {
+      warnings.push({
         reason:
           'the select is read through a variable with no constant initializer: what it was written as is planned, which may not be the type the call sees',
-      }
+      })
     }
-    return undefined
+    return { warnings, independent }
   }
 
   /**
@@ -2779,7 +2866,7 @@ export class FileScanner {
   private useName(
     type: 'relation' | 'function',
     name: string,
-    schemas: string[] | 'unresolved' | undefined,
+    schemas: Chain['schemas'],
     kind: 'r' | 'w' = 'r'
   ): void {
     const map = type === 'relation' ? this.relations : this.functions
@@ -2859,17 +2946,18 @@ export class FileScanner {
   private selection(arg: Node, scope: Scope): Selection {
     const cached = this.selections.get(arg)
     if (cached) return cached
-    const selection = selectValues(arg, scope)
+    const selection = selectValues(arg, scope, this.access)
     this.selections.set(arg, selection)
     return selection
   }
 
   private recordSelect(call: Node, args: Node[], recv: Chain, scope: Scope): void {
     const arg = args[0]
-    const bare = !arg || provenUndefined(arg, scope, this.access)
-    const walk = arg ? this.selection(arg, scope) : { values: ['*'], complete: true }
-    const values = walk.values
-    const at = bare ? this.locateCall(call) : this.locateNode(arg)
+    const walk = arg ? this.selection(arg, scope) : undefined
+    const c = walk?.classified
+    const bare = !c || (c.kind === 'literal' && isUndefinedLiteral(c.node, c.scope))
+    const values = walk ? walk.values : ['*']
+    const at = bare ? this.locateCall(call) : this.locateNode(arg!)
     const root = recv.root
     // a select that creates its request (a bare relation builder) is that request's call, as the chain takes it
     // (`apply`): what the request warned about before it (a held name) is graded against what this select records
@@ -2877,7 +2965,7 @@ export class FileScanner {
     if (root?.names) {
       if (!values) return this.unresolvedSelect(request, arg!, scope)
       // the candidates are planned; a selection they may not be is unresolved unless the request warns (`apply`)
-      if (!walk.complete) this.unresolvedSelect(request, arg!, scope)
+      if (walk && !walk.complete) this.unresolvedSelect(request, arg!, scope)
       const targets = this.targets(recv)
       const parts = [
         ['relations or functions', targets.length],
@@ -3016,20 +3104,33 @@ export class FileScanner {
     } else if (name === 'or' && columnIsRoot && args[0]) {
       // the structured form: the column of every condition of the tree. A string records nothing. A column that may
       // name another, or that something else holds, warns where it is written (or at the tree, read out of another
-      // module); its candidates are planned
+      // module), taking effect where the tree is evaluated for the call; its candidates are planned. A tree whose
+      // written value is lost before any column of it is located warns at the tree
       const at = this.locateNode(args[0])
-      for (const column of treeColumns(args[0], scope)) {
-        const changed = classify(column.node, column.scope, this.access).kind === 'changed'
+      const effect = this.effectOf(args[0])
+      const tree = treeColumns(args[0], scope)
+      for (const column of tree.columns) {
+        const changed =
+          classify(column.node, column.scope, this.access, column.found).kind === 'changed'
         if (!column.complete || changed) {
           this.warn(
             column.scope.file === this.fileName ? column.node : args[0],
             recv.request,
             changed
               ? 'a column of the tree may differ from what is written: it is read out of an object that something else holds, and the consumer looks up the column it sees'
-              : 'a column of the tree may be one the scanner does not see: the ones it finds are planned'
+              : 'a column of the tree may be one the scanner does not see: the ones it finds are planned',
+            effect
           )
         }
         for (const c of column.values) candidates.push({ operand: c, via: 'column', at })
+      }
+      if (tree.lost) {
+        this.warn(
+          args[0],
+          recv.request,
+          'the tree may hold a condition the scanner does not see: a value written into it is lost, and the columns it finds are planned',
+          effect
+        )
       }
     }
 

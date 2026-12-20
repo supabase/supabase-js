@@ -372,7 +372,8 @@ describe('F7: the uncertainty of a selection is that of the exports its discover
     const r = load({ 'columns.ts': COLUMNS }, walked)
     expect(failing(r)).toEqual([])
     expect(selects(r).sort()).toEqual(['r|*|users|*', 'r|*|users|status', 'r|*|users|username'])
-    expect(escaped(r)).toEqual([4])
+    // the typed `undefined` and the key that names several exports each warn (conf65 F9: every cause together)
+    expect(escaped(r)).toEqual([4, 4])
   })
 })
 

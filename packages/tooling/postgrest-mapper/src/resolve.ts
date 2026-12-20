@@ -52,6 +52,8 @@ export interface Key {
   node: Node
   scope: Scope
   member: Node
+  /** The names a member's key was found to hold (`select`): what a reader counts the exports it names by */
+  names?: string[]
 }
 
 /** One value a discovery finds an expression may have been written as (`discover`). */
@@ -906,19 +908,21 @@ export function discover(
 }
 
 /**
- * A property read out of an alternative a discovery found (`obj.name` of each object a tree may be), as the member would
- * read it there: the alternative's path, holders, keys, conditions and containers kept, its uncertainty that of the
- * parent's (a reader adds the parent's `complete` and `lost`). `member` is where the read is written.
+ * A property read out of an alternative a discovery found (`obj.name` of each object a tree may be, `arr[i]` of each
+ * array), as the member would read it there: the alternative's path, holders, keys, conditions and containers kept, its
+ * uncertainty that of the parent's (a reader adds the parent's `complete` and `lost`). `member` is where the read is
+ * written.
  */
 export function discoverMember(
   alt: Alternative,
-  name: string,
+  name: string | number,
   member: Node,
   budget: Budget = { left: MAX_DISCOVERY_STATES }
 ): Discovery {
+  const read = typeof name === 'number' ? { index: name } : { names: [name] }
   const s: State = {
     ...start(alt.node, alt.scope),
-    proj: [{ names: [name], member, scope: alt.scope, segment: [] }],
+    proj: [{ ...read, member, scope: alt.scope, segment: [] }],
     followed: alt.followed,
     segment: alt.bound,
     holders: alt.holders,
@@ -1151,7 +1155,7 @@ function select(s: State, active: Set<Binding>, budget: Budget, depth: number, o
     read = { index: property.value as number }
   } else {
     const found = discoverStrings(property, s.scope, new Set([...active, ...s.followed]), budget)
-    const k: Key = { node: property, scope: s.scope, member }
+    const k: Key = { node: property, scope: s.scope, member, names: found.values }
     keys = [...keys, k]
     if (found.lost) gap(out, 'unsupported', property, s.scope, { key: k })
     else if (!found.complete) gap(out, 'key', member, s.scope, { key: k })
