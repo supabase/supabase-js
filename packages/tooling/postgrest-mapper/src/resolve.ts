@@ -1,6 +1,7 @@
 import { visitorKeys } from 'oxc-parser'
 import { MAX_RESOLVED_VALUES } from './methods'
 import { COLUMN_LIST, LITERAL_TYPES, isNode, type Binding, type Node, type Scope } from './ast'
+import { MAX_MAYBE_KEYS } from './generate/requests'
 import type { KeyTreatment } from './types'
 
 /** `x as const`, `<const>x`: the assertion keeps the literal types of what it wraps. */
@@ -942,6 +943,11 @@ function presence(
  * unproven member copies as written, `base` a value read out of a held source sent for sure where the syntax shows the
  * source (a member or an alias, not a name read as it is: that was round 43), `held` one sent for sure wherever it is held
  * (the types the scanner does not see decide which). Each is kept: a strict consumer's key set that one planned stays.
+ *
+ * Invariant: finding out more about a value never moves a key out of the planning treatment that varies it. Planning
+ * reads serialization from syntax only (a function or a method is dropped, `dropped`; a `toJSON`, however it is reached,
+ * grades and warns), and `base` reads held sources of the file that writes the argument object only (what an import, an
+ * export or a namespace member reaches in another module grades and warns, and `held` alone fixes it).
  */
 type Treatment = 'now' | 'plan' | 'base' | 'held'
 
@@ -1024,7 +1030,7 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     const value =
       p.kind === 'init' && !p.method ? classify(p.value as Node, object.scope, access) : undefined
     const unsent = p.method === true || (value !== undefined && callable(value.node, value.scope))
-    // a function is dropped whatever it holds: the treatments of before round 43 did not read a `toJSON`
+    // a function is dropped whatever it holds; planning reads no `toJSON` (`Treatment`): the consumer's types send the key
     const dropped = p.method === true || (value !== undefined && FUNCTIONS.has(value.node.type))
     // an object with an accessor, a method or a prototype setter proves nothing (`isPlain`): it grades every key as a
     // maybe-key
@@ -1055,11 +1061,12 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     const numeric = isNumericKey(p)
     if (numeric) unstable ??= p.value as Node
     // the data properties an object that proves nothing writes are sent whatever its accessor does: a treatment plans them
-    // as written; only an object reached through a member is unproven for planning
+    // as written; only an object reached through a member is unproven for planning. `base` reads a value that ends in
+    // another module as `plan` does (`Treatment`)
     const planned = (treatment: Treatment): Presence => {
-      const v = unprovenMember
-        ? 'maybe'
-        : presence(value, treatment === 'plan' ? unsent : dropped, treatment)
+      const local = value?.scope.file === object.scope.file
+      const read = treatment === 'base' && !local ? 'plan' : treatment
+      const v = unprovenMember ? 'maybe' : presence(value, dropped, read)
       return numeric && v === 'sure' ? 'maybe' : v
     }
     // the last write of a key wins
@@ -1090,19 +1097,28 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
   const graded = treatment('now')
   // Which of the keys the consumer's types say are sure is not seen, so each planning treatment is kept. A held key (sent
   // in `held`, not in `plan`) may be optional where the others are not: each is also planned absent next to the keys
-  // `held` varies, the others sent. `held` lists the sets that send it, so an omission adds its own sets only, and they
-  // are planned where they fit the budget (precision loss: a strict consumer that omits a held key is planned for a few
-  // held keys only, and one that omits two for none)
-  const held = treatment('held')
+  // `held` varies, the others sent. `held` lists the sets that send it, and `plan` or `base` may list every set of an
+  // omission (`lists`), so the budget charges the other omissions only, which are planned where they fit it (precision
+  // loss: a strict consumer that omits a held key is planned for a few held keys only, and one that omits two for none)
+  const [plan, base, held] = [treatment('plan'), treatment('base'), treatment('held')]
+  const fixed = (t: KeyTreatment): string[] => t.keys.filter((k) => !t.maybe.includes(k))
+  // `keySetsOf` lists every set of a treatment with at most `MAX_MAYBE_KEYS + 1` varying keys, for any overload
+  const lists = (t: KeyTreatment, o: KeyTreatment): boolean =>
+    t.maybe.length <= MAX_MAYBE_KEYS + 1 &&
+    fixed(t).every((k) => fixed(o).includes(k)) &&
+    o.keys.every((k) => t.keys.includes(k))
   const omitted = keysOf((v) => v.held === 'sure' && v.plan !== 'sure').filter(
     (k) => k !== '__proto__'
   )
+  const charged = omitted
+    .map((k) => ({ keys: held.keys.filter((x) => x !== k), maybe: held.maybe }))
+    .filter((o) => !lists(plan, o) && !lists(base, o))
   const omissions =
-    omitted.length > 1 && omitted.length * 2 ** held.maybe.length <= HELD_OMISSION_SETS
-      ? omitted.map((k) => ({ keys: held.keys.filter((x) => x !== k), maybe: held.maybe }))
+    omitted.length > 1 && charged.length * 2 ** held.maybe.length <= HELD_OMISSION_SETS
+      ? charged
       : []
   // identical treatments plan the same sets: each is kept once, and none that `keys` and `maybe` already are
-  const treatments = [graded, treatment('plan'), treatment('base'), held, ...omissions]
+  const treatments = [graded, plan, base, held, ...omissions]
   const prior = [...new Map(treatments.map((t) => [JSON.stringify(t), t])).values()].slice(1)
   return {
     ...graded,
