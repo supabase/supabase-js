@@ -540,13 +540,16 @@ describe('Shared connectivity signal', () => {
     // Inferred offline transition after connect() must not cancel an active reconnectTimer
     const timer = (nodeClient.realtime as any).socketAdapter.getSocket().reconnectTimer
     timer.timer = setTimeout(() => {}, 10_000)
-    ;(nodeClient as any)._connectivityManager.markOnline()
-    fail = true
-    await nodeClient.from('items').select('*')
-    expect(nodeClient.connection.getSnapshot()).toBe('offline')
-    expect(timer.timer).toBeDefined()
-    clearTimeout(timer.timer)
-    timer.timer = undefined
+    try {
+      ;(nodeClient as any)._connectivityManager.markOnline()
+      fail = true
+      await nodeClient.from('items').select('*')
+      expect(nodeClient.connection.getSnapshot()).toBe('offline')
+      expect(timer.timer).toBeDefined()
+    } finally {
+      clearTimeout(timer.timer)
+      timer.timer = undefined
+    }
     await nodeClient.realtime.disconnect()
 
     // Probe window opens at +5s: Auth probe check must not consume it
@@ -559,5 +562,90 @@ describe('Shared connectivity signal', () => {
 
     nowSpy.mockRestore()
     errorSpy.mockRestore()
+  })
+
+  it('resumes pending reconnect on external recovery even after inferred HTTP offline suppressed transition', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    let externalStatus: 'online' | 'offline' = 'online'
+    const externalListeners = new Set<() => void>()
+    const customStore = {
+      getSnapshot: () => externalStatus,
+      subscribe: (cb: () => void) => {
+        externalListeners.add(cb)
+        return () => externalListeners.delete(cb)
+      },
+    }
+    const fetchMock = jest.fn(async () => {
+      throw new TypeError('Failed to fetch')
+    })
+    const client = createClient('https://example.supabase.co', 'anon-key', {
+      auth: { autoRefreshToken: false, persistSession: false },
+      global: { fetch: fetchMock },
+      db: { retry: false },
+      connectivity: customStore,
+    })
+
+    try {
+      const socket = (client.realtime as any).socketAdapter.getSocket()
+      const socketConnectSpy = jest.spyOn(socket, 'connect').mockImplementation(() => {})
+      client.realtime.connect()
+      expect(socketConnectSpy).toHaveBeenCalledTimes(1)
+
+      // 1. Inferred HTTP network error flips combined snapshot offline while external is still online
+      await client.from('items').select('*')
+      expect(client.connection.getSnapshot()).toBe('offline')
+
+      // 2. External goes offline (combined snapshot stays offline, so no change event fires)
+      externalStatus = 'offline'
+      externalListeners.forEach((cb) => cb())
+
+      // 3. Reconnect callback sees external offline and pauses reconnect, setting _pendingOnlineReconnect
+      const reconnectSpy = jest
+        .spyOn(client.realtime as any, '_reconnectCallback')
+        .mockImplementation(() => {})
+      const connectSpy = jest.spyOn(client.realtime, 'connect')
+      socket.reconnectTimer.callback()
+      expect((client.realtime as any)._pendingOnlineReconnect).toBe(true)
+      expect(reconnectSpy).not.toHaveBeenCalled()
+
+      // 4. External recovery clears network failure and must resume the pending reconnect
+      externalStatus = 'online'
+      externalListeners.forEach((cb) => cb())
+      expect(connectSpy).toHaveBeenCalled()
+      expect((client.realtime as any)._pendingOnlineReconnect).toBe(false)
+    } finally {
+      await client.realtime.disconnect()
+      errorSpy.mockRestore()
+    }
+  })
+
+  it('continues socket open auth setup even if connectivity.markOnline throws', async () => {
+    const accessToken = jest.fn(async () => 'fresh-jwt')
+    const client = createClient('https://example.supabase.co', 'anon-key', {
+      auth: { autoRefreshToken: false, persistSession: false },
+      accessToken,
+      realtime: {
+        connectivity: {
+          subscribe: () => () => {},
+          getSnapshot: () => 'online',
+          markOnline: () => {
+            throw new Error('markOnline boom')
+          },
+        },
+      },
+    })
+
+    try {
+      const socket = (client.realtime as any).socketAdapter.getSocket()
+      jest.spyOn(socket, 'connect').mockImplementation(() => {})
+      client.realtime.connect()
+      for (const [, cb] of socket.stateChangeCallbacks.open) {
+        cb()
+      }
+      await Promise.resolve()
+      expect(accessToken).toHaveBeenCalled()
+    } finally {
+      await client.realtime.disconnect()
+    }
   })
 })

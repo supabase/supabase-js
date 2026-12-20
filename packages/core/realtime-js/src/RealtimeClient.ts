@@ -258,7 +258,6 @@ export default class RealtimeClient {
     markOnline?: () => void
   }
   private _connectivityUnsubscribe: (() => void) | null = null
-  private _lastConnectivityState: 'online' | 'offline' = 'online'
   private _pendingOnlineReconnect: boolean = false
   private _manuallyDisconnected: boolean = false
   private _reconnectCallback: (() => void) | null = null
@@ -319,7 +318,6 @@ export default class RealtimeClient {
 
     this._connectivity = options?.connectivity
     if (this._connectivity) {
-      this._lastConnectivityState = this._isOffline() ? 'offline' : 'online'
       const timer = this.socketAdapter.getSocket().reconnectTimer
       const originalReconnect = timer.callback
       this._reconnectCallback = originalReconnect
@@ -777,7 +775,6 @@ export default class RealtimeClient {
     if (!this._connectivity || this._connectivityUnsubscribe) {
       return
     }
-    this._lastConnectivityState = this._isOffline() ? 'offline' : 'online'
     this._connectivityUnsubscribe = this._connectivity.subscribe(() => {
       this._onConnectivityChange()
     })
@@ -803,16 +800,12 @@ export default class RealtimeClient {
 
   /** @internal */
   private _onConnectivityChange(): void {
-    const nextState = this._isOffline() ? 'offline' : 'online'
-    const prevState = this._lastConnectivityState
-    this._lastConnectivityState = nextState
-
-    if (nextState === 'offline') {
+    if (this._isOffline()) {
       this._pauseReconnectTimer()
       return
     }
 
-    if (prevState === 'offline' && nextState === 'online' && this._pendingOnlineReconnect) {
+    if (this._pendingOnlineReconnect) {
       const socket = this.socketAdapter.getSocket()
       if (
         !this._manuallyDisconnected &&
@@ -835,7 +828,11 @@ export default class RealtimeClient {
   private _setupConnectionHandlers(): void {
     this.socketAdapter.onOpen(() => {
       this._pendingOnlineReconnect = false
-      this._connectivity?.markOnline?.()
+      try {
+        this._connectivity?.markOnline?.()
+      } catch (e) {
+        this.log('error', 'error in connectivity markOnline', e)
+      }
       const authPromise =
         this._authPromise ||
         (this.accessToken && !this.accessTokenValue ? this.setAuth() : Promise.resolve())
