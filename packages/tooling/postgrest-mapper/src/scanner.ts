@@ -166,9 +166,68 @@ function selectValues(
 
 const EMPTY: Chain = { schemas: undefined, root: undefined, select: ['*'], request: undefined }
 
-/** Why the options of a call are not what the scanner reads: their value is not proven, or the type arguments fix their type (`typedOptions`). */
-function optionsReason(what: string, typed: boolean, effect: string): string {
-  return `the options of ${what} ${typed ? 'are typed by explicit type arguments, not by what they hold' : 'may differ from what is written'}: ${effect}`
+/** Why the options of a call are not what the scanner reads: their value is not proven (`optionsEvidence`). */
+function optionsReason(what: string, effect: string): string {
+  return `the options of ${what} may differ from what is written: ${effect}`
+}
+
+type TypedPosition = { type: number; arg: number; any?: true }
+const MUTATION_OPTIONS: readonly TypedPosition[] = [{ type: 1, arg: 1, any: true }]
+
+/**
+ * The type positions of an SDK call that feed the response or the overload the consumer picks, with the argument the
+ * request is built from (`checkTypeArguments`). The consumer reads the type, the SDK sends the value, and an explicit type
+ * argument fixes the type whatever the value holds (`{}` or a narrower object stands for one that carries more), while a
+ * type argument that is left out takes its default once any is named, not the type of the value. `type` is the index
+ * of the position among the type arguments, `arg` the index of the value.
+ *
+ *   method                 position (what the consumer reads from it)                value
+ *   select                 O, 1  (HEAD or GET, the count)                            1
+ *   explain                O, 0  (the body, from the `format`)                       0
+ *   delete                 O, 0  (the count)                                         0
+ *   insert upsert update   O, 1  (the count; defaults to any: only a named one)      1
+ *   rpc                    A, 1  (the overload a key set picks)                      1
+ *                          O, 2  (HEAD or GET, the count)                            2
+ *   limit range            O, 0  (the embedded node a table option reaches)          1, 2
+ *   order or               O, 1  (the embedded node, or the root)                    1
+ *   filter                 O, 3  (the embedded node, or the root)                    3
+ *   match                  Q, 0  (the keys the consumer reads)                       0
+ *
+ * Quiet, because the value is checked against the type or the type only widens what it names: the function, the select
+ * string or column list, the row of a mutation, the column, operator, value and tree of a filter, `from`, `schema`; and
+ * the response a call states itself (`single<T>`, `maybeSingle<T>`, `cast`, `returns`, `overrideTypes`).
+ * Precision loss: type arguments with a value always warn, whatever it holds, and a type that names something with no
+ * value warns though it may be the conservative one; an empty type (`{}`, `undefined`) with no value is the default.
+ */
+const TYPED_POSITIONS: ReadonlyMap<string, readonly TypedPosition[]> = new Map([
+  ['select', [{ type: 1, arg: 1 }]],
+  ['explain', [{ type: 0, arg: 0 }]],
+  ['delete', [{ type: 0, arg: 0 }]],
+  ['insert', MUTATION_OPTIONS],
+  ['upsert', MUTATION_OPTIONS],
+  ['update', MUTATION_OPTIONS],
+  [
+    'rpc',
+    [
+      { type: 1, arg: 1 },
+      { type: 2, arg: 2 },
+    ],
+  ],
+  ['limit', [{ type: 0, arg: 1 }]],
+  ['range', [{ type: 0, arg: 2 }]],
+  ['order', [{ type: 1, arg: 1 }]],
+  ['or', [{ type: 1, arg: 1 }]],
+  ['filter', [{ type: 3, arg: 3 }]],
+  ['match', [{ type: 0, arg: 0 }]],
+])
+
+/** Whether a type argument is the default of the position: left out, `{}` or `undefined` */
+function emptyType(type: Node | undefined): boolean {
+  return (
+    !type ||
+    type.type === 'TSUndefinedKeyword' ||
+    (type.type === 'TSTypeLiteral' && (type.members as Node[]).length === 0)
+  )
 }
 
 /**
@@ -958,19 +1017,36 @@ export class FileScanner {
   }
 
   /**
-   * Whether explicit type arguments (`select<'a'>('a', { head: true })`, `explain<{ analyze: boolean }>(opts)`) fix the type
-   * of the options of a call: the consumer types the response from them whatever the value holds, and the request the
-   * SDK sends is the value's, so the two may differ. Only for a call whose options type defaults to none (`select`,
-   * `explain`, `delete`, `rpc`): where inference reads it from the value, nothing changes. Precision loss: type arguments
-   * with options always warn, whatever the options hold, and no option written `undefined` does.
+   * A call that names type arguments, read once for every method (`TYPED_POSITIONS`): it warns at the value of a position
+   * the types fix (`select<'a'>('a', { head: true })`, `limit<{}>(0, { referencedTable: 'channels' })`, `rpc<'f'>('f', { p: 1 })`),
+   * and where no value is passed, at the type that names something (`explain<{ format: 'json' }>()`), since the SDK sends
+   * what the call passes where the consumer reads the response from the types. One warning per call; the candidates the
+   * value supplies are planned as before (`warn`).
    */
-  private typedOptions(call: Node, optionsArg: Node | undefined, scope: Scope): boolean {
-    return (
-      !!optionsArg &&
-      call.typeArguments != null &&
-      scope.file === this.fileName &&
-      !provenUndefined(optionsArg, scope, this.access)
-    )
+  private checkTypeArguments(call: Node, name: string, args: Node[], scope: Scope): void {
+    const positions = TYPED_POSITIONS.get(name)
+    if (!positions) return
+    const after = this.chainOf(call, scope)
+    if (!after.request || !after.root?.names) return
+    const types = call.typeArguments.params as Node[]
+    for (const { type, arg, any } of positions) {
+      if (any && types.length <= type) continue
+      const value = spreadUpTo(args, arg) ?? args[arg]
+      const node =
+        value && !provenUndefined(value, scope, this.access)
+          ? value
+          : emptyType(types[type])
+            ? undefined
+            : types[type]
+      if (node) {
+        this.warn(
+          node,
+          after.request,
+          `the explicit type arguments of \`${name}\` fix a type the consumer reads the response from, whatever the call passes: the request is sent with what it passes, so the two may differ`
+        )
+        return
+      }
+    }
   }
 
   private apply(name: string, call: Node, callee: Node, scope: Scope): Chain {
@@ -1032,16 +1108,11 @@ export class FileScanner {
               Math.min(node.start, call.start)
             )
           }
-          const typed = this.typedOptions(call, optionsArg, scope)
-          if (optionsArg && (options.unstable || typed)) {
+          if (optionsArg && options.unstable) {
             this.warn(
               optionsArg,
               call,
-              optionsReason(
-                names.join(' | '),
-                typed,
-                'the method the request is sent with is not seen'
-              )
+              optionsReason(names.join(' | '), 'the method the request is sent with is not seen')
             )
           }
         }
@@ -1077,18 +1148,16 @@ export class FileScanner {
         // the count option changes the response of the request (`MutM`), as the options of a select do
         const at = name === 'delete' ? 0 : 1
         const optionsArg = spreadUpTo(args, at) ?? args[at]
-        // `insert`, `upsert` and `update` type their options as any the call may send when none are named: only `delete` types them by the type arguments
-        const typed = name === 'delete' && this.typedOptions(call, optionsArg, scope)
         if (
           optionsArg &&
           recv.root.names &&
           scope.file === this.fileName &&
-          (typed || optionsEvidence(optionsArg, scope, this.access).unstable)
+          optionsEvidence(optionsArg, scope, this.access).unstable
         ) {
           this.warn(
             optionsArg,
             created,
-            optionsReason(name, typed, 'the response of the request is not seen')
+            optionsReason(name, 'the response of the request is not seen')
           )
         }
         return {
@@ -1123,17 +1192,11 @@ export class FileScanner {
         // the head and count of a select change the method and the response of the request, not its builder's type
         const optionsArg = args.slice(0, 2).find((x) => x.type === 'SpreadElement') ?? args[1]
         const options = optionsArg ? optionsEvidence(optionsArg, scope, this.access) : undefined
-        const typed = this.typedOptions(call, optionsArg, scope)
-        if (
-          optionsArg &&
-          (options?.unstable || typed) &&
-          recv.root.names &&
-          scope.file === this.fileName
-        ) {
+        if (optionsArg && options?.unstable && recv.root.names && scope.file === this.fileName) {
           this.warn(
             optionsArg,
             request,
-            optionsReason('select', typed, 'the method and response of the request are not seen')
+            optionsReason('select', 'the method and response of the request are not seen')
           )
         }
         // a head that is proven `true` is the only value that sends HEAD (a non-literal one keeps today's grading, a
@@ -2450,6 +2513,7 @@ export class FileScanner {
     if (!name) return
     const args = call.arguments as Node[]
     const recv = () => this.chainOf(callee.object as Node, scope)
+    if (call.typeArguments != null) this.checkTypeArguments(call, name, args, scope)
     switch (name) {
       case 'schema': {
         if (args[0] && !resolveStrings(args[0], scope)) this.unresolvedUse('schema', args[0], scope)
@@ -2502,7 +2566,7 @@ export class FileScanner {
           this.checkEvidence(name, args, recv(), scope)
           this.recordOperands(name, args, recv(), scope)
         } else if (name === 'explain') {
-          this.checkExplain(call, args[0], recv(), scope)
+          this.checkExplain(args[0], recv(), scope)
         }
     }
   }
@@ -2517,7 +2581,7 @@ export class FileScanner {
    * constant names (it may write `format`), a held bag, a format read out of a held object. The other flags change the
    * contents of the plan only. Precision loss: a bag whose declared type names the format warns as any other.
    */
-  private checkExplain(call: Node, options: Node | undefined, recv: Chain, scope: Scope): void {
+  private checkExplain(options: Node | undefined, recv: Chain, scope: Scope): void {
     if (!options || !recv.request || scope.file !== this.fileName) return
     if (provenUndefined(options, scope, this.access)) return
     const bag = classify(options, scope, this.access)
@@ -2532,14 +2596,12 @@ export class FileScanner {
       (format === 'absent'
         ? !plainContainer(options, scope)
         : classify(format.value, format.scope, this.access).kind === 'changed')
-    const typed = this.typedOptions(call, options, scope)
-    if (held || typed) {
+    if (held) {
       this.warn(
         options,
         recv.request,
         optionsReason(
           '`explain`',
-          typed,
           'the format of the plan is not seen, and the consumer types the body from it'
         )
       )
