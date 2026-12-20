@@ -171,7 +171,11 @@ function optionsReason(what: string, effect: string): string {
   return `the options of ${what} may differ from what is written: ${effect}`
 }
 
-type TypedPosition = { type: number; arg: number; any?: true }
+/**
+ * `any`: the position defaults to `any`, so only a type that is named is read. `absent`: the value is checked against the
+ * type (a select string), so the position is read only where the value may be missing.
+ */
+type TypedPosition = { type: number; arg: number; any?: true; absent?: true }
 const MUTATION_OPTIONS: readonly TypedPosition[] = [{ type: 1, arg: 1, any: true }]
 
 /**
@@ -183,6 +187,8 @@ const MUTATION_OPTIONS: readonly TypedPosition[] = [{ type: 1, arg: 1, any: true
  *
  *   method                 position (what the consumer reads from it)                value
  *   select                 O, 1  (HEAD or GET, the count)                            1
+ *                          Q, 0  (the columns of the response; only where the        0
+ *                                 columns are missing: a string is checked against it)
  *   explain                O, 0  (the body, from the `format`)                       0
  *   delete                 O, 0  (the count)                                         0
  *   insert upsert update   O, 1  (the count; defaults to any: only a named one)      1
@@ -200,7 +206,13 @@ const MUTATION_OPTIONS: readonly TypedPosition[] = [{ type: 1, arg: 1, any: true
  * value warns though it may be the conservative one; an empty type (`{}`, `undefined`) with no value is the default.
  */
 const TYPED_POSITIONS: ReadonlyMap<string, readonly TypedPosition[]> = new Map([
-  ['select', [{ type: 1, arg: 1 }]],
+  [
+    'select',
+    [
+      { type: 1, arg: 1 },
+      { type: 0, arg: 0, absent: true },
+    ],
+  ],
   ['explain', [{ type: 0, arg: 0 }]],
   ['delete', [{ type: 0, arg: 0 }]],
   ['insert', MUTATION_OPTIONS],
@@ -220,6 +232,15 @@ const TYPED_POSITIONS: ReadonlyMap<string, readonly TypedPosition[]> = new Map([
   ['filter', [{ type: 3, arg: 3 }]],
   ['match', [{ type: 0, arg: 0 }]],
 ])
+
+/** Whether the explicit select type is the star, what a select with no columns sends: left out, `undefined` or `'*'` */
+function starType(type: Node | undefined): boolean {
+  return (
+    !type ||
+    type.type === 'TSUndefinedKeyword' ||
+    (type.type === 'TSLiteralType' && (type.literal as Node).value === '*')
+  )
+}
 
 /** Whether a type argument is the default of the position: left out, `{}` or `undefined` */
 function emptyType(type: Node | undefined): boolean {
@@ -1029,15 +1050,15 @@ export class FileScanner {
     const after = this.chainOf(call, scope)
     if (!after.request || !after.root?.names) return
     const types = call.typeArguments.params as Node[]
-    for (const { type, arg, any } of positions) {
+    for (const { type, arg, any, absent } of positions) {
       if (any && types.length <= type) continue
-      const value = spreadUpTo(args, arg) ?? args[arg]
-      const node =
-        value && !provenUndefined(value, scope, this.access)
-          ? value
-          : emptyType(types[type])
-            ? undefined
-            : types[type]
+      const spread = spreadUpTo(args, arg)
+      const value = spread ?? args[arg]
+      const given = value !== undefined && !provenUndefined(value, scope, this.access)
+      // the select type of a call with no columns (`select<'a:b'>()`) decides the response while the SDK sends the star:
+      // with columns the string is checked against it, a spread may be empty. Precision loss: a spread warns whatever it holds
+      if (absent && (starType(types[type]) || (given && !spread))) continue
+      const node = given ? value : !absent && emptyType(types[type]) ? undefined : types[type]
       if (node) {
         this.warn(
           node,

@@ -1200,16 +1200,20 @@ export function provenProperty(
 
 /**
  * Whether an object literal, and every object literal it spreads (followed as `objectProperty` follows them), is plain
- * data (`isPlain`): the positive evidence that no accessor or prototype writes a property its text does not show, which
- * the absence of a property read through `objectProperty` needs. `false` for anything the scanner does not read as one.
+ * data (`isPlain`) whose keys are all written (`writtenKey`: a name or an inline string): the positive evidence that no
+ * accessor or prototype writes a property its text does not show, and no key means another than what it names, which the
+ * absence of a property read through `objectProperty` needs. `false` for anything the scanner does not read as one.
+ * A computed key that a constant or a widened member names (`{ [field.name]: 'json' }`) is a string index signature of
+ * the consumer's type, not a property: the frozen grammar has inline keys only. Precision loss: a key a constant names
+ * warns though it resolves.
  */
 export function plainContainer(node: Node, scope: Scope, depth = 0): boolean {
   const { node: n, scope: s } = followConst(node, scope)
   if (n.type !== 'ObjectExpression' || !isPlain(n)) return false
-  return (n.properties as Node[]).every(
-    (p) =>
-      p.type !== 'SpreadElement' ||
-      (depth < SPREAD_DEPTH && plainContainer(p.argument as Node, s, depth + 1))
+  return (n.properties as Node[]).every((p) =>
+    p.type === 'SpreadElement'
+      ? depth < SPREAD_DEPTH && plainContainer(p.argument as Node, s, depth + 1)
+      : writtenKey(p, s) !== undefined
   )
 }
 
