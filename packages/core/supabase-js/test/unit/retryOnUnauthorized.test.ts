@@ -503,4 +503,153 @@ describe('global.retryOnUnauthorized', () => {
     expect(switchedRes.status).toBe(401)
     expect(switchFetch).toHaveBeenCalledTimes(1)
   })
+
+  it('rejects cross-issuer JWTs, handles null body/signal overrides, snapshots URLs, and avoids subscriber deadlocks', async () => {
+    const makeJwtWithIss = (sub: string, iss: string, jti: string) => {
+      const h = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
+      const p = Buffer.from(JSON.stringify({ sub, iss, jti })).toString('base64url')
+      return `${h}.${p}.sig`
+    }
+
+    // 1. Cross-issuer JWT rejection even with identical sub
+    const crossIssFetch = jest.fn().mockResolvedValue(new Response('unauthorized', { status: 401 }))
+    const wrappedCrossIss = fetchWithAuth(
+      KEY,
+      URL,
+      async () => makeJwtWithIss('user-a', 'https://a.supabase.co/auth/v1', '1'),
+      crossIssFetch,
+      undefined,
+      {
+        retryOnUnauthorized: true,
+        refreshAccessToken: async () =>
+          makeJwtWithIss('user-a', 'https://b.supabase.co/auth/v1', '2'),
+      }
+    )
+    const crossIssRes = await wrappedCrossIss(`${URL}/rest/v1/items`)
+    expect(crossIssRes.status).toBe(401)
+    expect(crossIssFetch).toHaveBeenCalledTimes(1)
+
+    // 2. init.body: null with a streamed Request body skips retry
+    const streamReq = new Request(`${URL}/rest/v1/items`, {
+      method: 'POST',
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('streamed'))
+          controller.close()
+        },
+      }),
+      // @ts-expect-error Node fetch requires duplex on streamed Request
+      duplex: 'half',
+    })
+    const nullBodyFetch = jest.fn().mockResolvedValue(new Response('unauthorized', { status: 401 }))
+    const wrappedNullBody = fetchWithAuth(KEY, URL, async () => 'tok-1', nullBodyFetch, undefined, {
+      retryOnUnauthorized: true,
+      refreshAccessToken: async () => 'tok-2',
+    })
+    const nullBodyRes = await wrappedNullBody(streamReq, { body: null })
+    expect(nullBodyRes.status).toBe(401)
+    expect(nullBodyFetch).toHaveBeenCalledTimes(1)
+
+    // 3. init.signal: null detaches Request.signal instead of inheriting abort
+    let resolveDetachedRefresh!: (token: string | null) => void
+    const detachedFetch = jest.fn().mockImplementation(async (_input, init) => {
+      if (new Headers(init?.headers).get('Authorization') === 'Bearer tok-fresh') {
+        return new Response('ok', { status: 200 })
+      }
+      return new Response('unauthorized', { status: 401 })
+    })
+    const wrappedDetached = fetchWithAuth(
+      KEY,
+      URL,
+      async () => 'tok-old',
+      detachedFetch,
+      undefined,
+      {
+        retryOnUnauthorized: true,
+        refreshAccessToken: () =>
+          new Promise((resolve) => {
+            resolveDetachedRefresh = resolve
+          }),
+      }
+    )
+    const ac = new AbortController()
+    const detachedReq = new Request(`${URL}/rest/v1/items`, { signal: ac.signal })
+    const detachedPromise = wrappedDetached(detachedReq, { signal: null })
+    await new Promise((r) => setTimeout(r, 15))
+    ac.abort(new Error('ignored-parent-signal'))
+    resolveDetachedRefresh('tok-fresh')
+    const detachedRes = await detachedPromise
+    expect(detachedRes.status).toBe(200)
+    expect(detachedFetch).toHaveBeenCalledTimes(2)
+
+    // 4. Mutating URL instance in flight cannot retarget retry to another host
+    let releaseUrlRefresh!: (token: string | null) => void
+    const seenUrls: string[] = []
+    const urlFetch = jest.fn().mockImplementation(async (input: RequestInfo | URL, init) => {
+      seenUrls.push(input instanceof globalThis.URL ? input.href : String(input))
+      if (new Headers(init?.headers).get('Authorization') === 'Bearer tok-fresh') {
+        return new Response('ok', { status: 200 })
+      }
+      return new Response('unauthorized', { status: 401 })
+    })
+    const wrappedUrl = fetchWithAuth(KEY, URL, async () => 'tok-old', urlFetch, undefined, {
+      retryOnUnauthorized: true,
+      refreshAccessToken: () =>
+        new Promise((resolve) => {
+          releaseUrlRefresh = resolve
+        }),
+    })
+    const targetUrl = new globalThis.URL(`${URL}/rest/v1/items`)
+    const urlPromise = wrappedUrl(targetUrl)
+    await new Promise((r) => setTimeout(r, 15))
+    targetUrl.hostname = 'attacker.example'
+    releaseUrlRefresh('tok-fresh')
+    const urlRes = await urlPromise
+    expect(urlRes.status).toBe(200)
+    expect(seenUrls).toEqual([`${URL}/rest/v1/items`, `${URL}/rest/v1/items`])
+
+    // 5. A 401 inside an awaited TOKEN_REFRESHED subscriber settles without deadlocking
+    const storage = createMemoryStorage(makeSessionPayload('tok-0', 'r-0'))
+    const customFetch = jest.fn().mockImplementation(async (input: RequestInfo | URL, init) => {
+      const urlStr =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.href
+      if (urlStr.includes('/auth/v1/token')) {
+        return new Response(JSON.stringify(makeSessionPayload('tok-1', 'r-1')), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (urlStr.includes('/rest/v1/subscriber_table')) {
+        return new Response(JSON.stringify({ message: 'still denied' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      const auth = new Headers(init?.headers).get('Authorization')
+      if (auth === 'Bearer tok-1') {
+        return new Response(JSON.stringify([{ id: 1 }]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ message: 'expired' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    const client = createClient(URL, KEY, {
+      auth: { autoRefreshToken: false, storage, persistSession: true },
+      global: { fetch: customFetch, retryOnUnauthorized: true },
+    })
+    let subscriberStatus: number | undefined
+    client.auth.onAuthStateChange(async (event) => {
+      if (event === 'TOKEN_REFRESHED') {
+        const res = await client.from('subscriber_table').select('*')
+        subscriberStatus = res.status
+      }
+    })
+    const outerRes = await client.from('items').select('*')
+    expect(outerRes.status).toBe(200)
+    expect(subscriberStatus).toBe(401)
+  })
 })

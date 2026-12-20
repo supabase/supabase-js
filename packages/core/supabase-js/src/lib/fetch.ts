@@ -142,7 +142,7 @@ function isReplayableBody(body: BodyInit | null | undefined): boolean {
 }
 
 function isReplayableRequestBody(input: RequestInfo | URL, init?: RequestInit): boolean {
-  if (init && 'body' in init && init.body !== undefined) {
+  if (init && 'body' in init && init.body !== undefined && init.body !== null) {
     return isReplayableBody(init.body)
   }
   if (typeof Request !== 'undefined' && input instanceof Request) {
@@ -183,7 +183,7 @@ function cloneReplayableBody(body: BodyInit | null | undefined): BodyInit | null
   return body
 }
 
-function getJwtSubject(token: string | null): string | null {
+function getJwtPrincipal(token: string | null): { sub: string; iss: string | null } | null {
   if (!token) {
     return null
   }
@@ -196,8 +196,12 @@ function getJwtSubject(token: string | null): string | null {
     const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
     const json =
       typeof atob === 'function' ? atob(padded) : Buffer.from(padded, 'base64').toString('utf8')
-    const payload = JSON.parse(json) as { sub?: unknown }
-    return typeof payload?.sub === 'string' && payload.sub.length > 0 ? payload.sub : null
+    const payload = JSON.parse(json) as { sub?: unknown; iss?: unknown }
+    if (typeof payload?.sub !== 'string' || payload.sub.length === 0) {
+      return null
+    }
+    const iss = typeof payload.iss === 'string' && payload.iss.length > 0 ? payload.iss : null
+    return { sub: payload.sub, iss }
   } catch {
     return null
   }
@@ -211,9 +215,14 @@ export function isSameTokenPrincipal(
   if (!failedToken || !refreshedToken || (anonKey && failedToken === anonKey)) {
     return false
   }
-  const failedSub = getJwtSubject(failedToken)
-  if (failedSub !== null) {
-    return getJwtSubject(refreshedToken) === failedSub
+  const failedPrincipal = getJwtPrincipal(failedToken)
+  if (failedPrincipal !== null) {
+    const refreshedPrincipal = getJwtPrincipal(refreshedToken)
+    return (
+      refreshedPrincipal !== null &&
+      refreshedPrincipal.sub === failedPrincipal.sub &&
+      refreshedPrincipal.iss === failedPrincipal.iss
+    )
   }
   return true
 }
@@ -285,6 +294,8 @@ export const fetchWithAuth = (
   const isProjectApiUrl = retryOnUnauthorized ? createProjectApiMatcher(supabaseUrl) : null
 
   return async (input, init) => {
+    const requestInput =
+      typeof URL !== 'undefined' && input instanceof URL ? new URL(input.href) : input
     const realToken = await getAccessToken()
     const headers = new HeadersConstructor(init?.headers)
 
@@ -295,16 +306,16 @@ export const fetchWithAuth = (
     const hasCallerAuthorization =
       headers.has('Authorization') ||
       (typeof Request !== 'undefined' &&
-        input instanceof Request &&
-        input.headers.has('Authorization'))
+        requestInput instanceof Request &&
+        requestInput.headers.has('Authorization'))
 
     if (
       typeof Request !== 'undefined' &&
-      input instanceof Request &&
+      requestInput instanceof Request &&
       !headers.has('Authorization') &&
-      input.headers.has('Authorization')
+      requestInput.headers.has('Authorization')
     ) {
-      headers.set('Authorization', input.headers.get('Authorization') as string)
+      headers.set('Authorization', requestInput.headers.get('Authorization') as string)
     }
 
     let sentBearer: string | null = null
@@ -317,7 +328,7 @@ export const fetchWithAuth = (
     }
 
     if (traceTargets) {
-      const traceHeaders = getTraceHeaders(input, traceTargets, respectSampling)
+      const traceHeaders = getTraceHeaders(requestInput, traceTargets, respectSampling)
 
       if (traceHeaders) {
         if (traceHeaders.traceparent && !headers.has('traceparent')) {
@@ -332,22 +343,28 @@ export const fetchWithAuth = (
       }
     }
 
+    const initSignal = init?.signal
     const requestSignal =
-      init?.signal ??
-      (typeof Request !== 'undefined' && input instanceof Request ? input.signal : undefined)
+      initSignal === null
+        ? undefined
+        : initSignal !== undefined
+          ? initSignal
+          : typeof Request !== 'undefined' && requestInput instanceof Request
+            ? requestInput.signal
+            : undefined
     const canRetry =
       retryOnUnauthorized &&
       Boolean(refreshAccessToken) &&
       !hasCallerAuthorization &&
-      isProjectApiUrl?.(input) &&
-      isReplayableRequestBody(input, init)
+      isProjectApiUrl?.(requestInput) &&
+      isReplayableRequestBody(requestInput, init)
 
     const requestInit: RequestInit =
-      canRetry && init && 'body' in init && init.body !== undefined
+      canRetry && init && 'body' in init && init.body !== undefined && init.body !== null
         ? { ...init, body: cloneReplayableBody(init.body), headers }
         : { ...init, headers }
 
-    const response = await fetch(input, requestInit)
+    const response = await fetch(requestInput, requestInit)
 
     if (canRetry && refreshAccessToken && response.status === 401 && !requestSignal?.aborted) {
       let refreshedToken: string | null
@@ -366,7 +383,7 @@ export const fetchWithAuth = (
         void response.body?.cancel?.().catch(() => {})
         const retryHeaders = new HeadersConstructor(headers)
         retryHeaders.set('Authorization', `Bearer ${refreshedToken}`)
-        return fetch(input, { ...requestInit, headers: retryHeaders })
+        return fetch(requestInput, { ...requestInit, headers: retryHeaders })
       }
     }
 
