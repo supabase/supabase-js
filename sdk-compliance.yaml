@@ -37,6 +37,12 @@ features:
     status: implemented
     symbols:
       - TracePropagationOptions
+  client.observability.diagnostic_logging:
+    status: partially_implemented
+    note: Auth (`auth.debug`) and Realtime (`realtime.logger`) accept a caller-supplied logger; PostgREST, Storage and Functions have no logger option, and some warnings go to `console` without one.
+    symbols:
+      - GoTrueClientOptions
+      - RealtimeClientOptions
   client.request_configuration.custom_http_client:
     status: implemented
     symbols:
@@ -158,31 +164,24 @@ features:
       - GoTrueMFAApi.verify
   auth.mfa_recovery_codes.generate:
     status: implemented
-    symbols:
-      - AuthMFARecoveryCodesApi.generate
-    supporting_symbols:
-      - MFARecoveryCodesGenerateParams
+    no_public_symbols: true
+    note: 'Recovery codes are not yet publicly available to projects.'
   auth.mfa_recovery_codes.get_status:
     status: implemented
-    symbols:
-      - AuthMFARecoveryCodesApi.getStatus
-    supporting_symbols:
-      - AuthMFARecoveryCodesStatusResponse
-      - AuthMFARecoveryCodesStatusResponseData
+    no_public_symbols: true
+    note: 'Recovery codes are not yet publicly available to projects.'
   auth.mfa_recovery_codes.regenerate:
     status: implemented
-    symbols:
-      - AuthMFARecoveryCodesApi.regenerate
+    no_public_symbols: true
+    note: 'Recovery codes are not yet publicly available to projects.'
   auth.mfa_recovery_codes.unenroll:
     status: implemented
-    symbols:
-      - AuthMFARecoveryCodesApi.unenroll
+    no_public_symbols: true
+    note: 'Recovery codes are not yet publicly available to projects.'
   auth.mfa_recovery_codes.verify:
     status: implemented
-    symbols:
-      - AuthMFARecoveryCodesApi.verify
-    supporting_symbols:
-      - MFARecoveryCodesVerifyParams
+    no_public_symbols: true
+    note: 'Recovery codes are not yet publicly available to projects.'
   auth.oauth_admin.create_client:
     status: implemented
     symbols:
@@ -361,6 +360,11 @@ features:
     status: implemented
     symbols:
       - PostgrestClientOptions
+  database.configuration.access_token:
+    status: partially_implemented
+    note: A per-request token is set with `setHeader('Authorization', 'Bearer <token>')`, which overrides the client's session token. No raw-token or callback parameter, no user-scoped derived client, and no renewal on 401.
+    symbols:
+      - PostgrestBuilder.setHeader
   database.mutate.delete:
     status: implemented
     symbols:
@@ -381,10 +385,29 @@ features:
     status: implemented
     symbols:
       - PostgrestQueryBuilder.upsert
+  database.mutate.bulk_rows_with_differing_fields:
+    status: implemented
+    symbols:
+      - PostgrestQueryBuilder.insert
+      - PostgrestQueryBuilder.upsert
+  database.mutate.count:
+    status: implemented
+    symbols:
+      - PostgrestQueryBuilder.insert
+      - PostgrestQueryBuilder.update
+      - PostgrestQueryBuilder.upsert
+      - PostgrestQueryBuilder.delete
+  database.mutate.missing_defaults:
+    status: implemented
+    symbols:
+      - PostgrestQueryBuilder.insert
+      - PostgrestQueryBuilder.upsert
   database.query.from_table:
     status: implemented
     symbols:
       - PostgrestClient.from
+    supporting_symbols:
+      - PostgrestQueryBuilderOptions
   database.query.openapi_spec:
     status: implemented
     symbols:
@@ -627,10 +650,6 @@ features:
     status: implemented
     symbols:
       - default.from
-  storage.analytics.rename_table:
-    status: implemented
-    symbols:
-      - default.from
   storage.analytics.delete_table:
     status: implemented
     symbols:
@@ -647,14 +666,10 @@ features:
     status: implemented
     symbols:
       - default.from
-  storage.analytics.register_table:
-    status: not_implemented
   storage.analytics.table_exists:
     status: implemented
     symbols:
       - default.from
-  storage.analytics.update_namespace_properties:
-    status: not_implemented
   storage.analytics.access_catalog:
     status: implemented
     symbols:
@@ -715,17 +730,24 @@ features:
     status: implemented
     symbols:
       - default.copy
+    supporting_symbols:
+      - CopyOptions
+      - CopyOptions.copyMetadata
+      - CopyOptions.metadata
   storage.file_buckets.copy_specific_version:
     status: implemented
     symbols:
       - default.copy
     supporting_symbols:
       - DestinationOptions.sourceVersionId
+      - CopyOptions.sourceVersionId
   storage.file_buckets.copy_cross_bucket:
     status: implemented
     symbols:
       - default.copy
       - DestinationOptions
+    supporting_symbols:
+      - CopyOptions.destinationBucket
   storage.file_buckets.create_file_bucket:
     status: implemented
     symbols:
@@ -777,6 +799,8 @@ features:
     status: implemented
     symbols:
       - default.info
+    supporting_symbols:
+      - FileObjectV2.content_encoding
   storage.file_buckets.file_info_specific_version:
     status: implemented
     symbols:
@@ -869,6 +893,8 @@ features:
     status: implemented
     symbols:
       - default.upload
+    supporting_symbols:
+      - FileOptions.contentEncoding
   storage.file_buckets.upload_with_metadata:
     status: implemented
     symbols:
@@ -960,6 +986,13 @@ features:
     status: implemented
     symbols:
       - RealtimeChannel.send
+  realtime.channel.broadcast_persist:
+    status: implemented
+    symbols:
+      - RealtimeChannel.send
+      - RealtimeChannel.httpSend
+    supporting_symbols:
+      - RealtimeBroadcastPersist
   realtime.channel.subscribe:
     status: implemented
     symbols:
@@ -1135,7 +1168,7 @@ features:
     symbols:
       - FunctionsClient.invoke
       - FunctionInvokeOptions
-  functions.invocation.set_auth_token:
+  functions.invocation.auth_token:
     status: implemented
     symbols:
       - FunctionsClient.setAuth
@@ -1151,7 +1184,5 @@ features:
       - FunctionInvokeOptions
 # Shared across auth.mfa_recovery_codes.{generate,get_status,regenerate,unenroll,verify}.
 supporting_symbols:
-  - AuthMFARecoveryCodesApi
-  - GoTrueMFAApi.recoveryCodes
   - AuthMFARecoveryCodesGenerateResponse
   - AuthMFARecoveryCodesGenerateResponseData

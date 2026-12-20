@@ -4,6 +4,7 @@ import { GetResult } from './select-query-parser/result'
 import { CheckMatchingArrayTypes } from './types/types'
 import { ClientServerOptions, GenericSchema } from './types/common/common'
 import type { MaxAffectedEnabled } from './types/feature-flags'
+import { applyPreferences } from './prefer'
 
 export default class PostgrestTransformBuilder<
   ClientOptions extends ClientServerOptions,
@@ -945,11 +946,14 @@ export default class PostgrestTransformBuilder<
    *
    * This affects only the single request it is chained to. The JS caller has no
    * handle on the transaction: supabase-js does not group multiple queries into
-   * one transaction. For multi-statement transactional logic, use a database
-   * function (`supabase.rpc(...)`).
+   * one transaction. For multi-statement transactional logic, use a
+   * [database function](/docs/guides/database/functions) (`supabase.rpc(...)`).
    *
-   * Sets the `Prefer: tx=rollback` header. See PostgREST's docs on transaction
-   * preferences for the underlying mechanism.
+   * Sets the `Prefer: tx=rollback` header, replacing any earlier `tx`
+   * preference, including one from the client headers. PostgREST reads the
+   * first value of a repeated preference, so a client `tx=commit` would
+   * otherwise win and the work would be saved. See PostgREST's docs on
+   * transaction preferences for the underlying mechanism.
    *
    * @category Database
    * @subcategory Using modifiers
@@ -965,7 +969,7 @@ export default class PostgrestTransformBuilder<
    * ```
    */
   rollback(): this {
-    this.headers.append('Prefer', 'tx=rollback')
+    applyPreferences(this.headers, ['tx=rollback'])
     return this
   }
 
@@ -1033,6 +1037,9 @@ export default class PostgrestTransformBuilder<
   /**
    * Set the maximum number of rows that can be affected by the query.
    * Only available in PostgREST v13+ and only works with PATCH and DELETE methods.
+   * Sets `Prefer: handling=strict` together with the limit, and replaces any earlier
+   * `handling` or `max-affected` preference, including one from the client headers.
+   * With strict handling, PostgREST rejects unknown preferences (PGRST122).
    *
    * @param rows - The maximum number of rows that can be affected
    *
@@ -1045,8 +1052,7 @@ export default class PostgrestTransformBuilder<
       ? this
       : InvalidMethodError<'maxAffected method only available on update or delete'>
     : InvalidMethodError<'maxAffected method only available on postgrest 13+'> {
-    this.headers.append('Prefer', 'handling=strict')
-    this.headers.append('Prefer', `max-affected=${rows}`)
+    applyPreferences(this.headers, ['handling=strict', `max-affected=${rows}`])
     return this as unknown as MaxAffectedEnabled<ClientOptions['PostgrestVersion']> extends true
       ? Method extends 'PATCH' | 'DELETE' | 'RPC'
         ? this
