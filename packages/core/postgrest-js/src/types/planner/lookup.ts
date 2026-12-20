@@ -153,23 +153,42 @@ export type StoredOp<T extends string> = T extends keyof SupabaseOperands
   ? SupabaseOperands[T]
   : Unplanned
 
+// A lookup tests every call of the entry on its own (`Cs[number]` is the union of the tuple's elements, which a
+// conditional type distributes over) instead of walking the tuple one element at a time: a walk stops at TypeScript's
+// thousand steps (TS2589), and one entry lists the calls of every site that selects it, so no bound on the key sets of
+// one argument limits its length. The printer lists one call per (key set, method) and one signature per method, so at
+// most one call matches and the order of the tuple decides nothing.
+type OrUnplanned<C> = [C] extends [never] ? Unplanned : C
+type NamedCall<H, K extends string, Mth extends string> = H extends {
+  keys: infer HK extends string
+  method: infer HM
+}
+  ? [K] extends [HK]
+    ? [HK] extends [K]
+      ? [HM] extends [Mth]
+        ? H
+        : never
+      : never
+    : never
+  : never
+type SigCall<H, S extends string, P extends string, Mth extends string> = H extends {
+  allowed: infer L extends string
+  method: infer HM
+}
+  ? [S | P] extends [L]
+    ? [HM] extends [Mth]
+      ? H
+      : never
+    : never
+  : never
+
 // The call whose `keys` equals the key set `K` exactly (mutual extends, no sorting) and whose method is `Mth`: what the
 // planner answered for that key set of a function with several overloads, or one no overload takes
 export type PickCall<
   Cs extends readonly unknown[],
   K extends string,
   Mth extends string,
-> = Cs extends readonly [infer H, ...infer T]
-  ? H extends { keys: infer HK extends string; method: infer HM }
-    ? [K] extends [HK]
-      ? [HK] extends [K]
-        ? [HM] extends [Mth]
-          ? H
-          : PickCall<T, K, Mth>
-        : PickCall<T, K, Mth>
-      : PickCall<T, K, Mth>
-    : PickCall<T, K, Mth>
-  : Unplanned
+> = OrUnplanned<NamedCall<Cs[number], K, Mth>>
 
 // The call of a signature (`allowed`, `method`: the keys of the function's only overload and the method it takes) that
 // every request the member can send fits: the keys it may send are all allowed, so the planner answered the same for
@@ -180,15 +199,7 @@ export type PickSig<
   S extends string,
   P extends string,
   Mth extends string,
-> = Cs extends readonly [infer H, ...infer T]
-  ? H extends { allowed: infer L extends string; method: infer HM }
-    ? [S | P] extends [L]
-      ? [HM] extends [Mth]
-        ? H
-        : PickSig<T, S, P, Mth>
-      : PickSig<T, S, P, Mth>
-    : PickSig<T, S, P, Mth>
-  : never
+> = SigCall<Cs[number], S, P, Mth>
 
 // one call per possible request: the signature's, or else the one of each key set the member can serialize to. A member
 // whose key sets can't be listed (an index signature, or too many maybe-keys) is dynamic: lenient, or an error when

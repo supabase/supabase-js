@@ -112,11 +112,13 @@ interface DispatchedCall {
 }
 
 /**
- * The calls in the order the consumer's dispatch reads them (`PickCall`, then `PickSig`): the named key sets, then the
- * calls of a signature, which answer for every key set between their required and allowed keys. Those are the ends of
- * a function's only overload, planned alone: they stand as one call per method when their answers agree (an unnamed
- * json or jsonb parameter of a POST takes any key set, so it allows `string`), and stay the key sets they are when not.
- * Each is the members that tell the call apart (`allowed`, or `keys`, and `method`), then the answer.
+ * The calls in a stable order: the named key sets, then the calls of a signature, which answer for every key set
+ * between their required and allowed keys. The consumer tests each call on its own (`PickCall`, `PickSig`; at most one
+ * matches, as there is one call per key set and method and one signature per method), so the order decides nothing and
+ * the number of calls is no limit. Those are the ends of a function's only overload, planned alone: they stand as one
+ * call per method when their answers agree (an unnamed json or jsonb parameter of a POST takes any key set, so it allows
+ * `string`), and stay the key sets they are when not. Each is the members that tell the call apart (`allowed`, or
+ * `keys`, and `method`), then the answer.
  */
 function dispatchOrder(calls: readonly PrintedCall[]): DispatchedCall[] {
   const named: PrintedCall[] = []
