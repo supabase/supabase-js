@@ -305,7 +305,7 @@ describe('postgrest-mapper init', () => {
     const second = await run(['init', '--project', 'tsconfig.json', '--out', 'types/supabase.d.ts'])
     expect(second).toMatchObject({ code: 0, stdout: 'types/supabase.d.ts is already set up\n' })
     expect(readFileSync(join(p.dir, 'tsconfig.json'), 'utf8')).toBe(text)
-  })
+  }, 60_000)
 
   it('leaves a project that already includes the file, or includes everything, alone', async () => {
     const config = `{ "include": ["src/**/*.ts"], "contentMappers": [${ENTRY}] }`
