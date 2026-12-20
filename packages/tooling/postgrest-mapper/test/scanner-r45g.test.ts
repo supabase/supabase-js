@@ -120,10 +120,14 @@ describe('F8: the format of a consumed explain behind an opaque container', () =
       ['  const config = { options: { format: "json" } } as const'],
     ],
     ['a key alias of a literal', '{ [key]: "json" }', ['  const key = "format"']],
-    ['a parameter bag', 'opts', []],
     ['a member of a parameter', '{ format: opts.format }', []],
   ])('stays quiet for %s', (_, options, setup) => {
     expect(escaped(explain(options, setup))).toEqual([])
+  })
+
+  // round 50 F1: a parameter bag is a container the scanner does not see, whatever its declared type names
+  it('warns at a parameter bag', () => {
+    expect(escaped(explain('opts', []))).toHaveLength(1)
   })
 })
 

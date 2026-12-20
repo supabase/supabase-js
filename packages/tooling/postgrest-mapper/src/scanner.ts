@@ -71,6 +71,8 @@ type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE'
  * proven to send, `HEAD` for a literal `head: true` (`head` wins over `get`) and `GET` for a literal `get: true` with no
  * `head`, whatever TypeScript widens the options to: the methods it is planned for beyond it are not sent. The planned
  * methods stay the ones the call is typed with: only the grading of a discarded change reads them (`discardedWidening`).
+ * `unseenGet` (an rpc call): where the options write a `get` that is `true` and the proof of it is withheld
+ * (`optionsEvidence`): the node that says so, `'foreign'` when it stands in another module, which has no position here.
  */
 type Root =
   | { type: 'relation'; names: string[] | undefined; method: HttpMethod; head?: true }
@@ -83,6 +85,7 @@ type Root =
       methods: RpcMethod[]
       head?: true
       sent?: 'GET' | 'HEAD'
+      unseenGet?: Node | 'foreign'
     }
 
 /**
@@ -120,13 +123,23 @@ interface Chain {
   held?: number | 'foreign' | 'walked'
 }
 /**
- * The select strings an argument stands for. No argument, or one that is `undefined` for sure (`provenUndefined`: an
- * alias of it too), selects the star, as the SDK does. A column list (`.select(['id', 'name'] as const)`, a parameter
- * annotated with a list of literals) selects plain columns of the relation, so it plans like the star: nothing in it
- * names an embed, a cast or a JSON path.
+ * Whether an argument is `undefined` by what it follows to (`followConst`), proven or not: the candidate of an argument
+ * that is the default, which a proof withheld (a member of an object with a method) does not take away.
  */
-function selectValues(arg: Node | undefined, scope: Scope, access: Access): string[] | undefined {
-  if (!arg || provenUndefined(arg, scope, access)) return ['*']
+function isUndefinedCandidate(arg: Node, scope: Scope): boolean {
+  const { node, scope: s } = followConst(arg, scope)
+  return isUndefinedLiteral(node, s)
+}
+
+/**
+ * The select strings an argument stands for. No argument, or one that is `undefined` (an alias of it too), selects the
+ * star, as the SDK does: the candidate, whether or not it is proven (`provenUndefined`), so that withholding the proof
+ * never loses it; `apply` warns where the request depends on the proof. A column list (`.select(['id', 'name'] as
+ * const)`, a parameter annotated with a list of literals) selects plain columns of the relation, so it plans like the
+ * star: nothing in it names an embed, a cast or a JSON path.
+ */
+function selectValues(arg: Node | undefined, scope: Scope): string[] | undefined {
+  if (!arg || isUndefinedCandidate(arg, scope)) return ['*']
   const { type } = followConst(arg, scope).node
   if (type === 'ArrayExpression' || type === COLUMN_LIST) return ['*']
   return resolveStrings(arg, scope)
@@ -154,13 +167,15 @@ interface Change extends Widening {
  * Why a call changes the request of a builder without changing its type; `rpc` and `partial` as in `CoverageEntry`.
  * `uncertain` is the argument whose value the scanner does not see when only some of the key sets it may send give the
  * change (a `match` property that is `undefined` is not sent) and the generator has no function to grade it by: a
- * warning at it, not a finding (`decideWarnings`).
+ * warning at it, not a finding (`decideWarnings`). `condition` says what the change depends on when that is not the
+ * value of a key.
  */
 interface Widening {
   reason: string
   rpc?: FunctionTarget[]
   partial?: true
   uncertain?: Node
+  condition?: string
 }
 
 /** Methods that change what the response is (a header, a mode) and that the builder's type follows only in the result. */
@@ -480,14 +495,16 @@ function isBranch(parent: Node, child: Node): boolean {
  * flag is read through a member that is not. `head` and `get` are the proof of the method the request is sent with,
  * apart from those alternatives: a `head: true` that is written as a literal is sent as HEAD, and a `get: true` that is
  * written as a literal with no `head` that can override it is sent as GET, whatever the types widen them to.
+ * `unseenGet` is a `get` that is written `true` where that proof is withheld: both methods stay planned, and where a
+ * later HEAD makes it matter the grading of a discarded change warns (`discardedWidening`).
  */
 function optionsEvidence(
   options: Node | undefined,
   scope: Scope,
   access: Access
-): { methods: RpcMethod[]; unstable: boolean; head: boolean; get: boolean } {
+): { methods: RpcMethod[]; unstable: boolean; head: boolean; get: boolean; unseenGet: boolean } {
   if (!options || provenUndefined(options, scope, access)) {
-    return { methods: ['POST'], unstable: false, head: false, get: false }
+    return { methods: ['POST'], unstable: false, head: false, get: false, unseenGet: false }
   }
   const object = classify(options, scope, access)
   const widenedObject = object.via !== 'inline' && !object.asConst
@@ -527,6 +544,11 @@ function optionsEvidence(
   }
   const head = proven('head')
   const get = proven('get')
+  // the `get` the options are written with where the proof is withheld (the object, or the object the flag is read from,
+  // has a method): its candidate, which resolves as `true`, is not lost with it
+  const candidate = objectProperty(options, scope, 'get', true)
+  const candidateNode =
+    typeof candidate === 'object' ? followConst(candidate.value, candidate.scope).node : undefined
   return {
     methods: [...methods].sort(),
     unstable:
@@ -541,6 +563,8 @@ function optionsEvidence(
       typeof get === 'object' &&
       get.value &&
       (head === 'absent' || (typeof head === 'object' && !head.value)),
+    unseenGet:
+      get === undefined && candidateNode?.type === 'Literal' && candidateNode.value === true,
   }
 }
 
@@ -760,11 +784,15 @@ export class FileScanner {
   private chainOf(expr: Node, scope: Scope): Chain {
     const e = unwrapReceiver(expr)
     if (e.type === 'Identifier' || e.type === 'MemberExpression') {
-      const b = e.type === 'Identifier' ? scope.resolve(e.name) : this.namespaceMember(e, scope)
+      const member = e.type === 'Identifier' ? undefined : this.namespaceMember(e, scope)
+      const b = e.type === 'Identifier' ? scope.resolve(e.name) : member?.binding
       if (!b?.init || b.annotated || this.aliasing.has(b.init)) return EMPTY
       this.aliasing.add(b.init)
       try {
-        return this.chainOf(b.init, b.scope)
+        const chain = this.chainOf(b.init, b.scope)
+        return member?.unproven && chain.root
+          ? { ...chain, held: this.holdsKey(member.unproven, scope, chain.held) }
+          : chain
       } finally {
         this.aliasing.delete(b.init)
       }
@@ -783,22 +811,57 @@ export class FileScanner {
 
   /**
    * The export a member of a namespace import names (`db.base` of `import * as db from './base'`), resolved through the
-   * module graph as a named import is: a `const` with an initializer the scanner follows. Precision loss: a namespace
-   * member is not traced as a variable of its own (`readsIn`, `noteChange`): the request of another file warns at each
-   * use here (`isCaptured`), where an imported name is also compared with the changes made to it in this file.
+   * module graph as a named import is: a `const` with an initializer the scanner follows. The name of an export is what
+   * the member says, written inline or through a key that resolves to one string, proven or not (`resolveStrings`, the
+   * candidate discovery reads): withholding the proof of a key (a typed `const`, a parameter of a literal type, a
+   * constant of another module) never loses the export it names. `unproven` is that key when it is not proven
+   * (`provenString`): the use warns at it (`holdsKey`), apart from the proof of the builder the export is. Precision
+   * loss: a key that may name several exports is not followed, and a namespace member is not traced as a variable of its
+   * own (`readsIn`, `noteChange`): the request of another file warns at each use here (`isCaptured`), where an imported
+   * name is also compared with the changes made to it in this file.
    */
-  private namespaceMember(member: Node, scope: Scope): Binding | undefined {
-    // the name of an export is what the member says, written inline or through a constant (`db[key]` of `const key =
-    // 'base'`): it takes no proof of the container, the export is a candidate that discovery reads (`holdsName` and
-    // `checkUse` warn where it is held)
-    const key =
-      staticKey(member) ??
-      (member.computed ? provenString(member.property as Node, scope, this.access) : undefined)
+  private namespaceMember(
+    member: Node,
+    scope: Scope
+  ): { binding: Binding; unproven?: Node } | undefined {
+    const property = member.property as Node
+    const written = staticKey(member)
+    const candidates =
+      written === undefined && member.computed ? resolveStrings(property, scope) : undefined
+    const key = written ?? (candidates?.length === 1 ? candidates[0] : undefined)
     const object = unwrapReceiver(member.object as Node)
     if (key === undefined || object.type !== 'Identifier') return undefined
     const ns = scope.resolve(object.name)
-    const b = ns?.namespace === undefined ? undefined : scope.host?.exportOf(ns.namespace, key)
-    return b?.init && !b.annotated ? b : undefined
+    const binding =
+      ns?.namespace === undefined ? undefined : scope.host?.exportOf(ns.namespace, key)
+    if (!binding?.init || binding.annotated) return undefined
+    return {
+      binding,
+      ...(written === undefined && provenString(property, scope, this.access) === undefined
+        ? { unproven: property }
+        : {}),
+    }
+  }
+
+  /**
+   * Where a namespace member is read through a key that is not proven (`namespaceMember`): a warning at the key, and the
+   * position the request the chain creates warns from, as for a held name (`holdsName`). The chain keeps the evidence it
+   * has of its own (`before`: what the builder the export is holds), which warns apart from the key. A key of another
+   * module warns there when that module is walked, and at the use that creates the request when it is not.
+   */
+  private holdsKey(key: Node, scope: Scope, before: Chain['held']): Chain['held'] {
+    const file = scope.file
+    if (file !== this.fileName) {
+      return file === undefined
+        ? before
+        : (before ?? (this.walked.has(file) ? 'walked' : 'foreign'))
+    }
+    this.warn(
+      key,
+      undefined,
+      'the key of the namespace member is a constant the scanner does not prove (a typed or imported one): the export it names is planned as written, whether the key holds it is not seen'
+    )
+    return before ?? key.start
   }
 
   private apply(name: string, call: Node, callee: Node, scope: Scope): Chain {
@@ -882,6 +945,9 @@ export class FileScanner {
               : options.get
                 ? { sent: 'GET' as const }
                 : {}),
+            ...(optionsArg && options.unseenGet
+              ? { unseenGet: scope.file === this.fileName ? optionsArg : ('foreign' as const) }
+              : {}),
           },
           select: ['*'],
           request: call,
@@ -918,20 +984,26 @@ export class FileScanner {
       }
       case 'select': {
         if (!recv.root) return recv
-        const select = selectValues(args[0], scope, this.access)
+        const select = selectValues(args[0], scope)
         const request = recv.request ?? call
         if (!recv.request) this.startHeld(request, recv.held, scope)
         // whether or not the candidate resolves (`select(columns[0])` of a held array does not): a warned request is
         // not graded by the select it may have lost (`WarnedRequests`)
-        if (
-          args[0] &&
-          scope.file === this.fileName &&
-          classify(args[0], scope, this.access).kind === 'changed'
-        ) {
+        const arg = args[0]
+        const kind =
+          arg && scope.file === this.fileName ? classify(arg, scope, this.access).kind : undefined
+        if (arg && kind === 'changed') {
           this.warn(
-            args[0],
+            arg,
             request,
             'the select string may differ from what is written: it is read out of an object that something else holds'
+          )
+        } else if (arg && kind === 'opaque' && isUndefinedCandidate(arg, scope)) {
+          // the star is planned (`selectValues`), where the proof that nothing else is selected is withheld
+          this.warn(
+            arg,
+            request,
+            'the select is `undefined` only as far as the scanner sees: its value is not proven (a member of an object with a method), so the default star is planned and what the request selects is not seen'
           )
         }
         // each select the request has counts, the ones that follow a filter too: `decideWarnings` asks
@@ -1125,7 +1197,7 @@ export class FileScanner {
       if (!binding?.init || !isReference(node, this.parents.get(node))) return
     } else if (node.type === 'MemberExpression') {
       // `db.q` of a namespace import: a use of the request another file made, as the named import `q` is
-      binding = this.namespaceMember(node, scope)
+      binding = this.namespaceMember(node, scope)?.binding
       if (!binding) return
     } else {
       return
@@ -1172,6 +1244,12 @@ export class FileScanner {
    * An `escaped-builder` warning at `node`, a use of `request` that the scanner does not follow, taking effect at `at`
    * (the start of `node`, an argument, unless the caller says where in the evaluation order it is). A warned request is
    * not traced further: what the scanner finds out about it from `at` on is no finding (`traced`).
+   *
+   * Where a proof is withheld, one rule: withholding it never loses a recoverable candidate and never silences a verdict.
+   * Discovery keeps every candidate the resolvers recover whether or not it is proven (`resolveStrings`, `followConst`,
+   * `objectProperty`: `selectValues`, `namespaceMember`, `optionsEvidence`), and grading warns, here, wherever the verdict
+   * depends on the evidence that is missing (`checkExplain`, the select of `apply`, `holdsKey`, `discardedWidening`),
+   * rather than proving what it does not see or failing hard on what it can plan.
    */
   private warn(node: Node, request: Node | undefined, reason: string, at = node.start): void {
     this.addCoverage('escaped-builder', this.locateNode(node), reason)
@@ -1489,6 +1567,12 @@ export class FileScanner {
    * only the type the call returns says. That last one names the planned calls of the root (`rpc`) so the generator can
    * drop it for a call that always answers with a set. A root-column filter of a relation narrows rows, not the shape
    * the planner types: it is not reported.
+   *
+   * What a HEAD takes away (every change but a reselection and an `explain`) of an rpc call whose `get` is written `true`
+   * where the proof is withheld (`Root.unseenGet`) and whose select has a literal `head`: the request is sent as HEAD
+   * only where that `get` is the `true` it is written with, so the change is a finding only where it is not, which the
+   * scanner does not see. A warning at the `get` then (`Widening.uncertain`), as for any verdict that rests on evidence
+   * withheld: both methods stay planned, and nothing is graded by the one the proof would have chosen.
    */
   private discardedWidening(
     name: string,
@@ -1496,6 +1580,21 @@ export class FileScanner {
     scope: Scope,
     receiver: Node
   ): Widening | undefined {
+    const widening = this.changeOf(name, args, scope, receiver)
+    if (!widening || widening.uncertain || name === 'select' || name === 'explain') return widening
+    const { root } = this.chainOf(receiver, scope)
+    const unseen = root?.type === 'function' && root.head ? root.unseenGet : undefined
+    if (!unseen) return widening
+    return {
+      reason: widening.reason,
+      uncertain: unseen === 'foreign' ? receiver : unseen,
+      condition:
+        'where the `get` of the options is not the `true` it is written with (the proof of it is withheld), which sends the request as HEAD, without a body',
+    }
+  }
+
+  /** The change of a call that `discardedWidening` grades, with the methods the request is planned for as written. */
+  private changeOf(name: string, args: Node[], scope: Scope, receiver: Node): Widening | undefined {
     // a read that sends HEAD has no body: its data is `null` whatever the change does to the rows, the embeds or the
     // format, and none of them touches the count the type reads. A reselection may (its `count` option) and so may
     // `explain`, which replaces `Accept`: the plan response has no `Content-Range`, so a count becomes `null`; both stay
@@ -1797,7 +1896,7 @@ export class FileScanner {
       this.warn(
         widening.uncertain!,
         request,
-        `${widening.reason}, but only where a value the scanner does not see is not \`undefined\`: whether the builder keeps its old type is not seen`,
+        `${widening.reason}, but only ${widening.condition ?? 'where a value the scanner does not see is not `undefined`'}: whether the builder keeps its old type is not seen`,
         this.effectOf(call)
       )
     }
@@ -2230,23 +2329,25 @@ export class FileScanner {
 
   /**
    * The options of `explain` that change the response, a `format` that may change between a JSON plan and text: the
-   * consumer types the body from the one written. A warning where the options bag is held (`classify`: `changed`) or the
-   * `format` is read out of an object that something else holds; the other flags change the contents of the plan only,
-   * and a bag or a format the scanner does not see (a parameter) is quiet, as any such value is. Precision loss: a held
-   * bag warns though the change may leave `format` alone.
+   * consumer types the body from the `format` the options type names (none: text), where the SDK sends the one the object
+   * holds, so a container whose type does not name it may carry another. The positive evidence that it cannot is a bag
+   * the scanner reads whole: none (`provenUndefined`), or an object literal (a `const` of one, a member's) whose `format`
+   * is written or absent and not held. Anything else may conceal one and warns (`warn`: the verdict depends on the
+   * missing evidence): a bag the scanner does not see (a parameter, a call result), a spread or a computed key that no
+   * constant names (it may write `format`), a held bag, a format read out of a held object. The other flags change the
+   * contents of the plan only. Precision loss: a bag whose declared type names the format warns as any other.
    */
   private checkExplain(options: Node | undefined, recv: Chain, scope: Scope): void {
     if (!options || !recv.request || scope.file !== this.fileName) return
+    if (provenUndefined(options, scope, this.access)) return
     const bag = classify(options, scope, this.access)
     // the format is read from what the container writes, whether or not the container proves its properties (a bag that a
-    // member reaches, a key an alias names): evidence that it is held does not depend on the proof. Precision loss: a
-    // spread or a computed key that no constant names hides the format, as it hides it from every reader
+    // member reaches, a key an alias names): evidence that it is held does not depend on the proof
     const format = objectProperty(options, scope, 'format', true)
     const held =
       bag.kind === 'changed' ||
-      (format !== 'absent' &&
-        format !== 'unknown' &&
-        classify(format.value, format.scope, this.access).kind === 'changed')
+      format === 'unknown' ||
+      (format !== 'absent' && classify(format.value, format.scope, this.access).kind === 'changed')
     if (held) {
       this.warn(
         options,
@@ -2351,7 +2452,7 @@ export class FileScanner {
   private recordSelect(call: Node, args: Node[], recv: Chain, scope: Scope): void {
     const arg = args[0]
     const bare = !arg || provenUndefined(arg, scope, this.access)
-    const values = selectValues(arg, scope, this.access)
+    const values = selectValues(arg, scope)
     const at = bare ? this.locateCall(call) : this.locateNode(arg)
     const root = recv.root
     // a select that creates its request (a bare relation builder) is that request's call, as the chain takes it

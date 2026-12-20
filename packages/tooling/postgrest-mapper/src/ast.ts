@@ -299,12 +299,16 @@ function declareVariables(scope: Scope, declaration: Node, from?: Node): void {
   }
 }
 
-/** The nodes that are a function or a module of their own: a `var` below one is theirs, not the enclosing one's. */
-const VAR_SCOPES = new Set([
+const FUNCTIONS = new Set([
   'FunctionDeclaration',
   'FunctionExpression',
   'ArrowFunctionExpression',
   'TSDeclareFunction',
+])
+
+/** The nodes that are a function or a module of their own: a `var` below one is theirs, not the enclosing one's. */
+const VAR_SCOPES = new Set([
+  ...FUNCTIONS,
   'ClassDeclaration',
   'ClassExpression',
   'StaticBlock',
@@ -446,10 +450,6 @@ export function enterScope(node: Node, parent: Scope): Scope {
       if (node.type === 'FunctionExpression' && node.id?.type === 'Identifier') {
         s.declare(node.id.name, node.id)
       }
-      // the `var`s of the body are the function's, declared where its parameters are
-      if (node.body?.type === 'BlockStatement') {
-        for (const stmt of node.body.body as Node[]) hoistVars(s, stmt)
-      }
       return s
     }
     case 'ForStatement': {
@@ -487,7 +487,16 @@ export function enterScope(node: Node, parent: Scope): Scope {
 /**
  * The scope the `key` child of `node` lives in, given the scope `enterScope` made for the children of `node` and the one
  * `node` is in (`outer`). A switch's discriminant is evaluated before its cases' declarations exist: it lives in `outer`.
+ * The `var`s of a function body are the function's, but a parameter initializer does not see them (a parameter with an
+ * initializer has an environment of its own, and the body's variables are declared in the one after it): they are
+ * declared in a scope of their own that only the body lives in.
  */
 export function childScope(node: Node, key: string, scope: Scope, outer: Scope): Scope {
-  return node.type === 'SwitchStatement' && key === 'discriminant' ? outer : scope
+  if (node.type === 'SwitchStatement' && key === 'discriminant') return outer
+  if (key === 'body' && FUNCTIONS.has(node.type) && node.body?.type === 'BlockStatement') {
+    const vars = new Scope(scope)
+    for (const stmt of node.body.body as Node[]) hoistVars(vars, stmt)
+    return vars
+  }
+  return scope
 }

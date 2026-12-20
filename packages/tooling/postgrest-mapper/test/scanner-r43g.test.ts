@@ -213,12 +213,18 @@ describe('F9: the options of a consumed explain', () => {
     expect(escaped(explain('{ format: "json", analyze: cfg.analyze }', setup))).toEqual([])
   })
 
-  it.each(['', "{ format: 'json' }", "{ format: 'json' } as const", 'opts', 'opts.format'])(
+  it.each(['', "{ format: 'json' }", "{ format: 'json' } as const"])(
     'stays quiet for %j',
     (options) => {
       expect(escaped(explain(options))).toEqual([])
     }
   )
+
+  // round 50 F1: a container the scanner does not see may carry a `format` the type does not name (the scanner reads no
+  // declared type), so it is no positive evidence that the format is the written one
+  it.each(['opts', 'opts.format'])('warns at the opaque container %j', (options) => {
+    expect(escaped(explain(options))).toHaveLength(1)
+  })
 
   it('warns for a held bag that a discarded explain uses too', () => {
     const r = scan(
