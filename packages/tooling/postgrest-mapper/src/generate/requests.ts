@@ -164,22 +164,22 @@ export interface CallVariant {
  * that the first ones vary and the rest are all sent or all absent, plus every set that omits one key (`complete` is
  * false); a call that sends some of the later ones and leaves out two or more of the others is not planned.
  *
- * Where that bound is reached, the sets are also the ones planned with only the keys of `prior` varying, the others sent
- * (what a member read out of a held object, or a value with a `toJSON`, was planned as before round 43), so such a key
- * that is now a maybe-key does not displace the sets an established strict consumer needs. The keys of `prior` vary
- * independently of one another, as `maybe` does. Precision loss: that treatment is planned though the key may be absent,
- * and it is planned only at the bound (a prior key never makes a set that is listed less complete).
+ * Where that bound is reached, the sets are also the ones planned with only the keys of a treatment of `prior` varying, the
+ * others sent (what a member read out of a held object, or a value with a `toJSON`, was planned as before round 43), so
+ * such a key that is now a maybe-key does not displace the sets an established strict consumer needs. The keys of a
+ * treatment vary independently of one another, as `maybe` does. Precision loss: those treatments are planned though the
+ * key may be absent, and only at the bound (a prior key never makes a set that is listed less complete).
  */
 function serializedKeySets(
   literal: readonly string[],
   maybe: readonly string[],
   signatures: readonly RoutineSignature[],
-  prior?: readonly string[]
+  prior?: readonly (readonly string[])[]
 ): { sets: string[][]; complete: boolean } {
   const all = keySetsOf(literal, maybe, signatures)
   if (!all.bounded || !prior) return all
   return {
-    sets: [...all.sets, ...keySetsOf(literal, prior, signatures).sets],
+    sets: [...all.sets, ...prior.flatMap((vary) => keySetsOf(literal, vary, signatures).sets)],
     complete: all.complete,
   }
 }
@@ -229,7 +229,7 @@ export function variantsOf(
   keys: readonly string[] | null,
   signatures: readonly RoutineSignature[],
   maybe: readonly string[] = [],
-  prior?: readonly string[]
+  prior?: readonly (readonly string[])[]
 ): CallVariant[] {
   const seen = new Map<string, CallVariant>()
   const add = (variant: CallVariant): void => {

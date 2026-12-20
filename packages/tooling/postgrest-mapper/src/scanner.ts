@@ -78,7 +78,7 @@ type Root =
       names: string[] | undefined
       keys: string[] | null
       maybe: string[]
-      prior?: string[]
+      prior?: string[][]
       methods: RpcMethod[]
       head?: true
       sent?: 'GET' | 'HEAD'
@@ -865,7 +865,12 @@ export class FileScanner {
    * use here (`isCaptured`), where an imported name is also compared with the changes made to it in this file.
    */
   private namespaceMember(member: Node, scope: Scope): Binding | undefined {
-    const key = staticKey(member)
+    // the name of an export is what the member says, written inline or through a constant (`db[key]` of `const key =
+    // 'base'`): it takes no proof of the container, the export is a candidate that discovery reads (`holdsName` and
+    // `checkUse` warn where it is held)
+    const key =
+      staticKey(member) ??
+      (member.computed ? provenString(member.property as Node, scope, this.access) : undefined)
     const object = unwrapReceiver(member.object as Node)
     if (key === undefined || object.type !== 'Identifier') return undefined
     const ns = scope.resolve(object.name)
@@ -921,10 +926,15 @@ export class FileScanner {
             )
           }
           if (a && (sent.keys === null || sent.unstable)) {
+            const node = sent.unstable ?? a
+            // the request starts here, after what the argument holds was written wherever that stands in the file (a
+            // function declared above it runs later): the warning takes effect from the call, as `startHeld` does, and is
+            // placed where the evidence is
             this.warn(
-              sent.unstable ?? a,
+              node,
               call,
-              `the argument object of ${names.join(' | ')} ${sent.keys ? 'may change before the request sends it: the keys it is planned for are the ones it is written with' : 'is not an object literal the scanner reads, or may change before the request sends it: it is planned for every key set the function takes'}`
+              `the argument object of ${names.join(' | ')} ${sent.keys ? 'may change before the request sends it: the keys it is planned for are the ones it is written with' : 'is not an object literal the scanner reads, or may change before the request sends it: it is planned for every key set the function takes'}`,
+              Math.min(node.start, call.start)
             )
           }
           if (optionsArg && options.unstable) {
@@ -1047,7 +1057,11 @@ export class FileScanner {
     const file = scope.file
     const walked = file !== undefined && file !== this.fileName && this.walked.has(file)
     const access = walked ? (b: Binding) => this.reachIn(file, b) : this.access
-    if (classify(arg, scope, access).kind !== 'changed') return before
+    // a name that does not resolve, in a module no walk covers, is no name nobody sees changing: the module reports
+    // neither it nor the request made from it, so the use that creates the request warns, as for a held name
+    const unseen =
+      file !== undefined && file !== this.fileName && !walked && !resolveStrings(arg, scope)
+    if (!unseen && classify(arg, scope, access).kind !== 'changed') return before
     if (scope.file !== this.fileName) {
       if (!file) return before
       // a name nobody warns for (`'foreign'`) outranks one a walk does
@@ -1076,7 +1090,7 @@ export class FileScanner {
       this.warn(
         request,
         request,
-        'a relation or schema name of the builder is read out of an object that something else holds, in a module the scan does not walk'
+        'a relation or schema name of the builder is read out of an object that something else holds, or does not resolve, in a module the scan does not walk'
       )
     } else if (held === 'walked') {
       // the defining module's walk warned at the name; the request made from it here is that warned request. Taking the
@@ -1105,7 +1119,7 @@ export class FileScanner {
           function: fn,
           keys: root.keys ? [...root.keys] : null,
           ...(root.maybe.length > 0 ? { maybe: [...root.maybe] } : {}),
-          ...(root.prior ? { prior: [...root.prior] } : {}),
+          ...(root.prior ? { prior: root.prior.map((p) => [...p]) } : {}),
           method,
         })
       )
