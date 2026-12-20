@@ -160,7 +160,8 @@ describe('F3: a member of an object nothing else reads is proof', () => {
     )
     expect(targetOf(r)).toMatchObject({ keys: ['data', 'p'] })
     expect(targetOf(r).maybe).toBeUndefined()
-    expect(escaped(r)).toEqual([])
+    // round 48 (F12): the held object (`data: payload`) warns, a serialization hook may drop it; the primitive does not
+    expect(escaped(r)).toEqual([4])
   })
 })
 

@@ -56,7 +56,8 @@ describe('F1: a conditional or a logical expression with a held part', () => {
     expect(targetOf(r)).toMatchObject({ keys: ['p'], maybe: ['p'] })
   })
 
-  it('stays quiet for an object-valued argument whose contents alone may change (control)', () => {
+  // round 48 (F12): a held object-valued argument warns, a serialization hook may drop it; it is a key of the target still
+  it('warns for an object-valued argument whose contents alone may change, a hook may drop it', () => {
     const r = scan(
       program(
         'const shared = { a: 1 }',
@@ -64,7 +65,7 @@ describe('F1: a conditional or a logical expression with a held part', () => {
         "supabase.rpc('s106_pick', { config: shared })"
       )
     )
-    expect(escaped(r)).toEqual([])
+    expect(escaped(r)).toEqual([3])
     expect(targetOf(r)).toMatchObject({ keys: ['config'] })
     expect(targetOf(r).maybe).toBeUndefined()
   })

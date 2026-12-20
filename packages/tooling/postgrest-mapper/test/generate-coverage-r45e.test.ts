@@ -121,7 +121,8 @@ ${DATA}
     expect(result.diagnostics).toEqual([])
     expect(db).toEqual([])
     expect(app).toEqual([])
-    expect(result.warnings).toEqual([])
+    // round 48 (F5): the types name `__proto__` and the request sends none, the use warns whether or not the overloads agree
+    expect(result.warnings).toEqual([expect.stringMatching(/escaped-builder: /)])
     // the own keys: the request is `{"n":1,"extra":2}`, the unnamed jsonb overload
     expect(result.text).toMatch(/keys: 'extra' \| 'n'\n/)
     expect(result.text).toMatch(/keys: '__proto__' \| 'extra' \| 'n'\n/)
