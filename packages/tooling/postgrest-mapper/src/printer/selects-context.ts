@@ -1,6 +1,7 @@
 import type { ShapeField } from '@supabase/postgrest-planner'
 import { relationKey } from '../keys'
 import type { Supplementary } from '../schema'
+import { provesMatch, type SupplementaryForeignKey } from '../schema/types'
 import type { TracedColumn, TracedFunction } from '../tracer'
 import { triggerViewsOf, writeTraceKey } from './column-facts'
 import { PrintedOverrides } from './overrides'
@@ -14,8 +15,8 @@ export interface SelectsContextInput {
   plans: ReadonlyMap<string, readonly ShapeField[]>
   /** Tracer verdicts per `relationKey(schema, view)`, then per column name */
   traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>
-  /** The traced single-query SQL functions per `relationKey(schema, name)`, one per overload. Default: none */
-  functions?: ReadonlyMap<string, readonly TracedFunction[]>
+  /** The traced single-query SQL functions by overload signature (`RoutineOverload.signature`). Default: none */
+  functions?: ReadonlyMap<string, TracedFunction>
   /** The routine descriptors of `supplementary` (`buildRoutineDescriptors`), when the caller has them already. Default: built here */
   routines?: RoutineDescriptors
   /** `schema.table.column` to the TypeScript type of its `pg_jsonschema` CHECK constraints */
@@ -38,13 +39,16 @@ export interface SelectsContext {
   domains: Map<string, string>
   plans: ReadonlyMap<string, readonly ShapeField[]>
   traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>
-  functions: ReadonlyMap<string, readonly TracedFunction[]>
+  functions: ReadonlyMap<string, TracedFunction>
   /** What every overload of every function is: its `Functions` entry and its planned calls print from it */
   routines: RoutineDescriptors
   /** `relationKey(schema, name)` of the ordinary and partitioned tables (not views, materialized or foreign tables) */
   tables: ReadonlySet<string>
-  /** `foreignKeyKey` of the validated foreign keys of the tables the catalog lists, the referenced ones included */
-  validatedForeignKeys: ReadonlySet<string>
+  /**
+   * The foreign keys of the tables the catalog lists, the referenced ones included, that prove a match (`provesMatch`:
+   * validated, compared by the equality of their columns' exact types), by `foreignKeyKey`
+   */
+  provenForeignKeys: ReadonlyMap<string, SupplementaryForeignKey>
   /**
    * `relationKey(schema, name)` of the views whose writes can answer with a row their query rejects: a view of the chain
    * a statement is rewritten through with a predicate that no CHECK OPTION reaches, or that a rule or a trigger takes the
@@ -116,10 +120,10 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
         .filter((key) => input.traces.has(writeTraceKey(key)))
     ),
     triggerViews: triggerViewsOf(supplementary.relations),
-    validatedForeignKeys: new Set(
+    provenForeignKeys: new Map(
       [...supplementary.foreignKeys, ...supplementary.referencedForeignKeys]
-        .filter((k) => k.validated)
-        .map((k) => foreignKeyKey(k.schema, k.table, k.constraint))
+        .filter(provesMatch)
+        .map((k) => [foreignKeyKey(k.schema, k.table, k.constraint), k] as const)
     ),
     inheritanceParents: new Set(
       [...supplementary.inheritanceParents, ...supplementary.referencedInheritanceParents].map(

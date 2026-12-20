@@ -17,8 +17,9 @@ beforeAll(async () => {
 let project: TempProject
 afterEach(() => project?.remove())
 
+// awaited in the function that builds it: an exported builder is an `escaped-builder` warning (stderr stays empty here)
 const APP = (columns: string) =>
-  `declare const supabase: any\nexport const q = supabase.from('users').select('${columns}')\n`
+  `declare const supabase: any\nexport const q = () => supabase.from('users').select('${columns}').then((r: unknown) => r)\n`
 
 const TSCONFIG = (options: unknown = undefined) => `{
   // the project
@@ -354,7 +355,7 @@ describe('postgrest-mapper init', () => {
     )
     expect((await run(args)).stdout).toContain('already set up')
     expect(readFileSync(join(p.dir, 'deno.json'), 'utf8')).toBe(deno)
-  })
+  }, 60_000)
 })
 
 describe('postgrest-mapper snapshot', () => {

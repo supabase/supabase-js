@@ -170,6 +170,13 @@ export interface SupplementaryForeignKey {
   constraint: string
   /** `pg_constraint.convalidated`. */
   validated: boolean
+  /**
+   * Whether every pair of the key's columns is compared by the `pg_catalog` equality of their one shared type
+   * (`conpfeqop`: its operands are both that type), so the ordinary `=` of the join PostgREST writes is the key's own
+   * equality. A key proves a to-one embed only when it is `validated` and `comparable`: absent, it proves nothing. The
+   * planner's own `foreignKeys` fact, shared with the mapper (whose column arrays `columns`/`referencedColumns` the planner ignores).
+   */
+  comparable?: boolean
   [k: string]: unknown
 }
 
@@ -340,7 +347,9 @@ export interface ShapeEmbedRelationship {
  * view (the supplementary catalog says its `kind` is `v`) and targets a table, so only the view stops the key from
  * proving the row (the catalog has no `NOT NULL` for the columns of a view): a printer that traces the view down to
  * its base table can restore the embed when the key columns are `NOT NULL` there and the base table's key is
- * validated. A filter or a `!inner` child on the embed give `filtered` or `nested-inner` instead. In a mutation plan the
+ * validated. A filter or a `!inner` child on the embed give `filtered` or `nested-inner` instead. When the request-side
+ * proofs are withdrawn (`db-extra-search-path` lists `pg_catalog`, or the schema dump carries a hoisted `search_path`)
+ * the host answers `view-origin` for what would be `view-origin-traceable`, and nothing else changes. In a mutation plan the
  * view below an embed is read like in a read (under the snapshot of the statement), so it is traceable too; the embeds
  * of a written view are `write`. `function-rows`: a to-one embed of the rows of an
  * RPC (first level only, not `!inner`, and not `filtered` or `nested-inner`, which win): the row it hangs from may not satisfy the key, whatever `fkProven` says.
@@ -589,6 +598,134 @@ export type PlanSuccess =
 export type LoadResult = LoadSuccess | PlannerError
 export type PlanResult = PlanSuccess | PlannerError
 
+/**
+ * Whether `db-extra-search-path` names `pg_catalog` (any position, quoted or not, any case). A request then searches
+ * `pg_catalog` where the config puts it rather than first, so an operator of another schema ahead of it can be the `=`
+ * PostgREST's join resolves to instead of the one a foreign key checks with.
+ */
+export function listsPgCatalog(config: Record<string, unknown>): boolean {
+  const raw = config['db-extra-search-path']
+  return (
+    typeof raw === 'string' &&
+    raw.split(',').some(
+      (name) =>
+        name
+          .trim()
+          .replace(/^"(.*)"$/, '$1')
+          .toLowerCase() === 'pg_catalog'
+    )
+  )
+}
+
+/**
+ * Whether a routine of the schema dump carries a function setting named `search_path`. The dump is the one authority
+ * on what PostgREST hoists: it keeps in each routine's `pdFuncSettings` (`[[name, value], ...]`) only the settings that
+ * `db-hoisted-tx-settings` matches, and PostgREST applies those to the whole transaction of a call, so the unqualified
+ * `=` of an embed join resolves on the function's own path. The name is compared case-insensitively. A document that is
+ * not JSON is taken to hoist (the decoder refuses it anyway); a routine of another shape holds no setting.
+ */
+function dumpHoistsSearchPath(schema: string): boolean {
+  let dump: unknown
+  try {
+    dump = JSON.parse(schema)
+  } catch {
+    return true
+  }
+  const entries = (dump as { dbRoutines?: unknown } | null)?.dbRoutines
+  if (!Array.isArray(entries)) return false
+  return entries.some((entry) => {
+    const routines: unknown = Array.isArray(entry) ? entry[1] : undefined
+    return (
+      Array.isArray(routines) &&
+      routines.some((routine) => {
+        const settings = (routine as { pdFuncSettings?: unknown } | null)?.pdFuncSettings
+        return (
+          Array.isArray(settings) &&
+          settings.some(
+            (setting) =>
+              Array.isArray(setting) &&
+              typeof setting[0] === 'string' &&
+              setting[0].trim().toLowerCase() === 'search_path'
+          )
+        )
+      })
+    )
+  })
+}
+
+/**
+ * The one place the planner decides whether the request side may prove anything of a foreign key: the key's own
+ * equality must be the `=` of the join PostgREST writes. It is not when `db-extra-search-path` lists `pg_catalog`
+ * (`listsPgCatalog`) or when a routine of the schema dump carries a hoisted `search_path`
+ * (`dumpHoistsSearchPath`: withdrawn for the whole catalog, a precision loss).
+ */
+function requestProofsPermitted(config: Record<string, unknown>, schema: string): boolean {
+  return !listsPgCatalog(config) && !dumpHoistsSearchPath(schema)
+}
+
+/**
+ * The normalized supplementary document, or the JSON string untouched when it needs no change. The decoder reads a key's
+ * `validated` and nothing else of its comparison, so it is sent `validated` only when the key proves its match under the
+ * ordinary `=` of a join: validated, `comparable` (a key without the fact proves nothing) and the request-side proofs
+ * `permitted`. A string that is not a JSON object goes through unchanged, for the decoder to refuse; the caller
+ * serializes an object once. The other half of a withdrawal is `withdrawTraceableProofs`, on the plans.
+ */
+function withKeyProofs(
+  permitted: boolean,
+  supplementary: Supplementary | string
+): Supplementary | string {
+  let doc: unknown = supplementary
+  if (typeof supplementary === 'string') {
+    try {
+      doc = JSON.parse(supplementary)
+    } catch {
+      return supplementary
+    }
+  }
+  if (typeof doc !== 'object' || doc === null || Array.isArray(doc)) return supplementary
+  const catalog = doc as Supplementary
+  const { foreignKeys } = catalog
+  if (!Array.isArray(foreignKeys)) return supplementary
+  return {
+    ...catalog,
+    foreignKeys: foreignKeys.map((key) =>
+      typeof key === 'object' && key !== null
+        ? { ...key, validated: permitted && key.validated === true && key.comparable === true }
+        : key
+    ),
+  }
+}
+
+/**
+ * The plan side of a withdrawal: the embed reason `view-origin-traceable` (a plain view whose base key a printer can
+ * restore) becomes `view-origin`, at every depth of the shape. Nothing else changes: the planner decides `filtered`,
+ * `nested-inner` and `inner-join` before it reaches any proof reason, so a filtered or `!inner`-bearing embed keeps its
+ * own reason, and `nullable` and `fkProven` already hold the withdrawal. `filtered` is protected without condition: no
+ * declaration removes it, and a filter, an offset or a limit of 0 on an `!inner` descendant (through consecutive
+ * `!inner` joins) makes the embed above it `filtered`. `nested-inner` is not: a declaration that lists every `!inner`
+ * descendant (`requires`) is necessary to restore the embed, not sufficient, for spreads, interceptions and unproven
+ * function rows keep their own restrictions. The only place a plan carries an embed reason is its `shape` tree.
+ */
+function withdrawTraceableProofs(shape: ResultShape | null | undefined): void {
+  for (const embed of shape?.embeds ?? []) {
+    if (embed.reason === 'view-origin-traceable') embed.reason = 'view-origin'
+    withdrawTraceableProofs(embed.shape)
+  }
+}
+
+/**
+ * Whether `handle` can be one `load` returned: the registry of the wasm is keyed by an `Int32`, and a call converts its
+ * argument to one, so `1.5` would reach the entry `1` while a set of numbers (the withdrawn handles) tells them apart.
+ */
+const isHandle = (handle: number): boolean => Number.isInteger(handle) && handle === (handle | 0)
+
+/** What the reactor answers for a handle it does not hold (`PLANNER_BAD_HANDLE`), for one it was never asked about. */
+const badHandle = (): PlannerError => ({
+  ok: false,
+  status: 0,
+  error: { code: 'PLANNER_BAD_HANDLE', message: 'no schema cache loaded under that handle' },
+})
+
 export interface Planner {
   info(): PlannerInfo
   load(input: LoadInput): LoadResult
@@ -645,6 +782,8 @@ export async function loadPlanner(options: LoadPlannerOptions = {}): Promise<Pla
   const x = instance.exports as unknown as Exports
   x.hs_init(0, 0)
 
+  // The handles whose request-side proofs are withdrawn: their plans never answer `view-origin-traceable`.
+  const withdrawn = new Set<number>()
   const enc = new TextEncoder()
   const dec = new TextDecoder()
   const mem = () => new Uint8Array(x.memory.buffer) // re-view after every call: memory may grow
@@ -676,27 +815,45 @@ export async function loadPlanner(options: LoadPlannerOptions = {}): Promise<Pla
   return {
     info: () => take(x.planner_info()) as PlannerInfo,
     load({ config, schema, supplementary }) {
+      const permitted = requestProofsPermitted(config, schema)
       const cfg = enc.encode(JSON.stringify(config))
       const sch = enc.encode(schema)
-      const supp =
-        supplementary === undefined
+      const document =
+        supplementary === undefined ? undefined : withKeyProofs(permitted, supplementary)
+      const text =
+        document === undefined
           ? undefined
-          : enc.encode(
-              typeof supplementary === 'string' ? supplementary : JSON.stringify(supplementary)
-            )
-      // No supplementary catalog is an empty buffer pair.
+          : typeof document === 'string'
+            ? document
+            : JSON.stringify(document)
+      // Zero bytes mean no supplementary catalog. A supplied string that is empty is malformed, not omitted: one
+      // space is not JSON, so the decoder refuses it (PLANNER_BAD_SUPPLEMENTARY).
+      const supp = text === undefined ? undefined : enc.encode(text === '' ? ' ' : text)
       return withBuffers(supp === undefined ? [cfg, sch] : [cfg, sch, supp], ([cp, sp, xp]) => {
         const res = x.planner_load(cp, cfg.length, sp, sch.length, xp ?? 0, supp?.length ?? 0)
-        return take(res) as LoadResult
+        const loaded = take(res) as LoadResult
+        if (loaded.ok) {
+          if (permitted) withdrawn.delete(loaded.handle)
+          else withdrawn.add(loaded.handle)
+        }
+        return loaded
       })
     },
-    freeCache: (handle) => x.planner_free_cache(handle),
+    freeCache(handle) {
+      // not a handle `load` returned, so nothing to release: the registry would convert it to an Int32 and free another entry
+      if (!isHandle(handle)) return
+      withdrawn.delete(handle)
+      x.planner_free_cache(handle)
+    },
     plan(handle, request) {
+      if (!isHandle(handle)) return badHandle()
       const bytes = enc.encode(JSON.stringify(request))
-      return withBuffers(
+      const plan = withBuffers(
         [bytes],
         ([p]) => take(x.planner_plan(handle, p, bytes.length)) as PlanResult
       )
+      if (plan.ok && withdrawn.has(handle)) withdrawTraceableProofs(plan.shape)
+      return plan
     },
   }
 }

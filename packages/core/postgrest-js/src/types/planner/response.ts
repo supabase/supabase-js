@@ -1,4 +1,4 @@
-import type { MState } from './lookup'
+import type { MState, Scalars } from './lookup'
 import type { ApplyFacts } from './facts'
 import type { PostgrestResponseFailure, PostgrestResponseSuccess } from '../types'
 
@@ -34,11 +34,38 @@ export type Card<M extends MState, R, Bs> = M['card'] extends 'maybe'
       : R
 // rows of a literal union share one array; an rpc's calls can differ in form, so descriptors that carry their own
 // cardinality are grouped by it
-export type OutGroup<E, F, M extends MState, Bs> = [E] extends [never]
+// A call that answers with one row (`Bs` is 'one') whose chain may remove it (`drops`, set by the gate of an rpc) answers
+// with a JSON `null` body, whatever the row proves of its fields: PostgREST sends `coalesce(json_agg(...)->0, 'null')`,
+// `single()` included.
+type OutRows<E, F, M extends MState, Bs> = [E] extends [never]
   ? never
   : M['fmt'] extends 'csv'
     ? string
-    : Card<M, Rows<E, F, M>, Bs>
+    :
+        | Card<M, Rows<E, F, M>, Bs>
+        | (Bs extends 'one' ? (F extends { drops: true } ? null : never) : never)
+// `single()` asks for one object, and PostgREST unwraps the `pgrst_scalar` column of the singular handler for a function
+// that returns ONE scalar only: a set of scalars (`scalar: true`) answers its one row as `{ pgrst_scalar: value }`.
+// `maybeSingle()` fetches the list, whose handler unwraps the column, and takes the element (`Card`). Stripping nulls
+// reaches the object (`json_strip_nulls`): a NULL value leaves no key.
+// A descriptor that states the object itself (`one`: a response replaced after `single()`, or a projection that proves
+// nothing of the column) answers with it, and takes no wrapper.
+type OutScalarOne<E, F, M extends MState> = [E] extends [never]
+  ? never
+  : M['fmt'] extends 'csv'
+    ? string
+    :
+        | OutScalarWrapped<Exclude<E, { one: unknown }>, F, M>
+        | OutScalarStated<Extract<E, { one: unknown }>, M>
+type OutScalarWrapped<E, F, M extends MState> = [E] extends [never]
+  ? never
+  : Rows<{ row: { pgrst_scalar: ApplyFacts<E, F> }; sources: {}; embeds: {} }, {}, M>
+type OutScalarStated<E, M extends MState> = E extends { one: infer W }
+  ? Rows<{ row: W; sources: {}; embeds: {} }, {}, M>
+  : never
+export type OutGroup<E, F, M extends MState, Bs> = M['card'] extends 'one'
+  ? OutRows<Exclude<E, Scalars>, F, M, Bs> | OutScalarOne<Extract<E, Scalars>, F, M>
+  : OutRows<E, F, M, Bs>
 // the always-true conditional makes a hover print the union's members, not `Out<…>`: a union takes the name of the
 // alias that first builds it
 //

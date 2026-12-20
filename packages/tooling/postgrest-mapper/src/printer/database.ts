@@ -1,4 +1,5 @@
 import type { Supplementary } from '../schema'
+import { presentedFields, wireFieldsOf, type WireField } from '../schema/routines'
 import { readRelationships } from '../schema/relationships'
 import { relationKey, type ColumnRef } from '../keys'
 import {
@@ -15,7 +16,7 @@ import {
 import { PrintedOverrides, type Dimension } from './overrides'
 import { declarableBy, routineRowsOf, rowNulls } from './function-rows'
 import { memberName as key, quote } from './literal'
-import { attributesOf, classifyType, isJsonType, tsTypeOf, type TypeContext } from './pg-types'
+import { classifyType, isJsonType, tsTypeOf, type TypeContext } from './pg-types'
 import { requiresNullDefaults, resultRowType, type RoutineDescriptor } from './routines'
 import { derivedType } from './selects'
 import { createSelectsContext } from './selects-context'
@@ -261,7 +262,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
     const rows = routineRowsOf(selects, r)
     const classified =
       result.kind === 'named-composite' ? classifyType(result.type, ctx) : undefined
-    const column = (name: string, type: string): Member & { declared: boolean } => {
+    const column = ({ name, type }: WireField): Member & { declared: boolean } => {
       const traced = rows?.traced ? (rows.columns.get(name) ?? { nullable: true }) : undefined
       // the planned rows' own derivation: a stored JSON column the trace found unchanged has the type its table's
       // JSON Schema CHECK gives it, any other column the type of its Postgres type
@@ -285,17 +286,13 @@ export function printDatabase(input: PrintDatabaseInput): string {
     }
     let row: string
     let nullable = result.nullable
-    const attributes =
-      result.kind === 'named-composite'
-        ? attributesOf(result.type, ctx, supplementary.composites)?.map((a) =>
-            column(a.name, a.type)
-          )
-        : undefined
+    // the columns of the descriptor, whatever its form: OUT columns, or the attributes of a row type the planner expands. A
+    // name two columns share is one member, as the response has it, and no proof or declaration reaches it
+    const wire = wireFieldsOf(r.output)
+    const columns = wire && presentedFields(wire).map(column)
+    const attributes = result.kind === 'named-composite' ? columns : undefined
     if (result.kind === 'table') {
-      row = object(
-        result.columns.map((c) => column(c.name, c.type)),
-        indent
-      )
+      row = object(columns ?? [], indent)
     } else if (attributes && (overrides.hasFields(routine) || attributes.some((a) => a.declared))) {
       row = object(attributes, indent)
     } else {
@@ -312,12 +309,23 @@ export function printDatabase(input: PrintDatabaseInput): string {
     if (r.setof === null) return undefined
     const { isSetofReturn, elementType } = r.setof
     const c = isSetofReturn && elementType !== null ? classifyType(elementType, ctx) : undefined
+    // An array of rows of a table (`SETOF users[]`) is a set of arrays, which are scalars: it names no relation.
+    const relation = c?.kind === 'relation' && c.dims === 0 ? c.name : ''
     return object(
       [
         { name: 'from', type: quote('*') },
-        { name: 'to', type: quote(c?.kind === 'relation' ? c.name : '') },
+        { name: 'to', type: quote(relation) },
         { name: 'isOneToOne', type: 'false' },
         { name: 'isSetofReturn', type: String(isSetofReturn) },
+        // What the result is, said by the descriptor (the form the planner reads too, `scalar: true` of a planned call)
+        // and not left to the consumer to guess from the type of `Returns`, which a declaration of the result can change:
+        // a `jsonb` set declared `{ a: number }` still answers `{"pgrst_scalar":{"a":1}}` for `single()`, and a `jsonb`
+        // function declared `number[]` answers one value, `[1]`. True for a set of scalars and for one scalar (an array
+        // is its value, not rows), false for a set of rows (a table, a composite, `RETURNS TABLE`).
+        {
+          name: 'isScalar',
+          type: String(r.result.form === 'setof-scalar' || r.result.form === 'single-scalar'),
+        },
       ],
       indent
     )

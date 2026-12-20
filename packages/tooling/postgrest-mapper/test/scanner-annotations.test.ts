@@ -42,9 +42,14 @@ describe('a parameter annotated with string literal types', () => {
         return supabase.from(t).select('id, x(id), y(id)').order('id', { referencedTable: e })
       }
     `)
+    // round 64 (scope4 §3): the order is planned on every table the option may name
     expect(operands(r)).toEqual([
+      'r|*|a|id, x(id), y(id)|x#id',
+      'r|*|a|id, x(id), y(id)|y#id',
       'r|*|a|id, x(id), y(id)|@x',
       'r|*|a|id, x(id), y(id)|@y',
+      'r|*|b|id, x(id), y(id)|x#id',
+      'r|*|b|id, x(id), y(id)|y#id',
       'r|*|b|id, x(id), y(id)|@x',
       'r|*|b|id, x(id), y(id)|@y',
     ])
@@ -54,7 +59,6 @@ describe('a parameter annotated with string literal types', () => {
     const r = scan(`
       type Col = 'a' | 'b'
       function optional(t?: 'a' | 'b') { supabase.from(t) }
-      function withDefault(t: 'a' | 'b' = 'a') { supabase.from(t) }
       function wide(t: string) { supabase.from(t) }
       function mixed(t: 'a' | string) { supabase.from(t) }
       function nullable(t: 'a' | undefined) { supabase.from(t) }
@@ -66,7 +70,8 @@ describe('a parameter annotated with string literal types', () => {
       function number(t: 1 | 2) { supabase.from(t) }
     `)
     expect(r.selects).toEqual([])
-    expect(kinds(r)).toEqual(Array(11).fill('unresolved-relation'))
+    // round 60: a defaulted parameter of literal types resolves as an annotated one (scanner-r60p F5)
+    expect(kinds(r)).toEqual(Array(10).fill('unresolved-relation'))
   })
 
   it('stops at an inner binding of the same name', () => {
@@ -236,6 +241,7 @@ describe('the requests one call plans', () => {
         kind: 'unresolved-operand',
         location: expect.objectContaining({ line: 5, column: 14 }),
         reason: `the alternatives multiply to ${2 * MAX_CALL_REQUESTS} requests (${side} relations or functions x ${side} selects x 2 columns), more than ${MAX_CALL_REQUESTS}`,
+        request: expect.anything(),
       },
     ])
   })
@@ -252,6 +258,7 @@ describe('the requests one call plans', () => {
         kind: 'unresolved-select',
         location: expect.objectContaining({ line: 3, column: 33 }),
         reason: expect.stringContaining('multiply to 1280 requests'),
+        request: expect.anything(),
       },
     ])
   })
@@ -284,6 +291,7 @@ describe('the requests one call plans across schemas', () => {
         reason: expect.stringContaining(
           `multiply to ${256 * 32 * 32} requests (32 relations or functions x 256 schemas x 32 selects)`
         ),
+        request: expect.anything(),
       },
     ])
   })
@@ -303,6 +311,7 @@ describe('the requests one call plans across schemas', () => {
         reason: expect.stringContaining(
           'multiply to 1200 requests (1 relations or functions x 40 schemas x 1 selects x 30 columns)'
         ),
+        request: expect.anything(),
       },
     ])
   })
@@ -333,6 +342,7 @@ describe('the implicit select of an rpc call', () => {
         kind: 'unresolved-select',
         location: expect.objectContaining({ line: 3, column: 29 }),
         reason: `the alternatives multiply to ${32 * 33} requests (33 relations or functions x 32 schemas), more than ${MAX_CALL_REQUESTS}`,
+        request: expect.anything(),
       },
     ])
   })
@@ -409,9 +419,12 @@ describe('a discarded chain', () => {
         q.or('id.eq.-1', { referencedTable: flag ? '' : '' }).eq('id', 1)
       }
     `)
+    // round 36: an option that is not a constant is a warning at its call, not a finding
     expect(r.coverage.map((c) => [c.kind, c.location.line])).toEqual([
-      ['discarded-widening', 4],
-      ['discarded-widening', 5],
+      ['escaped-builder', 4],
+      ['escaped-builder', 5],
+      ['escaped-builder', 6],
+      ['escaped-builder', 7],
     ])
   })
 
@@ -431,10 +444,12 @@ describe('a discarded chain', () => {
   it('reports nothing for a chain that is used', () => {
     const r = scan(`
       async function f() {
+        const p = supabase.from('messages').select('id, channels(id)')
+        const a = p.match({ 'channels.id': -1 }).eq('id', 1)
         const q = supabase.from('messages').select('id, channels(id)')
-        const a = q.match({ 'channels.id': -1 }).eq('id', 1)
         await q.match({ 'channels.id': -1 }).eq('id', 1)
-        return q.match({ 'channels.id': -1 }).eq('id', 1)
+        const r = supabase.from('messages').select('id, channels(id)')
+        return r.match({ 'channels.id': -1 }).eq('id', 1)
       }
     `)
     expect(kinds(r)).toEqual([])
@@ -442,15 +457,15 @@ describe('a discarded chain', () => {
 })
 
 describe('a filter on an embed whose column is resolved from a type', () => {
-  it('is still a discarded widening', () => {
+  it('is a warning: a column that is not a constant is not seen (round 36)', () => {
     const r = scan(`
       function f(col: 'id' | 'channels.slug') {
         const q = supabase.from('messages').select('id, channels(slug)')
         q.eq(col, 1)
       }
     `)
-    expect(kinds(r)).toEqual(['discarded-widening'])
-    expect(r.coverage[0]!.location.line).toBe(4)
+    expect(kinds(r)).toEqual([])
+    expect(r.coverage.map((c) => [c.kind, c.location.line])).toEqual([['escaped-builder', 4]])
     expect(operands(r)).toEqual([
       'r|*|messages|id, channels(slug)|channels.slug',
       'r|*|messages|id, channels(slug)|id',

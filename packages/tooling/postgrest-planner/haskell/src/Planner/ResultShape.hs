@@ -34,13 +34,15 @@ module Planner.ResultShape
 
 import Data.Aeson (Value (..), object, (.=))
 import Data.Aeson.Types (Pair)
+import qualified Data.Aeson.KeyMap as KM
 import Data.Either (isRight)
 import qualified Data.HashMap.Strict as HM
 import qualified Data.HashMap.Strict.InsOrd as HMI
+import qualified Data.HashSet as HS
 import Data.List (find, nub, sort)
 import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, maybeToList)
 import Control.Applicative ((<|>))
-import Control.Monad (guard, join)
+import Control.Monad (guard)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Tree (Tree (..))
@@ -54,7 +56,7 @@ import PostgREST.Plan (ActionPlan (..), CrudPlan (..), DbActionPlan (..))
 import PostgREST.Plan.CallPlan (CallPlan (..))
 import qualified PostgREST.Plan.MutatePlan as MP
 import qualified PostgREST.Plan.ReadPlan as RP
-import PostgREST.Plan.Types (CoercibleField (..), CoercibleFilter (..), CoercibleLogicTree (..), CoercibleSelectField (..), RelSelectField (..), SpreadSelectField (..), SpreadType (..))
+import PostgREST.Plan.Types (CoercibleField (..), CoercibleFilter (..), CoercibleLogicTree (..), CoercibleOrderTerm (..), CoercibleSelectField (..), RelSelectField (..), SpreadSelectField (..), SpreadType (..))
 import PostgREST.RangeQuery (allRange, hasLimitZero, rangeOffset)
 import PostgREST.SchemaCache (SchemaCache (..))
 import PostgREST.SchemaCache.Identifiers (QualifiedIdentifier (..))
@@ -62,8 +64,8 @@ import PostgREST.SchemaCache.Relationship (Cardinality (..), Junction (..), Rela
 import PostgREST.SchemaCache.Routine (FuncVolatility (..), MediaHandler (..), PgType (..), RetType (..), Routine (..), RoutineParam (..), RoutineMap, funcReturnsSingleComposite)
 import PostgREST.SchemaCache.Table (Column (..), Table (..))
 
-import Planner.PgType (aggregateType, hasBuiltinArray, isBuiltinType, isSqlTypeAlias, normalizeType, parseTypeName, sameTypeRef, typeSpelling)
-import Planner.Supplementary (Lookup (..), SuppFunction (..), SuppReturn (..), Supplementary (..), aggregateOverloaded, covers, findComputedField, findFunction, findRoutine, foreignKeyValidated, isInheritanceParent, isPlainView, orderColumns)
+import Planner.PgType (aggregateType, domainBases, hasBuiltinArray, isBuiltinType, isSqlTypeAlias, normalizeType, parseTypeName, sameTypeRef, typeSpelling)
+import Planner.Supplementary (Lookup (..), SuppFunction (..), SuppReturn (..), Supplementary (..), aggregateOverloaded, chainLink, covers, findComputedField, findFunction, findRoutine, foreignKeyValidated, isInheritanceParent, isPlainView, orderColumns)
 
 -- | @form@, @shape@, @rpc@, @filters@ and @degraded@ for a plan. Plans that return no rows of a relation
 -- (inspection, relation/routine info, mutations without a representation, scalar RPCs) have @shape: null@.
@@ -157,7 +159,7 @@ data Ctx = Ctx
   , cxSupp :: Maybe Supplementary
   , cxRows :: Maybe Rows
   -- ^ Set for the root of an RPC plan: where its columns come from. Embeds resolve against their tables.
-  , cxTypes :: HM.HashMap QualifiedIdentifier (Maybe Text)
+  , cxTypes :: HM.HashMap QualifiedIdentifier TypeInfo
   -- ^ The user types the schema dump and the catalog know, with the base type of each domain (see 'knownTypes').
   , cxSearchPath :: [Text]
   -- ^ The search path of the request: its schema, then @db-extra-search-path@ (upstream @PreQuery.hs@).
@@ -223,12 +225,34 @@ data Env = Env
 -- any other table are visible, and a key proven by a validated NOT NULL foreign key finds its row, as in a read.
 --
 -- The schema cache has no view key dependencies, so what a view reads is unknown: a view on either side keeps the
--- embed nullable. A relation the cache does not know is treated alike.
+-- embed nullable. A relation the cache does not know is treated alike. So is a table with children by ordinary
+-- inheritance (when the catalog lists them): a scan of it returns the rows of its children, and the statement may be
+-- writing one of those, whose table the parent does not name.
+--
+-- The same holds the other way round: a mutation directed at such a table writes the rows of its children too (an
+-- update changes the key a child row joins another relation by, and the physical scan of that child still reads the
+-- old one). The catalog lists the parents and not their children, so every embed of such a mutation is hidden.
+-- Precision loss, on purpose: the embeds of a mutation of an inheritance parent that read no child are @write@ too.
 embedHidden :: Ctx -> QualifiedIdentifier -> QualifiedIdentifier -> Bool
-embedHidden Ctx{cxTables} mutated target =
-  target == mutated || isViewOrUnknown mutated || isViewOrUnknown target
+embedHidden Ctx{cxTables, cxSupp} mutated target =
+  target == mutated
+    || isViewOrUnknown mutated
+    || isViewOrUnknown target
+    || maybe False (\supp -> isInheritanceParent supp target || isInheritanceParent supp mutated) cxSupp
   where
     isViewOrUnknown qi = maybe True tableIsView (HM.lookup qi cxTables)
+
+-- | Whether the join of a node of a mutation's read plan can miss the row the statement writes: the relation it
+-- reads can be hidden (see 'embedHidden'), and so can what its relationship reads besides. A computed relationship
+-- calls a function that can read any table, the written one included, whatever relation it returns (only a function
+-- that returns one composite yields a row whatever it reads, and then only for a leaf: the row can be a composite of
+-- NULLs when the function cannot see what the statement writes, and an @!inner@ child joined on its attributes finds
+-- no row). A many-to-many embed reads its junction table too.
+nodeHidden :: Ctx -> QualifiedIdentifier -> ReadPlanTree -> Bool
+nodeHidden ctx mutated (Node rp kids) = embedHidden ctx mutated (RP.from rp) || case RP.relToParent rp of
+  Just r@ComputedRelationship{} -> not (computedReturnsSingleComposite ctx r) || any ((== Just JTInner) . RP.relJoinType . rootLabel) kids
+  Just Relationship{relCardinality = M2M Junction{junTable}} -> embedHidden ctx mutated junTable
+  _ -> False
 
 -- | Where a node sits: what its children need to name themselves and to know what encloses them.
 data Parent = Parent
@@ -323,6 +347,78 @@ entryCount :: RelSelectField -> ReadPlanTree -> Int
 entryCount JsonEmbed{} _ = 1
 entryCount Spread{} (Node rp kids) = length (RP.select rp) + sum [entryCount s k | (s, k) <- pairKids (RP.relSelect rp) kids]
 
+-- | Whether the rows of a read plan can be removed by the request itself: a filter, an offset or a limit of 0.
+-- A computed field that returns a set removes the row too, in the order or in the select list: a set-returning function
+-- in the ORDER BY or the projection of the subquery of an embed makes the row appear once per element, and none for an
+-- empty set (a function the catalog does not tell, or may not be the one PostgreSQL calls, is treated as one).
+-- The select list counts whatever the lookup resolves it to and whatever wraps it (a cast, a JSON path, an
+-- aggregate): an item the planner leaves unresolved for another reason than a set is no less a set. So do the order
+-- terms a to-many spread moves into its select list (@stExtraSelect@; @addToManyOrderSelects@ clears the order).
+--
+-- Precision loss, on purpose: a related order term (@order=child(col)@) counts, whatever its field is, and so does an
+-- extra projection that keeps the qualifier of one: the field is read from the lateral alias of the child, which
+-- exposes the columns that child selects, and any other name is looked up by PostgreSQL as a function of the whole row
+-- of the alias, which this lookup does not model.
+removesRows :: Ctx -> RP.ReadPlan -> Bool
+removesRows ctx rp =
+  not (null (RP.where_ rp))
+    || (RP.range_ rp /= allRange && (hasLimitZero (RP.range_ rp) || rangeOffset (RP.range_ rp) > 0))
+    || any (orderRemovesRows ctx rel) (RP.order rp)
+    || any (selectRemovesRows ctx rel) (RP.select rp)
+    || case RP.relSpread rp of
+      Just ToManySpread{stExtraSelect} -> any (\(qualifier, sel) -> isJust qualifier || selectRemovesRows ctx rel sel) stExtraSelect
+      _ -> False
+  where
+    rel = RP.from rp
+
+-- | Whether an order term of a read of @rel@ can be a set-returning computed field.
+orderRemovesRows :: Ctx -> QualifiedIdentifier -> CoercibleOrderTerm -> Bool
+orderRemovesRows ctx rel = \case
+  CoercibleOrderTerm{coField = CoercibleField{cfName}} -> fieldMaySet ctx rel cfName
+  CoercibleOrderRelationTerm{} -> True
+
+-- | Whether an item of the select list of a read of @rel@ can be a set-returning computed field. A star and the row
+-- of a spread (a count over it) name no field.
+selectRemovesRows :: Ctx -> QualifiedIdentifier -> CoercibleSelectField -> Bool
+selectRemovesRows ctx rel CoercibleSelectField{csField = cf@CoercibleField{cfName, cfFullRow}}
+  | cfFullRow || cfName == "*" = False
+  | legacyCount ctx rel cf = False -- an aggregate, never a set
+  | otherwise = fieldMaySet ctx rel cfName
+
+-- | Whether the field @name@ of @rel@ can be a computed field that returns a set. A column of that name wins; without
+-- an entry for the relation or a catalog the answer is yes, and so it is for every lookup that leaves it open.
+--
+-- Precision loss, on purpose: the lookup finding no function ('Absent') is no proof that there is none, since
+-- PostgreSQL also calls a function whose first argument the row coerces to (a domain over the row type, a type of an
+-- extension the catalog leaves out), and the planner is no resolver of those coercions. A name that is no column of the
+-- relation may be a set whatever the lookup says. What it costs is a field that names nothing, which PostgreSQL
+-- refuses, and an unresolved one a cast or the like lets through.
+fieldMaySet :: Ctx -> QualifiedIdentifier -> Text -> Bool
+fieldMaySet Ctx{cxTables, cxSupp, cxSearchPath} rel name = case HM.lookup rel cxTables of
+  Nothing -> True
+  Just table
+    | isJust (HMI.lookup name (tableColumns table)) -> False
+    | otherwise -> case cxSupp of
+        Nothing -> True
+        Just supp -> case findComputedField supp cxSearchPath rel name of
+          Found SuppFunction{sfReturns = SuppReturn{srSetof}} -> srSetof
+          _ -> True
+
+-- | Whether an @!inner@ child, or a descendant a chain of consecutive @!inner@ joins reaches from it, removes rows: its
+-- INNER JOIN carries the removal up to the embed that is left-joined above the chain.
+innerRemovesRows :: Ctx -> ReadPlanTree -> Bool
+innerRemovesRows ctx (Node rp kids)
+  | RP.relJoinType rp == Just JTInner = removesRows ctx rp || any (innerRemovesRows ctx) kids
+  | otherwise = False
+
+-- | Whether an @!inner@ child, or a descendant a chain of consecutive @!inner@ joins reaches from it, reads a relation
+-- the statement of a mutation of @mutated@ can hide (see 'embedHidden'): the INNER JOIN of that descendant finds no
+-- row for what the statement writes, and carries the removal up to the embed that is left-joined above the chain.
+innerHidden :: Ctx -> QualifiedIdentifier -> ReadPlanTree -> Bool
+innerHidden ctx mutated node@(Node rp kids)
+  | RP.relJoinType rp == Just JTInner = nodeHidden ctx mutated node || any (innerHidden ctx mutated) kids
+  | otherwise = False
+
 -- | One embed: how it is joined, whether its value can be null, what it merges or nests, and its own shape.
 embedEntry :: Env -> Parent -> Maybe Hoist -> RelSelectField -> ReadPlanTree -> Emb
 embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb json outputs notes
@@ -352,25 +448,30 @@ embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb
     -- the physical tables under the snapshot of the statement, so a printer may trace it.
     (proof, proofNotes) = maybe (Left "unknown-relationship", []) (relProof ctx) relationship
     -- The embed's own rows can go away: a filter on it, an offset or limit 0. Nested @!inner@: a direct child
-    -- joined with INNER JOIN drops the row of this embed when it has no match.
-    filtered = not (null (RP.where_ rp)) || (RP.range_ rp /= allRange && (hasLimitZero (RP.range_ rp) || rangeOffset (RP.range_ rp) > 0))
+    -- joined with INNER JOIN drops the row of this embed when it has no match, and so does a child that a chain of
+    -- consecutive @!inner@ joins leaves with no row: a filter, an offset or a limit of 0 on any @!inner@ descendant of the
+    -- chain removes the rows that decide the join of this embed, so no declaration may call it present.
+    filtered = removesRows ctx rp || any (innerRemovesRows ctx) kids
     nestedInner = any ((== Just JTInner) . RP.relJoinType . rootLabel) kids
     (ownNullable, ownReason)
       | not toOne = (False, "array")
       | joinInner = (False, "inner-join")
       | singleComposite, not filtered, not nestedInner = (False, "single-composite")
-      | Just mutated <- evWrite, embedHidden ctx mutated rel = (True, "write")
+      -- the embed reads the written relation, or an @!inner@ descendant of its chain does: that join drops the row of
+      -- this embed (a declaration cannot say what the statement hides, so @write@ is not claimable)
+      | Just mutated <- evWrite, nodeHidden ctx mutated node || any (innerHidden ctx mutated) kids = (True, "write")
       -- a filter or a !inner child can drop the row whatever the function returns: a printer that restores the embed
       -- from the trace (only reason @function-rows@) must not see these
       | pFunctionRows par, filtered = (True, "filtered")
       | pFunctionRows par, nestedInner = (True, "nested-inner")
       | pFunctionRows par = (True, "function-rows")
-      -- a view origin whose key only a printer that traces the view can prove: its own row can still go away
-      | Left "view-origin-traceable" <- proof, filtered = (True, "filtered")
-      | Left "view-origin-traceable" <- proof, nestedInner = (True, "nested-inner")
-      | Left r <- proof = (True, r)
+      -- Whatever the key proves, the embed's own row can go away: a filter, an offset or a limit of 0 (no declaration
+      -- may remove it) or a !inner child (only one that lists the child). They outrank every reason the key leaves, a
+      -- withdrawn proof (@fk-not-validated@) or a view origin a printer traces (@view-origin-traceable@) included:
+      -- the key says what the data decides, never what the query itself removes
       | filtered = (True, "filtered")
       | nestedInner = (True, "nested-inner")
+      | Left r <- proof = (True, r)
       | otherwise = (False, "fk-proven")
     -- Inside a to-one spread that can be null, the values are merged into the parent: they inherit it.
     nullable = ownNullable || isJust (pInherited par)
@@ -564,7 +665,12 @@ resolveOne ctx rel csf@CoercibleSelectField{csField = cf, csAggFunction = agg, c
 
     (start, startNotes)
       | isStar = (Expr Nothing Nothing False Null False, []) -- count(*): nothing is read
-      | isNothing agg, legacyCount ctx rel cf = (applyAggregate Count (Expr Nothing Nothing False Null False), [])
+      | isNothing agg, legacyCount ctx rel cf =
+          -- @users.count@ is the call @count(users)@ over the whole row, as the spread count below: an aggregate of the
+          -- path that takes the row of the relation can win over the builtin
+          if rowAggregateOverloaded
+            then (unresolvedExpr "a function named count of the search path may be called instead of the builtin aggregate", ["aggregate:count"])
+            else (applyAggregate Count (Expr Nothing Nothing False Null False), [])
       | otherwise = baseExpr ctx rel cf
 
     notes =
@@ -581,6 +687,7 @@ resolveOne ctx rel csf@CoercibleSelectField{csField = cf, csAggFunction = agg, c
     operand
       | cfFullRow cf = Just [typeSpelling rel]
       | otherwise = (\t -> t : maybeToList (eBase inner)) <$> eType inner
+    rowAggregateOverloaded = maybe False (\supp -> aggregateOverloaded supp (cxSearchPath ctx) "count" (Just [typeSpelling rel])) (cxSupp ctx)
     aggregate fn e
       | overloaded fn = unresolvedExpr ("a function named " <> aggName fn <> " of the search path may be called instead of the builtin aggregate")
       | otherwise = applyAggregate fn e
@@ -594,7 +701,11 @@ resolveOne ctx rel csf@CoercibleSelectField{csField = cf, csAggFunction = agg, c
         . maybe id applyRepresentation (cfTransform cf)
         . applyJsonPath (cfToJson cf) (cfJsonPath cf)
         $ start
-    final = applyCast ctx aggCast' (maybe inner (`aggregate` inner) agg)
+    -- A reference PostgreSQL rejects as ambiguous stays the refusal whatever is applied to it: the request fails, so
+    -- no cast, JSON path, representation or aggregate gives it a type.
+    final
+      | ambiguousAttr ctx (cfName cf) = start
+      | otherwise = applyCast ctx aggCast' (maybe inner (`aggregate` inner) agg)
 
 -- | The name a select item has in the response, as PostgreSQL labels it: the alias, else the aggregate's name
 -- (@sum@, @count@), else the field name (upstream @addAliases@ has already put the last JSON key in the alias).
@@ -650,7 +761,8 @@ columnExpr Ctx{cxRows} rel col = case cxRows of
 -- field; Postgres reads @<table>.count@ as the function @count(<table>)@ (attribute notation on a row), which
 -- is the @count@ aggregate over the rows, so it is @count()@: @int8@, never null. No other aggregate has this
 -- spelling (@sum@ and the like are not functions of a row), and a column or computed field of that name wins.
--- It needs the supplementary catalog to rule a computed field out.
+-- It needs the supplementary catalog to rule a computed field out. An aggregate of the path that takes the row of the
+-- relation can win over the builtin: 'resolveOne' checks that before it grants the type.
 legacyCount :: Ctx -> QualifiedIdentifier -> CoercibleField -> Bool
 legacyCount Ctx{cxTables, cxSupp, cxRows, cxSearchPath} rel CoercibleField{cfName, cfJsonPath} =
   cfName == "count" && null cfJsonPath && rowsAreTable && case (HM.lookup rel cxTables, cxSupp) of
@@ -669,9 +781,11 @@ legacyCount Ctx{cxTables, cxSupp, cxRows, cxSearchPath} rel CoercibleField{cfNam
 -- of an RPC plan reads its columns from the rows of the function.
 baseExpr :: Ctx -> QualifiedIdentifier -> CoercibleField -> (Expr, [Text])
 baseExpr ctx@Ctx{cxTables, cxSupp, cxRows, cxSearchPath, cxTypes} rel CoercibleField{cfName = name} = case cxRows of
-  Just (AttrRows attrs) -> case lookup name attrs of
-    Just e -> (e, [])
-    Nothing -> bad ("no attribute " <> name <> " in the rows of the function") []
+  Just (AttrRows attrs) -> case [e | (n, e) <- attrs, n == name] of
+    [e] -> (e, [])
+    [] -> bad ("no attribute " <> name <> " in the rows of the function") []
+    -- several @OUT@ columns share the name (see 'ambiguousAttr')
+    _ -> bad ("several attributes of the rows of the function are named " <> name <> ": the reference is ambiguous") []
   Just (NoRows reason) -> bad reason []
   _ -> case HM.lookup rel cxTables of
     Nothing -> bad ("unknown relation " <> qualified rel) []
@@ -698,7 +812,7 @@ baseExpr ctx@Ctx{cxTables, cxSupp, cxRows, cxSearchPath, cxTypes} rel CoercibleF
             | otherwise ->
                 ( Expr
                     (Just (normalizeType srType))
-                    (join (typeInfo cxTypes (normalizeType srType))) -- the base type of a domain the catalog knows
+                    (domainBase cxTypes (normalizeType srType)) -- the base type of a domain the catalog knows
                     True
                     ( object
                         [ "kind" .= str "computed"
@@ -713,11 +827,26 @@ baseExpr ctx@Ctx{cxTables, cxSupp, cxRows, cxSearchPath, cxTypes} rel CoercibleF
     noField = "no column or computed field " <> name <> " on " <> qualified rel
     bad reason notes = (unresolvedExpr reason, notes)
 
+-- | Whether several @OUT@ columns of the rows of the function share the name (@OUT integer, OUT column1 text@):
+-- PostgreSQL rejects a reference to it as ambiguous (@parse_relation.c@, @scanRTEForColumn@), a star still lists them
+-- all.
+ambiguousAttr :: Ctx -> Text -> Bool
+ambiguousAttr Ctx{cxRows = Just (AttrRows attrs)} name = length [() | (n, _) <- attrs, n == name] > 1
+ambiguousAttr _ _ = False
+
 unresolvedExpr :: Text -> Expr
 unresolvedExpr reason = Expr Nothing Nothing True (unresolved reason) False
 
 unresolved :: Text -> Value
 unresolved reason = object ["kind" .= str "unresolved", "reason" .= reason]
+
+-- | Whether a value is a computed field that returns a set (see 'baseExpr'). Its empty set removes the row of the
+-- query, so no cast, JSON path, representation or aggregate may give it a type: it stays unresolved, the way the bare
+-- field is, and the select item that holds it is refused whatever wraps it.
+returnsSet :: Expr -> Bool
+returnsSet e = case eProv e of
+  Object o | Just (String "unresolved") <- KM.lookup "kind" o, Just (String reason) <- KM.lookup "reason" o -> " returns a set" `T.isSuffixOf` reason
+  _ -> False
 
 -- | @->@ keeps json/jsonb, @->>@ is text. Upstream reads a column of any other type, and every field it
 -- cannot find in a table (the attributes of a standalone composite, @OUT@ columns, computed fields), as
@@ -725,6 +854,7 @@ unresolved reason = object ["kind" .= str "unresolved", "reason" .= reason]
 -- nullable whatever it reads: the key or index may be absent.
 applyJsonPath :: Bool -> [JsonOperation] -> Expr -> Expr
 applyJsonPath _ [] e = e
+applyJsonPath _ _ e | returnsSet e = e
 applyJsonPath toJson path e =
   Expr
     (Just resultType)
@@ -753,14 +883,17 @@ jsonPathSteps = map step
 -- | A data representation maps the column to the output format (json). Upstream does not say what the
 -- mapping function returns, so the value is nullable json. (Untested: the fixture has no representations.)
 applyRepresentation :: Text -> Expr -> Expr
+applyRepresentation _ e | returnsSet e = e
 applyRepresentation fn e =
   Expr (Just "json") Nothing True (object ["kind" .= str "representation", "of" .= eProv e, "function" .= fn]) False
 
 applyCast :: Ctx -> Maybe Text -> Expr -> Expr
 applyCast _ Nothing e = e
+applyCast _ _ e | returnsSet e = e
 applyCast ctx (Just c) e = case resolveCastType ctx c of
   CastUnknown -> unresolvedExpr ("no type named " <> c <> " is known to the catalog")
   CastUncovered -> unresolvedExpr ("the catalog does not cover every schema of the search path, so the type named " <> c <> " cannot be told")
+  CastUnresolved -> unresolvedExpr ("the type named " <> c <> " exists, but the catalog does not tell what it is")
   CastFound ty base ->
     Expr (Just ty) base (eNullable e || not (maybe False (\from -> castKeepsNonNull ctx from ty) (eType e))) (object ["kind" .= str "cast", "of" .= eProv e, "to" .= ty]) (eRows e)
 
@@ -803,9 +936,9 @@ castKeepsNonNull Ctx{cxTypes, cxSupp} from to
       | Just element <- T.stripSuffix "[]" t = map (<> "[]") <$> sources element
       | isBuiltinType t = Just [t]
       | otherwise = case typeInfo cxTypes t of
-          Just (Just base) -> Just [t, base]
-          Just Nothing -> Just [t]
-          Nothing -> Nothing
+          Just (DomainOver base) -> Just [t, base]
+          Just PlainType -> Just [t]
+          _ -> Nothing
 
 -- | What a cast name stands for.
 data CastType
@@ -815,6 +948,8 @@ data CastType
   -- ^ No type of that name on the search path (every schema of which the catalog covers).
   | CastUncovered
   -- ^ A schema of the search path the catalog does not cover comes before any type of that name.
+  | CastUnresolved
+  -- ^ The first type of that name on the search path is one the catalog cannot tell what it is.
 
 isCastFound :: CastType -> Bool
 isCastFound = \case
@@ -853,24 +988,52 @@ resolveCastType Ctx{cxTypes, cxSupp, cxSearchPath} raw = go (T.toLower (T.unword
           -- An array type is a type of its own, named by @pg_type@ (@_name@ unless that was taken): it is found
           -- at the schema that has it, like any other name, and a domain named @_d@ in a later schema does not win.
           | Just element <- cxSupp >>= HM.lookup (QualifiedIdentifier s name) . suppArrays = CastFound (element <> "[]") Nothing
-          | Just base <- HM.lookup (QualifiedIdentifier s name) cxTypes = CastFound (typeSpelling (QualifiedIdentifier s name)) base
+          | Just info <- HM.lookup (QualifiedIdentifier s name) cxTypes = case info of
+              PlainType -> CastFound (typeSpelling (QualifiedIdentifier s name)) Nothing
+              DomainOver base -> CastFound (typeSpelling (QualifiedIdentifier s name)) (Just base)
+              OpenType -> CastUnresolved
           | covered s = walk rest
           | otherwise = CastUncovered
 
--- | The user types known by @schema.name@ (element type of arrays), with the base type of the ones that are
--- domains. The supplementary catalog enumerates every type of the schemas it covers; the schema dump adds what
--- it mentions (columns, tables and routines), which is all there is without a catalog, and the catalog adds
--- the composite types and the types of its functions. A domain over a domain has the base of the last one.
-knownTypes :: SchemaCache -> Maybe Supplementary -> HM.HashMap QualifiedIdentifier (Maybe Text)
-knownTypes sc supp = HM.map (fmap chase) known
+-- | What 'knownTypes' says of a type name.
+data TypeInfo
+  = PlainType
+  -- ^ A type that is no domain.
+  | DomainOver Text
+  -- ^ A domain, with the last base of its chain.
+  | OpenType
+  -- ^ The name exists, but what it is cannot be told: the catalog does not describe it, or the chain of the domain
+  -- cannot be followed to its end. It still takes the name from a later schema of the search path.
+
+-- | The user types known by @schema.name@ (element type of arrays), with what each is. The supplementary catalog
+-- enumerates every type of the schemas it covers; the schema dump adds what it mentions (columns, tables and
+-- routines), and the catalog adds the composite types and the types of its functions. A domain over a domain has the
+-- base of the last one.
+knownTypes :: SchemaCache -> Maybe Supplementary -> HM.HashMap QualifiedIdentifier TypeInfo
+knownTypes sc supp = HM.mapWithKey resolve known
   where
     known = HM.fromListWith (\new old -> old <|> new) entries
-    chase base = go (8 :: Int) base
-      where
-        go 0 b = b
-        go n b = case typeInfo known b of
-          Just (Just next) -> go (n - 1) next
-          _ -> b
+    -- What the catalog says of a type: for a domain over a type outside @pg_catalog@ the dump reports the domain's own
+    -- name as its type, so a column of one reads as no domain without it.
+    link qi = supp >>= (`chainLink` qi)
+    -- A name the dump mentions without a base is no certain non-domain: only a table or a composite is, and a type the
+    -- catalog confirms. Any other is open, whether the catalog does not describe it or describes a chain that cannot
+    -- be followed to its end (it never ends, or it reaches a type the catalog does not describe: a domain of a schema it
+    -- does not cover, which it would list were it reachable from an exposed relation or function). An open type has
+    -- no known base, so no cast of it keeps a value non-NULL, and it still hides the types of that name in later
+    -- schemas.
+    resolve qi base
+      | qi `HS.member` plain = PlainType
+      | Just b <- base = chased b
+      | otherwise = case link qi of
+          Nothing -> OpenType
+          Just Nothing -> PlainType
+          Just (Just b) -> chased b
+    chased b = maybe OpenType (DomainOver . last . (b :)) (domainBases link b)
+    plain =
+      HS.fromList $
+        HM.keys (dbTables sc)
+          <> [qi | Just s <- [supp], qi <- HM.keys (suppComposites s) <> HM.keys (suppRelations s)]
     -- A type is known by the (schema, name) its spelling stands for, however the spelling quotes it. A
     -- spelling without a schema is a @pg_catalog@ type or not one this can place.
     ofSpelling t = [(qi, Nothing) | Just qi <- [parseTypeName (element t)]]
@@ -882,9 +1045,8 @@ knownTypes sc supp = HM.map (fmap chase) known
           , let (nominal, base) = peel (normalizeType (colNominalType col)) (normalizeType (colType col))
           , Just qi <- [parseTypeName nominal]
           ]
-        , [(qi, Nothing) | qi <- HM.keys (dbTables sc)]
+        , [(qi, Nothing) | qi <- HS.toList plain]
         , concat [ofSpelling t | rs <- HM.elems (dbRoutines sc), r <- rs, t <- routineTypes r]
-        , [(qi, Nothing) | Just s <- [supp], qi <- HM.keys (suppComposites s) <> HM.keys (suppRelations s)]
         , concat [ofSpelling (normalizeType t) | Just s <- [supp], attrs <- HM.elems (suppComposites s), (_, t) <- attrs]
         , concat [ofSpelling (normalizeType t) | Just s <- [supp], f <- suppFunctions s, t <- sfArgTypes f <> [srType (sfReturns f)] <> maybe [] (map snd) (sfOutColumns f)]
         ]
@@ -910,14 +1072,20 @@ knownTypes sc supp = HM.map (fmap chase) known
         | "_" `T.isPrefixOf` name -> []
         | otherwise -> [typeSpelling qi]
 
--- | What 'knownTypes' holds for a type spelling: 'Nothing' for a type it does not know, else the base type of
--- the domain (none for any other type).
-typeInfo :: HM.HashMap QualifiedIdentifier (Maybe Text) -> Text -> Maybe (Maybe Text)
+-- | What 'knownTypes' holds for a type spelling: 'Nothing' for a type it does not know.
+typeInfo :: HM.HashMap QualifiedIdentifier TypeInfo -> Text -> Maybe TypeInfo
 typeInfo types spelling = parseTypeName spelling >>= (`HM.lookup` types)
+
+-- | The base type of a domain 'knownTypes' resolves.
+domainBase :: HM.HashMap QualifiedIdentifier TypeInfo -> Text -> Maybe Text
+domainBase types spelling = case typeInfo types spelling of
+  Just (DomainOver base) -> Just base
+  _ -> Nothing
 
 -- | @count@ is @int8@ and never null; every other aggregate is null over an empty group. An input type the
 -- aggregate does not exist for (@min@ of a @uuid@) is unresolved: Postgres refuses the request.
 applyAggregate :: AggregateFunction -> Expr -> Expr
+applyAggregate _ e | returnsSet e = e
 applyAggregate fn e = case fn of
   Count -> Expr (Just "int8") Nothing False prov False
   _ -> case eBase e <|> eType e of -- a domain aggregates as its base type
@@ -978,7 +1146,7 @@ rpcRows Ctx{cxTables, cxSupp, cxTypes} proc = case pdReturnType proc of
       guard (isRecord qi || srKind (sfReturns f) == "scalar")
       Just cols
     -- Neither an @OUT@ column nor an attribute carries a constraint, and a function can return anything.
-    attribute prov t = let ty = normalizeType t in Expr (Just ty) (join (typeInfo cxTypes ty)) True prov True
+    attribute prov t = let ty = normalizeType t in Expr (Just ty) (domainBase cxTypes ty) True prov True
 
 -- | @provolatile@ of the function. The dump carries it (it is what upstream picks the transaction mode from).
 routineVolatility :: Routine -> Text

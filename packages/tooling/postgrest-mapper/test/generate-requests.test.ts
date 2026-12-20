@@ -2,7 +2,13 @@ import fs = require('node:fs')
 import path = require('node:path')
 import ts = require('typescript')
 import { normalizeSelect, planKeysOf, planRequestOf, scanSource } from '../src'
-import { operandRequestOf, planOperandsOf, planRpcOf, variantsOf } from '../src/generate/requests'
+import {
+  canEnumerate,
+  operandRequestOf,
+  planOperandsOf,
+  planRpcOf,
+  variantsOf,
+} from '../src/generate/requests'
 
 const keysOf = (source: string, exposedSchemas?: string[]) =>
   planKeysOf(scanSource('a.ts', source, exposedSchemas ? { exposedSchemas } : {}), new Set()).map(
@@ -141,7 +147,9 @@ describe('plan requests', () => {
 })
 
 describe('rpc plan keys of a select that no chain reaches', () => {
-  const SIGNATURES = new Map([['public.f', [{ required: ['a'], optional: ['b'], body: false }]]])
+  const SIGNATURES = new Map([
+    ['public.f', [{ id: 'f(a, b)', required: ['a'], optional: ['b'], body: false }]],
+  ])
   const HELPER = `
     function projected(builder) { return builder.select('x') }
     projected(supabase.rpc('f', { a: 1 }, { get: true }))
@@ -171,12 +179,16 @@ describe('rpc plan keys of a select that no chain reaches', () => {
 
 describe('the key sets planned for an rpc target', () => {
   const sig = (required: string[], optional: string[], body = false) => ({
+    id: JSON.stringify([required, optional, body]),
     required,
     optional,
     body,
   })
-  const keysOf = (keys: string[] | null, signatures: ReturnType<typeof sig>[]) =>
-    variantsOf(keys, signatures).map((v) => [v.keys, v.signature !== undefined] as const)
+  const keysOf = (
+    keys: string[] | null,
+    signatures: ReturnType<typeof sig>[],
+    maybe: string[] = []
+  ) => variantsOf(keys, signatures, maybe).map((v) => [v.keys, v.signature !== undefined] as const)
 
   it('plans the only overload at the ends of its signature, however many optional keys it has', () => {
     const optional = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
@@ -209,11 +221,36 @@ describe('the key sets planned for an rpc target', () => {
       [['a'], false],
       [['c'], false],
     ])
-    // a literal as written, and the subsets that drop only optional keys
-    expect(keysOf(['a', 'b'], overloads)).toEqual([
+    // a key written with a literal value is always sent, whatever an overload says about it
+    expect(keysOf(['a', 'b'], overloads)).toEqual([[['a', 'b'], false]])
+    // a key whose value may be undefined may be dropped from the request: the key sets an overload takes
+    expect(keysOf(['a', 'b'], overloads, ['b'])).toEqual([
       [['a', 'b'], false],
       [['a'], false],
     ])
+    // (`b` and `[]` select no overload: `a` is required, `c` is not a key of the call)
+    expect(keysOf(['a', 'b'], overloads, ['a', 'b'])).toEqual([
+      [['a', 'b'], false],
+      [['a'], false],
+    ])
+  })
+
+  it('lists every key set of a call only when the overloads need it and it can', () => {
+    const overloads = [sig(['a'], []), sig([], [])]
+    expect(canEnumerate(['a'], [], overloads)).toBe(true)
+    // the keys that vary are the optional keys an overload takes, however many keys may be absent
+    const seven = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+    expect(canEnumerate(seven, seven, overloads)).toBe(true)
+    const optional = [sig([], seven), sig(['x'], [])]
+    expect(canEnumerate(seven.slice(0, 6), seven.slice(0, 6), optional)).toBe(true)
+    // one tail key past the bound is fully enumerated; two are not (generate-requests-r38e)
+    expect(canEnumerate(seven, seven, optional)).toBe(true)
+    const eight = [...seven, 'h']
+    expect(canEnumerate(eight, eight, [sig([], eight), sig(['x'], [])])).toBe(false)
+    expect(canEnumerate(null, [], overloads)).toBe(true)
+    expect(canEnumerate(null, [], optional)).toBe(false)
+    // one overload answers the same whatever is sent
+    expect(canEnumerate(null, [], [sig(['a'], [])])).toBe(true)
   })
 
   it('stops enumerating the optional keys of an overloaded function past six', () => {
@@ -302,7 +339,9 @@ describe('order requests', () => {
     ])
   })
 
-  it('plans no order column when the option does not name one literal table', () => {
+  // round 64 (scope4 §1, referencedTable; §2 F13): every table the option may name is planned, one that resolves to
+  // none is not
+  it('plans an order column on each table the option may name', () => {
     expect(
       requestsOf(
         `declare const t: string
@@ -310,7 +349,16 @@ describe('order requests', () => {
            .order('a', { referencedTable: t })
            .order('b', { referencedTable: c ? 'channels' : 'other' })`
       )
-    ).toEqual([])
+    ).toEqual([
+      [
+        'order@channels|r|public|messages|id, channels(id)|b',
+        '/messages?select=id%2Cchannels(id)&channels.order=b.asc&channels.b=is.null',
+      ],
+      [
+        'order@other|r|public|messages|id, channels(id)|b',
+        '/messages?select=id%2Cchannels(id)&other.order=b.asc&other.b=is.null',
+      ],
+    ])
   })
 
   it('plans the embed order of an rpc call', () => {
@@ -320,7 +368,7 @@ describe('order requests', () => {
         `supabase.rpc('f', { a: 1 }).select('id, channels(id)').order('id', { referencedTable: 'channels' })`,
         { exposedSchemas: ['public'] }
       ),
-      new Map([['public.f', [{ required: ['a'], optional: [], body: false }]]])
+      new Map([['public.f', [{ id: 'f(a)', required: ['a'], optional: [], body: false }]]])
     )
     expect(keys.map((k) => [k.entry, operandRequestOf(k).url])).toEqual([
       [
@@ -355,7 +403,7 @@ describe('order requests', () => {
       scanSource('a.ts', `supabase.rpc('f', { a: 1 }).select('id').order('offset').order('x')`, {
         exposedSchemas: ['public'],
       }),
-      new Map([['public.f', [{ required: ['a'], optional: [], body: false }]]])
+      new Map([['public.f', [{ id: 'f(a)', required: ['a'], optional: [], body: false }]]])
     )
     expect(keys.map((k) => operandRequestOf(k).url)).toEqual([
       '/rpc/f?select=id&order=offset.asc',

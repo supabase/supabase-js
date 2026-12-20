@@ -1,4 +1,5 @@
-import { normalizeType, type NormalizedType } from '../printer/pg-types'
+import { domainChain, normalizeType, type NormalizedType } from '../printer/pg-types'
+import { BUILTIN_TYPES } from './builtin-types'
 import type { AggregateOverloads } from './types'
 
 /** Whether two type spellings name the same type: the planner's `sameTypeRef`, on the normalised spellings. */
@@ -6,21 +7,43 @@ function sameType(a: NormalizedType, b: NormalizedType): boolean {
   return a.schema === b.schema && a.name === b.name && a.dims === b.dims
 }
 
-/** A type and the base types of the domains it is a domain over, nearest first (the planner's `baseChain`). */
-function baseChain(overloads: AggregateOverloads, type: string): NormalizedType[] {
-  const chain: NormalizedType[] = []
-  let current = normalizeType(type)
-  for (let depth = 0; depth < 8; depth++) {
-    chain.push(current)
-    const at = current
-    const domain =
-      at.schema === undefined || at.dims > 0
-        ? undefined
-        : overloads.domains.find((d) => d.schema === at.schema && d.name === at.name)
-    if (!domain) break
-    current = normalizeType(domain.base)
+/**
+ * A type and the base types of the domains it is a domain over, nearest first, however long the chain (the planner's
+ * `baseChain`). `undefined` for a chain that cannot be followed to its end: every link must be a domain the catalog
+ * describes with a base, a user type it describes that is none, or a `pg_catalog` type the tracer knows by name
+ * (`BUILTIN_TYPES`, after `normalizeType`). Anything else leaves it open, and every candidate then applies: a user type
+ * the catalog does not describe, which may be a domain over a base nothing says, and a spelling that is not a type name
+ * (the empty one, an unread modifier, fields `normalizeType` does not know).
+ */
+function baseChain(overloads: AggregateOverloads, type: string): NormalizedType[] | undefined {
+  let unresolved = false
+  // a spelling the printer cannot read is no type to follow: nothing says which candidates it excludes
+  const read = (text: string): NormalizedType => {
+    const normalized = normalizeType(text)
+    if (normalized.unreadable) unresolved = true
+    return normalized
   }
-  return chain
+  const chain = domainChain(
+    read(type),
+    (t) => JSON.stringify([t.schema, t.name, t.dims]),
+    (at) => {
+      if (at.schema === undefined || at.schema === 'pg_catalog') {
+        // no domain, but the end of the chain only where the name is one of a type of `pg_catalog`
+        if (!BUILTIN_TYPES.has(at.name)) unresolved = true
+        return undefined
+      }
+      if (at.dims > 0) return undefined
+      const domain = overloads.domains.find((d) => d.schema === at.schema && d.name === at.name)
+      if (
+        domain === undefined &&
+        overloads.described !== undefined &&
+        !overloads.described.some((d) => d.schema === at.schema && d.name === at.name)
+      )
+        unresolved = true
+      return domain && read(domain.base)
+    }
+  )
+  return unresolved ? undefined : chain
 }
 
 /** `anyelement`, `anyarray`, `"any"`, `record`: an argument of a pseudo type takes whatever it is given. */
@@ -48,9 +71,13 @@ export function aggregateOverloaded(
     overloads.implicitCasts.some(
       (c) => sameType(normalizeType(c.source), source) && sameType(normalizeType(c.target), target)
     )
-  const accepts = (ops: readonly NormalizedType[], argument: string): boolean =>
-    polymorphic(argument) ||
-    ops.some((o) => baseChain(overloads, argument).some((t) => sameType(o, t) || implicit(o, t)))
+  const accepts = (ops: readonly NormalizedType[], argument: string): boolean => {
+    if (polymorphic(argument)) return true
+    const chain = baseChain(overloads, argument)
+    return (
+      chain === undefined || ops.some((o) => chain.some((t) => sameType(o, t) || implicit(o, t)))
+    )
+  }
   return overloads.candidates.some((argument) => {
     if (operands === undefined) return true
     return (

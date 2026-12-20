@@ -198,6 +198,37 @@ describe('postgrest-planner', () => {
     expect(res).toMatchObject({ error: { code: 'PGRST205', hint: null } }) // 16.7 dropped the fuzzy 'Perhaps you meant' hint
   })
 
+  it('answers PLANNER_BAD_HANDLE for a handle that is not an Int32, and releases nothing for it', () => {
+    // the registry of the wasm converts a handle to an Int32 (`h + 2 ** 32` and `h + 0.5` reach the entry `h`), a set
+    // of numbers does not: such a handle is refused before either sees it
+    const h = loaded(
+      planner.load({
+        ...baseInput(),
+        config: { ...baseInput().config, 'db-extra-search-path': 'public,pg_catalog' },
+        supplementary: supplementaryText(),
+      })
+    ).handle
+    const request: PlanRequest = {
+      method: 'GET',
+      url: '/recent_messages?select=id,users(username)',
+    }
+    const reason = (res: PlanResult) => ok(res).shape!.embeds[0].reason
+    try {
+      for (const bad of [h + 0.5, h + 2 ** 32, h - 2 ** 32, Number.NaN, Infinity]) {
+        expect(planner.plan(bad, request)).toMatchObject({
+          ok: false,
+          error: { code: 'PLANNER_BAD_HANDLE' },
+        })
+        planner.freeCache(bad)
+      }
+      // the handle itself is still loaded, and still withdrawn
+      expect(reason(planner.plan(h, request))).toBe('view-origin')
+    } finally {
+      planner.freeCache(h)
+    }
+    expect(planner.plan(h, request)).toMatchObject({ error: { code: 'PLANNER_BAD_HANDLE' } })
+  })
+
   describe('supplementary catalog', () => {
     it('reports a missing catalog as degraded', () => {
       const res = loaded(planner.load(baseInput()))
@@ -214,6 +245,50 @@ describe('postgrest-planner', () => {
         expect(res).toMatchObject({ degraded: [], columnOrderKnown: true })
         planner.freeCache(res.handle)
       }
+    })
+
+    describe('a partial catalog loads the same as an object and as a JSON document', () => {
+      const partials: [string, Record<string, unknown>][] = [
+        ['only its format', { format: 1 }],
+        [
+          'relations only (the column order, no foreign keys)',
+          { format: 1, relations: JSON.parse(supplementaryText()).relations },
+        ],
+        ['foreign keys only', { format: 1, foreignKeys: [] }],
+      ]
+      it.each(partials)('%s', (_, document) => {
+        const results = [document, JSON.stringify(document)].map((supplementary) => {
+          const res = loaded(
+            planner.load({ ...baseInput(), supplementary: supplementary as never })
+          )
+          planner.freeCache(res.handle)
+          return [res.degraded, res.columnOrderKnown]
+        })
+        expect(results[0]).toEqual(results[1])
+      })
+
+      it('keeps the column order the relations carry, whichever way the document comes', () => {
+        const relations = JSON.parse(supplementaryText()).relations
+        for (const supplementary of [
+          { format: 1, relations },
+          JSON.stringify({ format: 1, relations }),
+        ]) {
+          const res = loaded(
+            planner.load({ ...baseInput(), supplementary: supplementary as never })
+          )
+          expect(res.columnOrderKnown).toBe(true)
+          planner.freeCache(res.handle)
+        }
+      })
+
+      it('still refuses a document that is not a JSON object, as before', () => {
+        for (const supplementary of ['[1]', 'null', '{"format":', '']) {
+          expect(planner.load({ ...baseInput(), supplementary })).toMatchObject({
+            ok: false,
+            error: { code: 'PLANNER_BAD_SUPPLEMENTARY' },
+          })
+        }
+      })
     })
 
     it('flags the relations the catalog does not list', () => {
@@ -944,6 +1019,136 @@ describe('postgrest-planner', () => {
       expect(p.degraded).toContain('fk-validation:public.messages.messages_username_fkey')
     })
 
+    describe('which keys prove an embed, whichever way the catalog reaches `load`', () => {
+      type Key = { constraint: string; validated?: unknown; comparable?: unknown }
+      const url = '/messages?select=id,users(username),channels(id)'
+      const PROVEN = [
+        ['users', 'one', false, 'fk-proven', true],
+        ['channels', 'one', false, 'fk-proven', true],
+      ]
+      const UNPROVEN_USERS = [
+        ['users', 'one', true, 'fk-not-validated', false],
+        ['channels', 'one', false, 'fk-proven', true],
+      ]
+      /** The verdicts of `url` after `load` of the fixture with `change` applied to the key of `users`, by each route */
+      const routes = (
+        change: (key: Key) => void,
+        config: Record<string, unknown> = baseInput().config,
+        schema: string = baseInput().schema
+      ): unknown[][][] =>
+        ['object', 'json'].map((route) => {
+          const supp = JSON.parse(supplementaryText())
+          change(supp.foreignKeys.find((k: Key) => k.constraint === 'messages_username_fkey'))
+          const h = loaded(
+            planner.load({
+              config,
+              schema,
+              supplementary: route === 'object' ? supp : JSON.stringify(supp),
+            })
+          ).handle
+          try {
+            return embedsOf(plan(h, url)).map(verdict)
+          } finally {
+            planner.freeCache(h)
+          }
+        })
+
+      it('proves a validated key whose pair is compared by the equality of one type (`comparable`)', () => {
+        expect(routes(() => undefined)).toEqual([PROVEN, PROVEN])
+      })
+
+      it('does not prove a key the catalog does not say is comparable, or says is not (a direct load of acquired output)', () => {
+        // `comparable: false` is what acquisition says of a `text` key checked by `bpchar` equality (migration 94)
+        expect(routes((k) => (k.comparable = false))).toEqual([UNPROVEN_USERS, UNPROVEN_USERS])
+        // absent evidence proves nothing
+        expect(routes((k) => delete k.comparable)).toEqual([UNPROVEN_USERS, UNPROVEN_USERS])
+      })
+
+      it('reads only a flag that is exactly `true`', () => {
+        expect(routes((k) => (k.comparable = 'true'))).toEqual([UNPROVEN_USERS, UNPROVEN_USERS])
+        expect(routes((k) => (k.validated = 'true'))).toEqual([UNPROVEN_USERS, UNPROVEN_USERS])
+        expect(
+          routes((k) => {
+            k.validated = 'false'
+            k.comparable = true
+          })
+        ).toEqual([UNPROVEN_USERS, UNPROVEN_USERS])
+      })
+
+      it.each([
+        ['an unquoted name, last', 'public,extensions,pg_catalog'],
+        ['a quoted name of another case, first', '"PG_Catalog",public,extensions'],
+        ['a name among others, with blanks', 'public, pg_catalog ,extensions'],
+      ])('proves no key when `db-extra-search-path` names `pg_catalog`: %s', (_, path) => {
+        const config = { ...baseInput().config, 'db-extra-search-path': path }
+        const none = [
+          ['users', 'one', true, 'fk-not-validated', false],
+          ['channels', 'one', true, 'fk-not-validated', false],
+        ]
+        expect(routes(() => undefined, config)).toEqual([none, none])
+      })
+
+      /** The fixture's schema dump with `settings` as the hoisted function settings of one routine of it. */
+      const dumpWith = (...settings: [string, string][]): string => {
+        const dump = JSON.parse(baseInput().schema)
+        dump.dbRoutines[0][1][0].pdFuncSettings = settings
+        return JSON.stringify(dump)
+      }
+
+      it.each([
+        ['the setting alone', [['search_path', 's82_ops, public, pg_catalog']]],
+        ['whatever its value', [['search_path', '""']]],
+        ['another case of its name', [['Search_Path', 'public']]],
+        [
+          'among other settings',
+          [
+            ['statement_timeout', '1s'],
+            ['search_path', 'public'],
+          ],
+        ],
+      ])(
+        'proves no key when a routine of the schema dump carries a hoisted `search_path`: %s',
+        (_, settings) => {
+          const none = [
+            ['users', 'one', true, 'fk-not-validated', false],
+            ['channels', 'one', true, 'fk-not-validated', false],
+          ]
+          const schema = dumpWith(...(settings as [string, string][]))
+          expect(routes(() => undefined, undefined, schema)).toEqual([none, none])
+        }
+      )
+
+      it.each([
+        ['no setting', []],
+        [
+          'other settings',
+          [
+            ['statement_timeout', '1s'],
+            ['work_mem', '4MB'],
+          ],
+        ],
+        ['a value that names the setting', [['plan_filter.statement_cost_limit', 'search_path']]],
+      ])('keeps proving them when the dump hoists %s', (_, settings) => {
+        const schema = dumpWith(...(settings as [string, string][]))
+        expect(routes(() => undefined, undefined, schema)).toEqual([PROVEN, PROVEN])
+      })
+
+      it('reads the hoisting of a catalog from its schema dump alone, not from `db-hoisted-tx-settings`', () => {
+        for (const settings of ['search_path', ' ', '^search_path=.*pg_catalog$', 'search_.*']) {
+          const config = { ...baseInput().config, 'db-hoisted-tx-settings': settings }
+          expect(routes(() => undefined, config)).toEqual([PROVEN, PROVEN])
+          const res = loaded(planner.load({ ...baseInput(), config }))
+          expect(res.ignoredConfigKeys).toContain('db-hoisted-tx-settings')
+          planner.freeCache(res.handle)
+        }
+      })
+
+      it('keeps proving them when `pg_catalog` is only part of another name', () => {
+        const config = { ...baseInput().config, 'db-extra-search-path': 'public,my_pg_catalog' }
+        expect(routes(() => undefined, config)).toEqual([PROVEN, PROVEN])
+      })
+    })
+
     it('does not prove a key of a table with children by ordinary inheritance, in a read or a write', () => {
       const supp = JSON.parse(supplementaryText())
       supp.inheritanceParents = [{ schema: 'public', name: 'messages' }]
@@ -963,7 +1168,9 @@ describe('postgrest-planner', () => {
             body: JSON.stringify({ message: 'a' }),
           })
         )
-        expect(verdict(only(write))).toEqual(['users', 'one', true, 'inherited-source', false])
+        // the statement writes the children through their parent too (an update can change the key a child row joins
+        // by, which the physical scan of the other relation still reads under the old one): `write` outranks the key
+        expect(verdict(only(write))).toEqual(['users', 'one', true, 'write', false])
         // the key of another table is untouched
         expect(verdict(only(plan(inherited, '/channel_details?select=id,channels(slug)')))).toEqual(
           ['channels', 'one', false, 'fk-proven', true]
@@ -1086,6 +1293,119 @@ describe('postgrest-planner', () => {
         expect(verdict(toOne)).toEqual(['active_users', 'one', true, 'view-origin', false])
       })
 
+      describe('when a request-side proof is withdrawn', () => {
+        const hoistedDump = () => {
+          const dump = JSON.parse(baseInput().schema)
+          dump.dbRoutines[0][1][0].pdFuncSettings = [['search_path', 'public']]
+          return JSON.stringify(dump)
+        }
+        const withdrawals: [string, Partial<LoadInput>][] = [
+          [
+            '`pg_catalog` in `db-extra-search-path`',
+            { config: { ...baseInput().config, 'db-extra-search-path': 'public,pg_catalog' } },
+          ],
+          ['a hoisted `search_path` in the schema dump', { schema: hoistedDump() }],
+        ]
+
+        describe.each(withdrawals)('%s', (_, change) => {
+          const withdrawn = (route: string): number => {
+            const supp = JSON.parse(supplementaryText())
+            return loaded(
+              planner.load({
+                ...baseInput(),
+                ...change,
+                supplementary: route === 'object' ? supp : JSON.stringify(supp),
+              })
+            ).handle
+          }
+          const reasons = (url: string) => {
+            const out: string[][] = []
+            for (const route of ['object', 'json']) {
+              const h = withdrawn(route)
+              try {
+                const walk = (embeds: ShapeEmbed[]): string[] =>
+                  embeds.flatMap((e) => [
+                    `${e.path.join('.')}:${e.reason}`,
+                    ...walk(e.shape.embeds),
+                  ])
+                out.push(walk(ok(planner.plan(h, { method: 'GET', url })).shape!.embeds))
+              } finally {
+                planner.freeCache(h)
+              }
+            }
+            expect(out[0]).toEqual(out[1])
+            return out[0]
+          }
+
+          it('is no longer traceable: the embed of a plain view keeps its key out of a printer', () => {
+            expect(reasons('/recent_messages?select=id,users(username)')).toEqual([
+              'users:view-origin',
+            ])
+            // a nested embed, under a view too
+            expect(reasons('/channels?select=id,recent_messages(id,users(username))')).toEqual([
+              'recent_messages:array',
+              'recent_messages.users:view-origin',
+            ])
+          })
+
+          it('keeps what a printer may never remove: a filter, a limit of 0, an offset, a !inner child', () => {
+            expect(reasons('/recent_messages?select=id,users(username)&users.limit=0')).toEqual([
+              'users:filtered',
+            ])
+            expect(reasons('/recent_messages?select=id,users(username)&users.offset=1')).toEqual([
+              'users:filtered',
+            ])
+            expect(
+              reasons('/recent_messages?select=id,users(username)&users.username=eq.x')
+            ).toEqual(['users:filtered'])
+            expect(
+              reasons('/recent_messages?select=id,users(username,messages!inner(id))')
+            ).toEqual(['users:nested-inner', 'users.messages:array'])
+          })
+
+          it('keeps filtered and nested-inner on a table embed whose key is no longer proven', () => {
+            // the key itself: not validated for the request side, so only a declaration may restore it
+            expect(reasons('/messages?select=id,users(username)')).toEqual([
+              'users:fk-not-validated',
+            ])
+            // what no declaration may remove outranks the withdrawn key
+            for (const filter of ['limit=0', 'offset=1', 'username=eq.supabot']) {
+              expect(reasons(`/messages?select=id,users(username)&users.${filter}`)).toEqual([
+                'users:filtered',
+              ])
+            }
+            expect(
+              reasons('/messages?select=id,channels(id,channel_details!inner(details))')
+            ).toEqual(['channels:nested-inner', 'channels.channel_details:inner-join'])
+          })
+
+          it('keeps an `!inner` embed as it is', () => {
+            expect(reasons('/recent_messages?select=id,users!inner(username)')).toEqual([
+              'users:inner-join',
+            ])
+          })
+
+          it('rewrites the embeds of a mutation plan too', () => {
+            const h = withdrawn('object')
+            try {
+              const p = ok(
+                planner.plan(h, {
+                  method: 'POST',
+                  url: '/channels?select=id,recent_messages(id,users(username))',
+                  headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+                  body: JSON.stringify({ slug: 'general' }),
+                })
+              )
+              expect(only(p).shape.embeds.map(verdict)).toEqual([
+                ['recent_messages.users', 'one', true, 'view-origin', false],
+              ])
+            } finally {
+              planner.freeCache(h)
+            }
+          })
+        })
+      })
+
       it('hands the view below an embed of a mutation plan to the printer: the statement reads it like a read', () => {
         const p = ok(
           planner.plan(catalog, {
@@ -1127,7 +1447,7 @@ describe('postgrest-planner', () => {
         ['id', 'int8', true],
         ['username', 'text', true],
       ])
-      // a filter on the embed can still drop its row (it is nullable as any computed to-one), !inner is non-null
+      // a filter on the embed can still drop its row (reason `filtered`, whatever the relationship), !inner is non-null
       expect(
         verdict(
           only(
@@ -1137,7 +1457,7 @@ describe('postgrest-planner', () => {
             )
           )
         )
-      ).toEqual(['function_using_table_returns', 'one', true, 'computed', false])
+      ).toEqual(['function_using_table_returns', 'one', true, 'filtered', false])
       expect(
         verdict(
           only(plan(catalog, '/users?select=username,function_using_table_returns!inner(*)'))
@@ -1303,6 +1623,70 @@ describe('postgrest-planner', () => {
       expect(verdict(inner)).toEqual(['channels', 'one', false, 'inner-join', true])
     })
 
+    describe('a row-removing filter below a chain of `!inner` joins', () => {
+      // the filter is applied inside the lateral subquery of the `!inner` child, so a child with no row left drops the
+      // row of the embed above it: no declaration may remove the null that makes (`filtered`), though the child itself
+      // stays `inner-join`
+      const reasonsOf = (url: string): string[] => {
+        const walk = (embeds: ShapeEmbed[]): string[] =>
+          embeds.flatMap((e) => [`${e.path.join('.')}:${e.reason}`, ...walk(e.shape.embeds)])
+        return walk(plan(catalog, url).shape!.embeds)
+      }
+      const root = '/channel_details?select=id,channels(id,channel_details!inner(id))'
+
+      it('makes the embed `filtered` when its `!inner` child is: a limit of 0, an offset, a filter', () => {
+        expect(reasonsOf(root)).toEqual([
+          'channels:nested-inner',
+          'channels.channel_details:inner-join',
+        ])
+        for (const filter of ['limit=0', 'offset=1', 'id=eq.1']) {
+          expect(reasonsOf(`${root}&channels.channel_details.${filter}`)).toEqual([
+            'channels:filtered',
+            'channels.channel_details:inner-join',
+          ])
+        }
+        // a limit above 0 keeps every row of a child that has one
+        expect(reasonsOf(`${root}&channels.channel_details.limit=1`)).toEqual([
+          'channels:nested-inner',
+          'channels.channel_details:inner-join',
+        ])
+      })
+
+      it('reaches the embed through a chain of consecutive `!inner` descendants only', () => {
+        const chain =
+          '/channel_details?select=id,channels(id,channel_details!inner(id,channels!inner(id)))'
+        expect(reasonsOf(chain)).toEqual([
+          'channels:nested-inner',
+          'channels.channel_details:inner-join',
+          'channels.channel_details.channels:inner-join',
+        ])
+        // the filter at the bottom of the chain
+        for (const filter of ['limit=0', 'offset=1', 'slug=eq.x']) {
+          expect(reasonsOf(`${chain}&channels.channel_details.channels.${filter}`)).toEqual([
+            'channels:filtered',
+            'channels.channel_details:inner-join',
+            'channels.channel_details.channels:inner-join',
+          ])
+        }
+        // a left-joined descendant does not remove the row of what is above it: the chain stops there
+        const left =
+          '/channel_details?select=id,channels(id,channel_details!inner(id,channels(id)))'
+        expect(reasonsOf(`${left}&channels.channel_details.channels.limit=0`)).toEqual([
+          'channels:nested-inner',
+          'channels.channel_details:inner-join',
+          'channels.channel_details.channels:filtered',
+        ])
+        // the filter stops at the left join: the left-joined child is `filtered`, the embed above it is not
+        const stopped =
+          '/channel_details?select=id,channels(id,channel_details(id,channels!inner(id)))'
+        expect(reasonsOf(`${stopped}&channels.channel_details.channels.limit=0`)).toEqual([
+          'channels:fk-proven',
+          'channels.channel_details:filtered',
+          'channels.channel_details.channels:inner-join',
+        ])
+      })
+    })
+
     it('gives an empty embed no key and no output', () => {
       const p = plan(catalog, '/messages?select=id,users()&users.username=eq.supabot')
       const e = only(p)
@@ -1463,6 +1847,454 @@ describe('postgrest-planner', () => {
       expect(embedsOf(selfPost(select))[0].shape.embeds.map(verdict)).toEqual([
         ['parent.grand', 'one', true, 'write', false],
       ])
+    })
+
+    describe('an `!inner` descendant that reads the written relation', () => {
+      // an embed of a mutation reads the physical tables under the snapshot of the statement, which cannot see the
+      // row the statement writes: an `!inner` descendant (through consecutive `!inner` joins) that reads the written
+      // relation finds no row for it, and its INNER JOIN drops the left-joined to-one embed above the chain
+      const reasonsOf = (p: PlanSuccess): string[] => {
+        const walk = (embeds: ShapeEmbed[]): string[] =>
+          embeds.flatMap((e) => [`${e.path.join('.')}:${e.reason}`, ...walk(e.shape.embeds)])
+        return walk(p.shape!.embeds)
+      }
+      const post = (relation: string, select: string, extra = '', body: object = { id: 3 }) =>
+        ok(
+          planner.plan(catalog, {
+            method: 'POST',
+            url: `/${relation}?select=${select}${extra}`,
+            headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+            body: JSON.stringify(body),
+          })
+        )
+      const read = (relation: string, select: string, extra = '') =>
+        plan(catalog, `/${relation}?select=${select}${extra}`)
+      const direct = 'id,channels(id,channel_details!inner(id))'
+
+      it('makes the embed `write`: nullable, whatever else holds', () => {
+        const p = post('channel_details', direct)
+        expect(verdict(only(p))).toEqual(['channels', 'one', true, 'write', true])
+        expect(reasonsOf(p)).toEqual(['channels:write', 'channels.channel_details:inner-join'])
+        // it outranks `filtered`, as the guard for the written relation itself does. PostgREST skips the ranges of a
+        // mutation (`addRanges`), so the removal is a filter of the embed: the equivalent read is `filtered`
+        const filter = '&channels.channel_details.id=eq.1'
+        expect(reasonsOf(post('channel_details', direct, filter))).toEqual([
+          'channels:write',
+          'channels.channel_details:inner-join',
+        ])
+        expect(reasonsOf(read('channel_details', direct, filter))).toEqual([
+          'channels:filtered',
+          'channels.channel_details:inner-join',
+        ])
+        // a limit of 0 is no removal in a mutation: not even `filtered`
+        expect(
+          reasonsOf(
+            post(
+              'channel_details',
+              'id,channels(id,messages!inner(id))',
+              '&channels.messages.limit=0'
+            )
+          )
+        ).toEqual(['channels:nested-inner', 'channels.messages:array'])
+        // a read has no statement snapshot: the same select is `nested-inner`
+        expect(reasonsOf(read('channel_details', direct))).toEqual([
+          'channels:nested-inner',
+          'channels.channel_details:inner-join',
+        ])
+      })
+
+      it('reaches the embed through a chain of consecutive `!inner` descendants', () => {
+        // the written relation in the middle of the chain
+        expect(
+          reasonsOf(
+            post('channel_details', 'id,channels(id,channel_details!inner(id,channels!inner(id)))')
+          )
+        ).toEqual([
+          'channels:write',
+          'channels.channel_details:inner-join',
+          'channels.channel_details.channels:inner-join',
+        ])
+        // and at its bottom
+        const bottom =
+          'id,channels(id,channel_details!inner(id,channels!inner(id,messages!inner(id))))'
+        expect(reasonsOf(post('messages', bottom))).toEqual([
+          'channels:write',
+          'channels.channel_details:inner-join',
+          'channels.channel_details.channels:inner-join',
+          'channels.channel_details.channels.messages:array',
+        ])
+        expect(reasonsOf(read('messages', bottom))).toEqual([
+          'channels:nested-inner',
+          'channels.channel_details:inner-join',
+          'channels.channel_details.channels:inner-join',
+          'channels.channel_details.channels.messages:array',
+        ])
+        // a left-joined descendant stops the chain: it does not remove the row of what is above it
+        expect(
+          reasonsOf(
+            post(
+              'channel_details',
+              'id,channels(id,messages!inner(id,channels(id,channel_details!inner(id))))'
+            )
+          )
+        ).toEqual([
+          'channels:nested-inner',
+          'channels.messages:array',
+          'channels.messages.channels:write',
+          'channels.messages.channels.channel_details:inner-join',
+        ])
+      })
+
+      it('leaves an ordinary write whose `!inner` descendants read other relations `nested-inner`', () => {
+        const select = 'id,channels(id,messages!inner(id))'
+        expect(reasonsOf(post('channel_details', select))).toEqual([
+          'channels:nested-inner',
+          'channels.messages:array',
+        ])
+        expect(reasonsOf(read('channel_details', select))).toEqual([
+          'channels:nested-inner',
+          'channels.messages:array',
+        ])
+      })
+
+      it('makes a computed relationship `write`: its body reads tables its declared relation does not name', () => {
+        // a function can read any table, the written one included, whatever relation it returns: a statement cannot
+        // tell what it finds, so no declaration may call the embed present
+        expect(reasonsOf(post('computed_parents', 'id,computed_child(id)'))).toEqual([
+          'computed_child:write',
+        ])
+        expect(reasonsOf(read('computed_parents', 'id,computed_child(id)'))).toEqual([
+          'computed_child:computed',
+        ])
+        // a function that returns one composite always yields a row, whatever it reads
+        expect(reasonsOf(post('computed_parents', 'id,computed_only_child(id)'))).toEqual([
+          'computed_only_child:single-composite',
+        ])
+      })
+
+      it('reaches the embed above a computed `!inner` descendant', () => {
+        const select = 'id,users(username,function_using_setof_rows_one!inner(id))'
+        expect(reasonsOf(post('messages', select))).toEqual([
+          'users:write',
+          'users.function_using_setof_rows_one:inner-join',
+        ])
+        expect(reasonsOf(read('messages', select))).toEqual([
+          'users:nested-inner',
+          'users.function_using_setof_rows_one:inner-join',
+        ])
+        // through a chain of consecutive `!inner` joins
+        expect(
+          reasonsOf(
+            post(
+              'messages',
+              'id,users(username,messages!inner(id,users!inner(function_using_setof_rows_one!inner(id))))'
+            )
+          )[0]
+        ).toBe('users:write')
+        // a function that returns one composite finds a row whatever it reads
+        expect(
+          reasonsOf(
+            post(
+              'channel_details',
+              'id,channels(id,messages!inner(id,function_returning_single_row!inner(id)))'
+            )
+          )
+        ).not.toContain('channels:write')
+      })
+
+      it('hides the `!inner` descendants of a single composite: its row can be all NULL', () => {
+        // a function that returns one composite finds a row whatever it reads, but one that cannot see what the
+        // statement writes returns a composite of NULLs: a required descendant joined on its attributes finds nothing
+        const leaf = 'id,function_returning_single_row(username)'
+        expect(reasonsOf(post('messages', leaf))).toEqual([
+          'function_returning_single_row:single-composite',
+        ])
+        const inner = 'id,function_returning_single_row(username,user_profiles!inner(username))'
+        expect(reasonsOf(post('messages', inner))).toEqual([
+          'function_returning_single_row:write',
+          'function_returning_single_row.user_profiles:array',
+        ])
+        expect(reasonsOf(read('messages', inner))).toEqual([
+          'function_returning_single_row:nested-inner',
+          'function_returning_single_row.user_profiles:array',
+        ])
+        // inside a chain of consecutive `!inner` joins, the embed above the chain is hidden
+        const chain =
+          'id,channels(id,messages!inner(id,function_returning_single_row!inner(username,user_profiles!inner(username))))'
+        expect(reasonsOf(post('channel_details', chain))[0]).toBe('channels:write')
+        expect(reasonsOf(read('channel_details', chain))[0]).toBe('channels:nested-inner')
+        // a single composite that is a leaf of that chain is still no hiding
+        const leafChain =
+          'id,channels(id,messages!inner(id,function_returning_single_row!inner(username)))'
+        expect(reasonsOf(post('channel_details', leafChain))[0]).toBe('channels:nested-inner')
+      })
+
+      it('counts the junction table of a many-to-many `!inner` descendant as read', () => {
+        const select = 'product_id,products(id,categories!inner(id))'
+        const row = { product_id: 1, category_id: 1 }
+        expect(reasonsOf(post('product_categories', select, '', row))).toEqual([
+          'products:write',
+          'products.categories:array',
+        ])
+        expect(reasonsOf(read('product_categories', select))).toEqual([
+          'products:nested-inner',
+          'products.categories:array',
+        ])
+      })
+
+      describe('with a table that has children by ordinary inheritance', () => {
+        // a foreign key is not inherited and a scan of the parent returns the rows of its children: a row the statement
+        // writes into a child is one the scan of the parent would read, and is as invisible to it
+        let inherited: number
+        beforeAll(() => {
+          const supp = JSON.parse(supplementaryText())
+          supp.inheritanceParents = [{ schema: 'public', name: 'channel_details' }]
+          inherited = loaded(planner.load({ ...baseInput(), supplementary: supp })).handle
+        })
+        afterAll(() => planner.freeCache(inherited))
+        const run = (method: 'GET' | 'POST', relation: string, select: string) =>
+          ok(
+            planner.plan(inherited, {
+              method,
+              url: `/${relation}?select=${select}`,
+              headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+              ...(method === 'POST' ? { body: JSON.stringify({ id: 3 }) } : {}),
+            })
+          )
+
+        it('makes every embed of a mutation of such a table `write`: a child can change its key through it', () => {
+          // an update through the parent updates the child row whose key joins a relation the statement did not write,
+          // and the physical scan of the child still reads the old key
+          const select = 'id,channels(id,messages!inner(id))'
+          expect(reasonsOf(run('POST', 'channel_details', select))).toEqual([
+            'channels:write',
+            'channels.messages:array',
+          ])
+          expect(reasonsOf(run('GET', 'channel_details', select))).toEqual([
+            'channels:nested-inner',
+            'channels.messages:array',
+          ])
+          // a mutation of a table that is not the parent is as visible as before
+          expect(
+            reasonsOf(run('POST', 'messages', 'id,users(username,user_profiles!inner(username))'))
+          ).toEqual(['users:nested-inner', 'users.user_profiles:array'])
+        })
+
+        it('makes the embed of such a table, and the one above its `!inner` chain, `write`', () => {
+          expect(reasonsOf(run('POST', 'channels', 'id,channel_details(id)'))).toEqual([
+            'channel_details:write',
+          ])
+          expect(reasonsOf(run('GET', 'channels', 'id,channel_details(id)'))).toEqual([
+            'channel_details:inverse-o2o',
+          ])
+          const chain = 'id,channels(id,channel_details!inner(id))'
+          expect(reasonsOf(run('POST', 'messages', chain))).toEqual([
+            'channels:write',
+            'channels.channel_details:inner-join',
+          ])
+          expect(reasonsOf(run('GET', 'messages', chain))).toEqual([
+            'channels:nested-inner',
+            'channels.channel_details:inner-join',
+          ])
+        })
+      })
+    })
+
+    describe('a set-returning computed field', () => {
+      // an empty set in the projection (or the ordering) of a query removes its row: the row of an embed, and with
+      // `!inner` the row above it. The planner cannot call such a value a column, whatever wraps it
+      const friend = (items: string, extra = '') =>
+        plan(catalog, `/best_friends?select=id,friend:users!second_user(${items})${extra}`)
+      const friendFields = (p: PlanSuccess) =>
+        embedsOf(p)[0].shape.fields.map((f) => [f.name, f.provenance.kind])
+
+      it('stays unresolved through a cast, a JSON path and an aggregate', () => {
+        expect(friendFields(friend('username,get_user_messages'))).toEqual([
+          ['username', 'plain'],
+          ['get_user_messages', 'unresolved'],
+        ])
+        for (const item of [
+          'get_user_messages::text',
+          'get_user_messages->a',
+          'get_user_messages->>a',
+          'get_user_messages.count()',
+          'get_user_messages.count()::text',
+        ]) {
+          const fields = friendFields(friend(`username,${item}`))
+          expect(fields[1][1]).toBe('unresolved')
+        }
+        // another computed field, and a cast of a column, are what they were
+        expect(friendFields(friend('username,status::text'))[1][1]).toBe('cast')
+      })
+
+      it('removes the row of the embed it orders: `filtered`, and the embed above an `!inner` chain with it', () => {
+        expect(verdict(only(friend('username')))).toEqual([
+          'friend',
+          'one',
+          false,
+          'fk-proven',
+          true,
+        ])
+        expect(verdict(only(friend('username', '&friend.order=get_user_messages.asc')))).toEqual([
+          'friend',
+          'one',
+          true,
+          'filtered',
+          true,
+        ])
+        // an order of columns does not remove rows, nor does a to-one related order
+        expect(verdict(only(friend('username', '&friend.order=username.desc')))).toEqual([
+          'friend',
+          'one',
+          false,
+          'fk-proven',
+          true,
+        ])
+        // the removal of an `!inner` descendant is carried to the left-joined embed above the chain
+        const chain = plan(
+          catalog,
+          '/messages?select=id,c:channels(id,channel_details(id,channels!inner(id)))&c.channel_details.channels.order=get_messages.asc'
+        )
+        expect(embedsOf(chain)[0].shape.embeds.map(verdict)).toEqual([
+          ['c.channel_details', 'one', true, 'filtered', false],
+        ])
+      })
+    })
+
+    describe('a computed field the lookup cannot place', () => {
+      // a field of the select list that can be a function returning a set removes the row of the embed that selects it
+      // when its set is empty, whatever the lookup finds: the planner cannot claim the embed present when the
+      // function is one it only may call (VARIADIC, polymorphic, record, inheritance-compatible arguments)
+      let open: number
+      beforeAll(() => {
+        const supp = JSON.parse(supplementaryText())
+        const set = (name: string, arg: string) => ({
+          name,
+          schema: 'public',
+          returns: { kind: 'scalar', type: 'text', setof: true },
+          argTypes: [arg],
+          defaults: 0,
+          outColumns: null,
+          volatility: 's',
+        })
+        supp.functions.push(
+          set('empty_values', 'public.users[]'),
+          set('poly_values', 'anyelement'),
+          set('rec_values', 'record'),
+          set('inh_values', 'public.inh_projects'),
+          set('msg_values', 'public.messages'),
+          // a domain over the row type: PostgreSQL coerces the row to it (the catalog does not follow that)
+          set('dom_values', 'public.user_row'),
+          // a function of another table is no candidate for a field of `users`
+          set('other_values', 'public.channels')
+        )
+        open = loaded(planner.load({ ...baseInput(), supplementary: supp })).handle
+      })
+      afterAll(() => planner.freeCache(open))
+      const friend = (items: string, extra = '') =>
+        plan(open, `/best_friends?select=id,friend:users!second_user(${items})${extra}`)
+
+      it('makes the embed `filtered` for a candidate that may be called', () => {
+        for (const name of [
+          'empty_values',
+          'poly_values',
+          'rec_values',
+          'inh_values',
+          'dom_values',
+        ]) {
+          expect(verdict(only(friend(`username,${name}::text`)))).toEqual([
+            'friend',
+            'one',
+            true,
+            'filtered',
+            true,
+          ])
+        }
+      })
+
+      it('keeps the embed when the select list names no field a function may return', () => {
+        // a column of that name wins and a star names no function
+        for (const items of ['username,status::text', '*']) {
+          expect(verdict(only(friend(items)))).toEqual(['friend', 'one', false, 'fk-proven', true])
+        }
+      })
+
+      it('makes the embed `filtered` for a name the lookup finds nothing for (precision loss)', () => {
+        // the lookup is not a resolver of the coercions PostgreSQL applies to the row (a domain over the row type, an
+        // extension member the catalog leaves out): `Absent` proves no absence. A function of another table is no
+        // candidate and the request fails, so the loss costs a declaration nothing that can be answered
+        expect(verdict(only(friend('username,other_values::text')))).toEqual([
+          'friend',
+          'one',
+          true,
+          'filtered',
+          true,
+        ])
+        expect(verdict(only(friend('username,no_such_field::text'))).slice(2, 4)).toEqual([
+          true,
+          'filtered',
+        ])
+        // in the order as well
+        expect(
+          verdict(only(friend('username', '&friend.order=other_values.asc'))).slice(2, 4)
+        ).toEqual([true, 'filtered'])
+      })
+
+      it('counts a related order term and a qualified extra order projection as removing', () => {
+        // the lateral alias of the related embed exposes its selected columns: a term it has none of is the function
+        // PostgreSQL calls for the row of the alias, and an empty set removes the row (a column of the related
+        // relation costs the same: the planner does not tell them apart)
+        const related = (order: string) =>
+          verdict(
+            only(
+              plan(
+                open,
+                `/messages?select=id,c:channels(id,channel_details(id))&c.order=channel_details(${order}).asc`
+              )
+            )
+          )
+        expect(related('poly_values')).toEqual(['c', 'one', true, 'filtered', true])
+        expect(related('id')).toEqual(['c', 'one', true, 'filtered', true])
+        // a to-many spread moves its order terms into its select list, keeping the qualifier of a related one
+        const spread = (order: string) =>
+          verdict(
+            only(
+              plan(
+                open,
+                `/channel_details?select=id,channels(id,...messages!inner(id,users(id)))&channels.messages.order=${order}.asc`
+              )
+            )
+          )
+        expect(spread('users(id)')).toEqual(['channels', 'one', true, 'filtered', true])
+        expect(spread('id')).toEqual(['channels', 'one', true, 'nested-inner', true])
+      })
+
+      it('carries the removal to the embed above an `!inner` chain', () => {
+        const chain = plan(
+          open,
+          '/messages?select=id,c:channels(id,channel_details(id,channels!inner(id,messages!inner(id,users!inner(username,empty_values::text)))))'
+        )
+        expect(embedsOf(chain)[0].shape.embeds.map(verdict)).toEqual([
+          ['c.channel_details', 'one', true, 'filtered', false],
+        ])
+      })
+
+      it('counts the extra order projection of a to-many spread: the `!inner` above it is `filtered`', () => {
+        // addToManyOrderSelects moves the order term of a to-many spread into the select of its subquery, and clears
+        // the order of the plan: an empty set in that projection removes every row of the spread
+        const spread = (order: string) =>
+          verdict(
+            only(
+              plan(
+                open,
+                `/channel_details?select=id,channels(id,...messages!inner(id))&channels.messages.order=${order}.asc`
+              )
+            )
+          )
+        expect(spread('msg_values')).toEqual(['channels', 'one', true, 'filtered', true])
+        // a column removes nothing: the `!inner` child is what it was
+        expect(spread('id')).toEqual(['channels', 'one', true, 'nested-inner', true])
+      })
     })
 
     it('keeps a to-one whose target is a view nullable after a mutation: its base tables are unknown', () => {
@@ -1751,6 +2583,49 @@ describe('postgrest-planner', () => {
       expect(
         shapeOf(ok(get(catalog, 'unnamed_out?a=2&select=column2'))).fields.map((f) => f.name)
       ).toEqual(['column2'])
+    })
+
+    it('leaves a named column unresolved when several OUT columns of a function have its name', () => {
+      // s78_collide(OUT integer, OUT column1 text): the unnamed one is column1 by position and the other is named so.
+      // A star lists both, but PostgreSQL rejects `column1` as ambiguous (parse_relation.c, scanRTEForColumn): neither
+      // the first nor the last is the one named.
+      const supp = JSON.parse(supplementaryText())
+      supp.functions.find((f: { name: string }) => f.name === 'unnamed_out').outColumns = [
+        { name: 'column1', type: 'integer' },
+        { name: 'column1', type: 'text' },
+      ]
+      const h = loaded(planner.load({ ...baseInput(), supplementary: JSON.stringify(supp) })).handle
+      try {
+        const star = ok(get(h, 'unnamed_out?a=2'))
+        expect(summary(shapeOf(star).fields)).toEqual([
+          ['column1', 'int4', true, 'function-rows'],
+          ['column1', 'text', true, 'function-rows'],
+        ])
+        const named = shapeOf(ok(get(h, 'unnamed_out?a=2&select=column1'))).fields
+        expect(named.map((f) => [f.name, f.pgType, f.nullable])).toEqual([['column1', null, true]])
+        expect(named[0].provenance).toMatchObject({ kind: 'unresolved' })
+        // the reference stays the refusal under a cast, a JSON path and an aggregate: the request fails whatever is
+        // applied to the name, so none of them gives it a type
+        for (const select of [
+          'column1::text',
+          'column1->>k',
+          'column1->k::text',
+          'column1.count()',
+          'column1.count()::text',
+          'column1::text.count()',
+        ]) {
+          const wrapped = shapeOf(ok(get(h, `unnamed_out?a=2&select=${select}`))).fields
+          expect(wrapped.map((f) => [f.pgType, f.nullable])).toEqual([[null, true]])
+          expect(wrapped[0].provenance).toMatchObject({ kind: 'unresolved' })
+        }
+        // a filter on the name is as ambiguous
+        const filtered = ok(get(h, 'unnamed_out?a=2&column1=eq.x'))
+        expect(filtered.filters).toMatchObject([
+          { column: 'column1', pgType: null, nullable: true },
+        ])
+      } finally {
+        planner.freeCache(h)
+      }
     })
 
     it('expands the row of a function whose single OUT column has a table or composite type', () => {
@@ -2174,10 +3049,16 @@ describe('postgrest-planner', () => {
     // supplementary.json was generated for public,personal,graphql_public + public,extensions;
     // supplementary-search-path.json also for cast_a, cast_b and cast_c.
     const wideCatalog = () => readFileSync(join(fixtures, 'supplementary-search-path.json'), 'utf8')
-    const shapeOf = (extraSearchPath: string, url: string, supplementary = wideCatalog()) => {
+    const shapeOf = (
+      extraSearchPath: string,
+      url: string,
+      supplementary = wideCatalog(),
+      schema = baseInput().schema
+    ) => {
       const h = loaded(
         planner.load({
           ...baseInput(),
+          schema,
           config: { ...baseInput().config, 'db-extra-search-path': extraSearchPath },
           supplementary,
         })
@@ -2189,8 +3070,13 @@ describe('postgrest-planner', () => {
         planner.freeCache(h)
       }
     }
-    const typed = (extraSearchPath: string, url: string, supplementary?: string) => {
-      const { fields, degraded } = shapeOf(extraSearchPath, url, supplementary)
+    const typed = (
+      extraSearchPath: string,
+      url: string,
+      supplementary?: string,
+      schema?: string
+    ) => {
+      const { fields, degraded } = shapeOf(extraSearchPath, url, supplementary, schema)
       return { types: fields.map((f) => [f.pgType, f.baseType ?? null, f.nullable]), degraded }
     }
 
@@ -2289,6 +3175,38 @@ describe('postgrest-planner', () => {
       // the SQL spelling is the builtin, wherever pg_catalog is
       expect(typed('cast_c,pg_catalog', '/cast_cases?select=x:n::integer').types).toEqual([
         ['int4', null, false],
+      ])
+    })
+
+    it('stops at a type of a covered schema whose base the catalog cannot tell', () => {
+      // cast_c.text is a domain over private.mid, which `private` (a schema the catalog does not cover) holds, over
+      // time: `ts::text` on the path cast_c,pg_catalog is a cast to that domain, whose conversion returns NULL for
+      // 'infinity' (date.c, timestamp_time). With `private.mid` described the domain is found and nullable.
+      const supp = JSON.parse(wideCatalog())
+      supp.types.push({
+        schema: 'cast_c',
+        name: 'text',
+        kind: 'd',
+        base: 'private.mid',
+        element: null,
+      })
+      const url = '/cast_cases?select=x:ts::text'
+      const unresolved = { types: [[null, null, true]], degraded: ['cast-type:text'] }
+      expect(typed('cast_c,pg_catalog', url, JSON.stringify(supp))).toEqual(unresolved)
+      // the same when the catalog lists nothing outside the covered schemas
+      supp.referencedTypes = []
+      supp.referencedEnums = []
+      expect(typed('cast_c,pg_catalog', url, JSON.stringify(supp))).toEqual(unresolved)
+      // the controls: the chain described, and a path that reaches pg_catalog first
+      supp.referencedTypes = [
+        { schema: 'private', name: 'mid', kind: 'd', base: 'time', element: null },
+      ]
+      expect(typed('cast_c,pg_catalog', url, JSON.stringify(supp))).toEqual({
+        types: [['cast_c.text', 'time', true]],
+        degraded: [],
+      })
+      expect(typed('pg_catalog,cast_c', url, JSON.stringify(supp)).types).toEqual([
+        ['text', null, false],
       ])
     })
 
@@ -2477,6 +3395,27 @@ describe('postgrest-planner', () => {
       })
     })
 
+    it('leaves a domain entry without a base unresolved, not a type that ends there', () => {
+      // public.cast_mood_dom is a domain over public.cast_mood; with its base dropped the entry still says `kind: d`, so
+      // the chain cannot be followed and the cast function and the aggregate candidate of the enum may apply
+      const supp = JSON.parse(wideCatalog())
+      const entry = supp.types.find(
+        (t: { schema: string; name: string }) => t.schema === 'public' && t.name === 'cast_mood_dom'
+      )
+      expect(entry.kind).toBe('d')
+      for (const base of [null, '', ' ']) {
+        entry.base = base
+        const json = JSON.stringify(supp)
+        expect(typed('public,extensions', '/cast_cases?select=mood_dom::text', json).types).toEqual(
+          [['text', null, true]]
+        )
+        expect(typed('arr_a', '/cast_cases?select=mood_dom.count()', json)).toEqual({
+          types: [[null, null, true]],
+          degraded: ['aggregate:count'],
+        })
+      }
+    })
+
     it('lets an implicit cast of the operand to the argument of a same-named function make the aggregate unresolved', () => {
       // agg_c.count(bigint) takes an integer through an implicit cast: PostgreSQL finds it as well as the builtin
       // count(any) and cannot choose (42725). A text operand has no cast to bigint and matches the builtin alone.
@@ -2488,6 +3427,324 @@ describe('postgrest-planner', () => {
         types: [['int8', null, false]],
         degraded: [],
       })
+    })
+
+    /** The dump with the NOT NULL column `public.cast_cases.v` of the type `nominal`, which PostgREST reports as `colType` */
+    const withColumnV = (
+      supp: { types: unknown[]; functions: Array<Record<string, unknown>> },
+      nominal: string,
+      colType: string
+    ) => {
+      const dump = JSON.parse(baseInput().schema)
+      dump.dbTables.find(
+        ([qi]: [{ qiName: string }]) => qi.qiName === 'cast_cases'
+      )[1].tableColumns.v = {
+        colDefault: null,
+        colDescription: null,
+        colEnum: [],
+        colMaxLen: null,
+        colName: 'v',
+        colNominalType: nominal,
+        colNullable: false,
+        colType,
+      }
+      return { supp, schema: JSON.stringify(dump) }
+    }
+    /**
+     * The wide catalog and the dump with the NOT NULL column `public.cast_cases.v` of `public.chain_<links>`, the last of
+     * `links` domains over `base` (`public.chain_<n>` is over `public.chain_<n-1>`). PostgREST reports a domain over
+     * a type the catalog lists as its base type (`colType`), and a domain over any other type as itself.
+     */
+    const chainColumn = (links: number, base: string, reportedBase = false) => {
+      const supp = JSON.parse(wideCatalog())
+      for (let n = 1; n <= links; n++) {
+        supp.types.push({
+          schema: 'public',
+          name: `chain_${n}`,
+          kind: 'd',
+          base: n === 1 ? base : `public.chain_${n - 1}`,
+          element: null,
+        })
+      }
+      return withColumnV(
+        supp,
+        `public.chain_${links}`,
+        reportedBase ? base : `public.chain_${links}`
+      )
+    }
+    /** `typed` of the request over a column of `chainColumn`, where `supp` may be changed first */
+    const typedOver = (
+      extraSearchPath: string,
+      url: string,
+      column: ReturnType<typeof chainColumn>,
+      edit: (supp: { functions: Array<Record<string, unknown>> }) => void = () => undefined
+    ) => {
+      edit(column.supp)
+      return typed(extraSearchPath, url, JSON.stringify(column.supp), column.schema)
+    }
+    const UNRESOLVED = { types: [[null, null, true]], degraded: ['aggregate:count'] }
+
+    it('follows a domain chain of any length to the enum a user cast function is declared on', () => {
+      // `cast_mood` has a cast function to text that returns NULL, and PostgreSQL resolves a domain to its base type
+      // before it looks for a cast (find_coercion_pathway): `v::text` is NULL for a value of a chain over the enum,
+      // whatever the chain is. `user_status` has no cast function: its output function is never NULL.
+      const url = '/cast_cases?select=v::text'
+      for (const links of [1, 8, 9, 10, 30]) {
+        expect(typedOver('public,extensions', url, chainColumn(links, 'public.cast_mood'))).toEqual(
+          {
+            types: [['text', null, true]],
+            degraded: [],
+          }
+        )
+        expect(
+          typedOver('public,extensions', url, chainColumn(links, 'public.user_status'))
+        ).toEqual({
+          types: [['text', null, false]],
+          degraded: [],
+        })
+      }
+    })
+
+    it('follows a domain chain of any length to the operand a same-named function of the path takes', () => {
+      // arr_a.count(public.cast_mood) RETURNS text returns NULL, and `count(v)` of a column of a chain over the enum
+      // calls it, as PostgreSQL reduces a domain operand to its base type. The column is typed as the chain whatever
+      // it is over, so the enum is found only by following the chain.
+      const url = '/cast_cases?select=v.count()'
+      for (const links of [1, 8, 9, 10, 30]) {
+        expect(typedOver('arr_a', url, chainColumn(links, 'public.cast_mood'))).toEqual(UNRESOLVED)
+        // the controls: a path without the function, and a chain over an enum it does not take
+        expect(typedOver('public,extensions', url, chainColumn(links, 'public.cast_mood'))).toEqual(
+          {
+            types: [['int8', null, false]],
+            degraded: [],
+          }
+        )
+        expect(typedOver('arr_a', url, chainColumn(links, 'public.user_status'))).toEqual({
+          types: [['int8', null, false]],
+          degraded: [],
+        })
+      }
+    })
+
+    it('follows a domain chain of any length to the base type of a user function of the path', () => {
+      // `personal.count(text)` takes a column of a chain over text, as in the mapper's SQL control: PostgreSQL calls
+      // it for `count(v)` and it can return NULL. The dump reports the base type of this column (text), so the
+      // operand has it however long the chain is; the argument's own chain is followed as well.
+      const countOf = (arg: string) => (supp: { functions: Array<Record<string, unknown>> }) => {
+        supp.functions = supp.functions.filter((f) => f.name !== 'count')
+        supp.functions.push({
+          schema: 'personal',
+          name: 'count',
+          returns: { kind: 'scalar', type: 'bigint', setof: false },
+          argTypes: [arg],
+          defaults: 0,
+          outColumns: null,
+          volatility: 'i',
+        })
+      }
+      const url = '/cast_cases?select=v.count()'
+      for (const links of [1, 8, 9, 10, 30]) {
+        expect(
+          typedOver('personal', url, chainColumn(links, 'text', true), countOf('text'))
+        ).toEqual(UNRESOLVED)
+        // the control: a path without the function
+        expect(
+          typedOver('public,extensions', url, chainColumn(links, 'text', true), countOf('text'))
+        ).toEqual({ types: [['int8', null, false]], degraded: [] })
+      }
+      // a function over the chain itself, with the chain as the operand
+      for (const links of [1, 8, 9, 10, 30]) {
+        expect(
+          typedOver(
+            'personal',
+            url,
+            chainColumn(links, 'text', true),
+            countOf(`public.chain_${links}`)
+          )
+        ).toEqual(UNRESOLVED)
+      }
+    })
+
+    /**
+     * The wide catalog and the dump with the NOT NULL column `public.cast_cases.v` of `public.outer_d`, a domain over
+     * `private.mid`, which `private` (a schema the catalog does not cover) holds. `private.mid` is a domain over `base`
+     * and the catalog lists it where its acquisition does: in `referencedTypes`, which `types` does not carry. With
+     * `column` the column has the type `private.mid` itself. `referenced` replaces what `referencedTypes` and
+     * `referencedEnums` list.
+     */
+    const crossSchema = (
+      base: string,
+      referenced: { types?: unknown[]; enums?: unknown[] } = {},
+      column: 'public.outer_d' | 'private.mid' = 'public.outer_d'
+    ) => {
+      const supp = JSON.parse(wideCatalog())
+      supp.types.push({
+        schema: 'public',
+        name: 'outer_d',
+        kind: 'd',
+        base: 'private.mid',
+        element: null,
+      })
+      supp.referencedTypes = referenced.types ?? [
+        { schema: 'private', name: 'mid', kind: 'd', base, element: null },
+      ]
+      if (referenced.enums) supp.referencedEnums = referenced.enums
+      return withColumnV(supp, column, column)
+    }
+
+    it('follows a domain chain through a schema the catalog does not cover', () => {
+      // public.outer_d -> private.mid -> public.cast_mood: `private.mid` is in `referencedTypes`, not in `types`.
+      // PostgreSQL resolves the domain to the enum before it looks for a cast, so `v::text` calls the NULL-returning
+      // cast function of the enum, and `v.count()` calls arr_a.count(public.cast_mood), which returns NULL too.
+      const text = '/cast_cases?select=v::text'
+      const count = '/cast_cases?select=v.count()'
+      for (const column of ['public.outer_d', 'private.mid'] as const) {
+        expect(
+          typedOver('public,extensions', text, crossSchema('public.cast_mood', {}, column))
+        ).toEqual({
+          types: [['text', null, true]],
+          degraded: [],
+        })
+        expect(typedOver('arr_a', count, crossSchema('public.cast_mood', {}, column))).toEqual(
+          UNRESOLVED
+        )
+        // the controls: an enum with no cast function and no function of the path that takes it
+        expect(
+          typedOver('public,extensions', text, crossSchema('public.user_status', {}, column))
+        ).toEqual({
+          types: [['text', null, false]],
+          degraded: [],
+        })
+        expect(typedOver('arr_a', count, crossSchema('public.user_status', {}, column))).toEqual({
+          types: [['int8', null, false]],
+          degraded: [],
+        })
+        expect(
+          typedOver('public,extensions', count, crossSchema('public.cast_mood', {}, column))
+        ).toEqual({
+          types: [['int8', null, false]],
+          degraded: [],
+        })
+      }
+    })
+
+    it('does not put the types a chain passes through on the search path', () => {
+      // `private` is on the search path and the catalog does not cover it: a cast to `mid` is still open, whatever
+      // `referencedTypes` lists, as it is without the list
+      const url = '/cast_cases?select=v::mid'
+      expect(typedOver('private', url, crossSchema('public.cast_mood'))).toEqual(
+        typedOver('private', url, crossSchema('public.cast_mood', { types: [] }))
+      )
+    })
+
+    it('leaves a chain unresolved when a link is described by neither types nor referencedTypes', () => {
+      // `private.mid` is in no list: public.outer_d may be over a domain over the enum, so the cast and the aggregate
+      // are not typed as those of a chain that ends there. The column of the type `private.mid` itself is the same:
+      // the dump names the type, which does not say that it is no domain.
+      const absent = { types: [] }
+      for (const column of ['public.outer_d', 'private.mid'] as const) {
+        expect(
+          typedOver(
+            'public,extensions',
+            '/cast_cases?select=v::text',
+            crossSchema('public.cast_mood', absent, column)
+          )
+        ).toEqual({ types: [['text', null, true]], degraded: [] })
+        expect(
+          typedOver(
+            'arr_a',
+            '/cast_cases?select=v.count()',
+            crossSchema('public.cast_mood', absent, column)
+          )
+        ).toEqual(UNRESOLVED)
+        // a candidate of the path is what the aggregate cannot be sure of: without one it is the builtin
+        expect(
+          typedOver(
+            'public,extensions',
+            '/cast_cases?select=v.count()',
+            crossSchema('public.cast_mood', absent, column)
+          )
+        ).toEqual({ types: [['int8', null, false]], degraded: [] })
+        // the same for a link past the one listed: private.mid is over private.next, which neither list has
+        expect(
+          typedOver(
+            'public,extensions',
+            '/cast_cases?select=v::text',
+            crossSchema('private.next', {}, column)
+          )
+        ).toEqual({ types: [['text', null, true]], degraded: [] })
+      }
+    })
+
+    it('leaves a chain that leaves the covered schemas unresolved when the catalog has neither referenced section', () => {
+      // a snapshot taken before referencedTypes and referencedEnums existed: nothing outside the covered schemas is
+      // described, so no chain that leaves them is known to end where the dump says
+      for (const column of ['public.outer_d', 'private.mid'] as const) {
+        const edit = (supp: object) => {
+          delete (supp as Record<string, unknown>).referencedTypes
+          delete (supp as Record<string, unknown>).referencedEnums
+        }
+        expect(
+          typedOver(
+            'public,extensions',
+            '/cast_cases?select=v::text',
+            crossSchema('public.cast_mood', {}, column),
+            edit
+          )
+        ).toEqual({ types: [['text', null, true]], degraded: [] })
+        expect(
+          typedOver(
+            'arr_a',
+            '/cast_cases?select=v.count()',
+            crossSchema('public.cast_mood', {}, column),
+            edit
+          )
+        ).toEqual(UNRESOLVED)
+      }
+    })
+
+    it('ends a chain at an enum outside the covered schemas that referencedEnums lists', () => {
+      // public.outer_d -> private.mid -> private.mood: the enum has no cast function, so the cast keeps NOT NULL
+      const enums = [{ schema: 'private', name: 'mood', labels: ['a'] }]
+      expect(
+        typedOver(
+          'public,extensions',
+          '/cast_cases?select=v::text',
+          crossSchema('private.mood', {
+            enums,
+            types: [
+              { schema: 'private', name: 'mid', kind: 'd', base: 'private.mood', element: null },
+            ],
+          })
+        )
+      ).toEqual({ types: [['text', null, false]], degraded: [] })
+    })
+
+    it('leaves an aggregate over a domain parameter and another integer operand unresolved', () => {
+      // PostgreSQL does not choose between personal.count(public.chain_<n>) and the builtin count(any) for a bigint
+      // operand (42725: input domains are reduced, and a domain parameter is never preferred), so the request fails;
+      // the aggregate is not typed as the builtin whatever the chain is.
+      const bigintOperand = '/cast_cases?select=x:n::bigint.count()'
+      for (const links of [1, 3, 8, 9, 30]) {
+        const column = chainColumn(links, 'bigint', true)
+        const edit = (supp: { functions: Array<Record<string, unknown>> }) => {
+          supp.functions = supp.functions.filter((f) => f.name !== 'count')
+          supp.functions.push({
+            schema: 'personal',
+            name: 'count',
+            returns: { kind: 'scalar', type: 'bigint', setof: false },
+            argTypes: [`public.chain_${links}`],
+            defaults: 0,
+            outColumns: null,
+            volatility: 'i',
+          })
+        }
+        expect(typedOver('personal', bigintOperand, column, edit)).toEqual(UNRESOLVED)
+      }
+      // the control: a path without the function
+      expect(
+        typedOver('public,extensions', bigintOperand, chainColumn(3, 'bigint', true)).degraded
+      ).toEqual([])
     })
 
     it('does not type an aggregate that a user aggregate of the search path shares its name with', () => {
@@ -2511,6 +3768,32 @@ describe('postgrest-planner', () => {
       })
       // a bare `count` is count(*), which reads no argument: the user aggregate does not apply
       expect(typed('agg_a', '/cast_cases?select=count')).toEqual({
+        types: [['int8', null, false]],
+        degraded: [],
+      })
+    })
+
+    it('does not type a bare count when an aggregate of the path takes the row of its table', () => {
+      // `users.count` is count(users), the whole-row call: agg_b.count(public.users) is an aggregate for it, and wins
+      // over the builtin count(any) on an exact match; its transition function returns NULL
+      expect(typed('agg_b', '/users?select=count')).toEqual({
+        types: [[null, null, true]],
+        degraded: ['aggregate:count'],
+      })
+      expect(typed('agg_b', '/users?select=n:count,username')).toMatchObject({
+        types: [
+          [null, null, true],
+          ['text', null, false],
+        ],
+      })
+      // a path without it, and one whose aggregate takes another type, keep the proof; so does the count of the rows
+      for (const path of ['public,extensions', 'agg_a']) {
+        expect(typed(path, '/users?select=count')).toEqual({
+          types: [['int8', null, false]],
+          degraded: [],
+        })
+      }
+      expect(typed('agg_b', '/users?select=count()')).toEqual({
         types: [['int8', null, false]],
         degraded: [],
       })

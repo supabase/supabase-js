@@ -6,6 +6,35 @@ import { SUPPLEMENTARY_FORMAT } from './types'
 import type { DbClient, Supplementary, SupplementaryRelation } from './types'
 import { createWriteTargets } from './write-chain'
 
+/** The names of the referencing (`conkey`) or the referenced (`confkey`) columns of the foreign key `k`, in key order */
+const keyColumns = (k: string, side: 'referencing' | 'referenced'): string => {
+  const [attnums, relation] =
+    side === 'referencing' ? ['conkey', 'conrelid'] : ['confkey', 'confrelid']
+  return `(select jsonb_agg(a.attname order by u.o)
+           from unnest(${k}.${attnums}) with ordinality as u(n, o)
+           join pg_attribute a on a.attrelid = ${k}.${relation} and a.attnum = u.n)`
+}
+
+/**
+ * Whether the foreign key `k` compares every pair of its columns by the equality of one shared type: both columns have the
+ * same type as declared (`atttypid`), and the operator the key checks the pair with (`conpfeqop`, PK = FK) is one of
+ * `pg_catalog` whose two operands are that type. `text`/`text` with `texteq` and `int8`/`int8` with `int8eq` are;
+ * `varchar`/`varchar` (checked by `texteq`), a domain, an enum, `citext`, and `text` columns whose referenced index uses
+ * `bpchar_ops` (checked by `bpchareq`) are not, and neither is a key between two types (`int4` to `int8`, `timestamp` to
+ * `timestamptz`, whose comparison reads the session time zone). The ordinary `=` of a join of the two columns, which is
+ * what PostgREST writes, is the key's equality only then. It takes no operator resolution, and is the one fact every
+ * proof that a key finds its row reads (`provesMatch`).
+ */
+const keyComparable = (k: string): string => `not exists (
+  select 1
+  from unnest(${k}.conkey, ${k}.confkey, ${k}.conpfeqop) as u(r, f, o)
+  left join pg_attribute ra on ra.attrelid = ${k}.conrelid and ra.attnum = u.r
+  left join pg_attribute fa on fa.attrelid = ${k}.confrelid and fa.attnum = u.f
+  left join pg_operator op on op.oid = u.o
+  where op.oid is null or op.oprnamespace <> 'pg_catalog'::regnamespace
+    or ra.atttypid is distinct from fa.atttypid
+    or op.oprleft is distinct from ra.atttypid or op.oprright is distinct from ra.atttypid)`
+
 /**
  * The supplementary catalog query. `$1` is the exposed schema list (`text[]`), `$2` the `db-extra-search-path` list
  * (`text[]`); `search_path` must be empty so that `format_type`, `pg_get_viewdef` and `pg_get_constraintdef` qualify
@@ -60,12 +89,16 @@ exposed_functions as (
   where p.prokind = 'f' and p.pronamespace in (select oid from exposed)
     and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
 ),
--- the types an exposed relation, composite type or function names: a column, an attribute, an argument or a result
+-- the types an exposed relation, composite type or function names: a column, an attribute, an argument or a result, and
+-- the domains of the covered schemas, which a body may cast to whether an exposed object names them or not
 type_roots(oid) as (
   select a.atttypid
   from pg_attribute a join pg_class c on c.oid = a.attrelid
   where c.relnamespace in (select oid from exposed) and c.relkind in ('r', 'v', 'm', 'p', 'f', 'c')
     and a.attnum > 0 and not a.attisdropped
+  union
+  select t.oid from pg_type t join pg_namespace n on n.oid = t.typnamespace
+  where t.typtype = 'd' and n.nspname = any ((select names from covered)::text[])
   union
   select f.prorettype from exposed_functions f
   union
@@ -212,13 +245,10 @@ rel as (
       -- the whole table, not in that partition, so only the key of the table itself is kept.
       'enforcedKeys', case when c.relkind = 'p' or (c.relkind = 'r' and not exists (select 1 from pg_inherits i where i.inhparent = c.oid)) then
         (select coalesce(jsonb_agg(jsonb_build_object(
-           'columns', (select jsonb_agg(a.attname order by u.o)
-                       from unnest(k.conkey) with ordinality as u(n, o)
-                       join pg_attribute a on a.attrelid = k.conrelid and a.attnum = u.n),
+           'columns', ${keyColumns('k', 'referencing')},
            'referencedSchema', rn.nspname, 'referencedTable', rc.relname,
-           'referencedColumns', (select jsonb_agg(a.attname order by u.o)
-                                 from unnest(k.confkey) with ordinality as u(n, o)
-                                 join pg_attribute a on a.attrelid = k.confrelid and a.attnum = u.n)
+           'referencedColumns', ${keyColumns('k', 'referenced')},
+           'comparable', ${keyComparable('k')}
          ) order by k.conname), '[]')
          from pg_constraint k
          join pg_class rc on rc.oid = k.confrelid
@@ -241,7 +271,9 @@ select jsonb_build_object(
   -- key a view extends (a view's relationship carries the base table's constraint name) is declared there
   'referencedForeignKeys', coalesce((
     select jsonb_agg(jsonb_build_object(
-      'schema', r.nspname, 'table', r.relname, 'constraint', k.conname, 'validated', k.convalidated
+      'schema', r.nspname, 'table', r.relname, 'constraint', k.conname, 'validated', k.convalidated,
+      'columns', ${keyColumns('k', 'referencing')}, 'referencedColumns', ${keyColumns('k', 'referenced')},
+      'comparable', ${keyComparable('k')}
     ) order by r.nspname, r.relname, k.conname)
     from pg_constraint k
     join rel r on r.oid = k.conrelid
@@ -269,9 +301,20 @@ select jsonb_build_object(
   -- the builtin one (mapper-only), in any schema, since the path of a body is only known per function: every operator
   -- (a user operator of any name is a function, and may return a set), and the aggregates the tracer proves something about
   'userOperators', coalesce((
-    select jsonb_agg(jsonb_build_object('schema', n.nspname, 'name', o.oprname) order by n.nspname, o.oprname)
-    from (select distinct oprnamespace, oprname from pg_operator where oprnamespace <> 'pg_catalog'::regnamespace) o
-    join pg_namespace n on n.oid = o.oprnamespace
+    select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('schema', o.nspname, 'name', o.oprname, 'left', o.lname, 'right', o.rname))
+                     order by o.nspname, o.oprname, o.lname, o.rname)
+    from (
+      -- the operand types of an equality only (a view's text keeps no operator for IS DISTINCT FROM, so the tracer asks which
+      -- equality could have been chosen): a polymorphic operand has none, it fits any
+      select distinct n.nspname, op.oprname,
+        case when op.oprname = '=' and lt.typtype <> 'p' then format_type(op.oprleft, null) end as lname,
+        case when op.oprname = '=' and rt.typtype <> 'p' then format_type(op.oprright, null) end as rname
+      from pg_operator op
+      join pg_namespace n on n.oid = op.oprnamespace
+      left join pg_type lt on lt.oid = op.oprleft
+      left join pg_type rt on rt.oid = op.oprright
+      where op.oprnamespace <> 'pg_catalog'::regnamespace
+    ) o
   ), '[]'),
   'userFunctions', coalesce((
     select jsonb_agg(jsonb_build_object('schema', n.nspname, 'name', f.proname) order by n.nspname, f.proname)
@@ -291,7 +334,9 @@ select jsonb_build_object(
   ), '[]'),
   'foreignKeys', coalesce((
     select jsonb_agg(jsonb_build_object(
-      'schema', n.nspname, 'table', c.relname, 'constraint', k.conname, 'validated', k.convalidated
+      'schema', n.nspname, 'table', c.relname, 'constraint', k.conname, 'validated', k.convalidated,
+      'columns', ${keyColumns('k', 'referencing')}, 'referencedColumns', ${keyColumns('k', 'referenced')},
+      'comparable', ${keyComparable('k')}
     ) order by n.nspname, c.relname, k.conname)
     from pg_constraint k
     join pg_class c on c.oid = k.conrelid
@@ -311,10 +356,14 @@ select jsonb_build_object(
       'returns', jsonb_build_object(
         'kind', case when rt.oid in (select oid from composite_types) then 'composite' else 'scalar' end,
         'setof', p.proretset,
-        'type', format_type(p.prorettype, null)),
+        'type', format_type(p.prorettype, null),
+        -- what the catalog calls the result type (mapper-only): a domain is one datum however long its chain, a pseudo type has no attributes
+        'typtype', rt.typtype),
       'outColumns', case when p.proallargtypes is not null and p.proargmodes is not null
                          and exists (select 1 from unnest(p.proargmodes) m where m in ('t', 'b', 'o')) then
-                      (select jsonb_agg(jsonb_build_object('name', coalesce(nullif(p.proargnames[o.i], ''), case when o.total = 1 then 'pgrst_call' else 'column' || o.n end), 'type', format_type(p.proallargtypes[o.i], null)) order by o.i)
+                      (select jsonb_agg(jsonb_build_object('name', coalesce(nullif(p.proargnames[o.i], ''), case when o.total = 1 then 'pgrst_call' else 'column' || o.n end), 'type', format_type(p.proallargtypes[o.i], null),
+                                                                  -- how the routine declares the column (mapper-only)
+                                                                  'mode', case p.proargmodes[o.i] when 't' then 'table' when 'b' then 'inout' else 'out' end) order by o.i)
                        from (select i, row_number() over (order by i) as n, count(*) over () as total
                              from generate_subscripts(p.proargmodes, 1) i where p.proargmodes[i] in ('t', 'b', 'o')) o)
                     end,
@@ -322,6 +371,9 @@ select jsonb_build_object(
       'source', case when l.lanname = 'sql' and p.prosrc <> '' then p.prosrc end,
       -- the routine metadata a proof or a call descriptor needs (mapper-only): STRICT, and the mode of every input argument
       'strict', p.proisstrict,
+      -- the other entries of pg_proc of this schema and name, of any kind and owner (mapper-only): a call by the name may resolve to
+      -- one of them or be ambiguous between them, whether or not the filter below lists it
+      'siblings', (select count(*) from pg_proc q where q.pronamespace = p.pronamespace and q.proname = p.proname and q.oid <> p.oid),
       'argModes', case when p.proargmodes is null then (select coalesce(jsonb_agg('in'::text), '[]') from generate_series(1, p.pronargs))
                        else (select coalesce(jsonb_agg(case p.proargmodes[i] when 'b' then 'inout' when 'v' then 'variadic' else 'in' end order by i), '[]')
                              from generate_subscripts(p.proargmodes, 1) i where p.proargmodes[i] in ('i', 'b', 'v'))
@@ -358,10 +410,14 @@ select jsonb_build_object(
       'returns', jsonb_build_object(
         'kind', case when rt.oid in (select oid from composite_types) then 'composite' else 'scalar' end,
         'setof', p.proretset,
-        'type', format_type(p.prorettype, null)),
+        'type', format_type(p.prorettype, null),
+        -- what the catalog calls the result type (mapper-only): a domain is one datum however long its chain, a pseudo type has no attributes
+        'typtype', rt.typtype),
       'outColumns', case when p.proallargtypes is not null and p.proargmodes is not null
                          and exists (select 1 from unnest(p.proargmodes) m where m in ('t', 'b', 'o')) then
-                      (select jsonb_agg(jsonb_build_object('name', coalesce(nullif(p.proargnames[o.i], ''), case when o.total = 1 then 'pgrst_call' else 'column' || o.n end), 'type', format_type(p.proallargtypes[o.i], null)) order by o.i)
+                      (select jsonb_agg(jsonb_build_object('name', coalesce(nullif(p.proargnames[o.i], ''), case when o.total = 1 then 'pgrst_call' else 'column' || o.n end), 'type', format_type(p.proallargtypes[o.i], null),
+                                                                  -- how the routine declares the column (mapper-only)
+                                                                  'mode', case p.proargmodes[o.i] when 't' then 'table' when 'b' then 'inout' else 'out' end) order by o.i)
                        from (select i, row_number() over (order by i) as n, count(*) over () as total
                              from generate_subscripts(p.proargmodes, 1) i where p.proargmodes[i] in ('t', 'b', 'o')) o)
                     end
@@ -445,8 +501,9 @@ select jsonb_build_object(
     where t.typtype = 'e' and t.oid in (select oid from reachable_types)
       and t.typnamespace not in (select oid from exposed) and n.nspname <> 'pg_catalog'
   ), '[]'),
-  -- the domains and arrays on the way to those (mapper-only): what types lists for the covered schemas, for the
-  -- reachable ones outside them
+  -- the types the reachable ones are made of (mapper-only): what types lists for the covered schemas, for the reachable
+  -- ones outside them, of every kind but an enum (referencedEnums). A domain over a type outside the covered schemas
+  -- (citext, a composite, a range) is resolved only where the chain's end is listed: it ends in a type that is none
   'referencedTypes', coalesce((
     select jsonb_agg(jsonb_build_object(
       'schema', n.nspname, 'name', t.typname, 'kind', t.typtype,
@@ -456,7 +513,7 @@ select jsonb_build_object(
     ) order by n.nspname, t.typname)
     from pg_type t join pg_namespace n on n.oid = t.typnamespace
     left join pg_type el on el.typarray = t.oid
-    where t.oid in (select oid from reachable_types) and (t.typtype = 'd' or el.oid is not null)
+    where t.oid in (select oid from reachable_types) and t.typtype in ('b', 'c', 'd', 'm', 'r')
       and n.nspname <> all ((select names from covered)::text[]) and n.nspname <> 'pg_catalog'
   ), '[]'),
   -- the names of the types of pg_catalog (mapper-only), array types as _name: the tracer tells a type it owns from an

@@ -1,6 +1,13 @@
 import type { PlanForm } from '@supabase/postgrest-planner'
 import { relationKey } from '../keys'
-import { routineOverload, routineShape, type RoutineArg, type Supplementary } from '../schema'
+import {
+  routineOutput,
+  routineOverload,
+  routineTypesOf,
+  type RoutineArg,
+  type RoutineOutput,
+  type Supplementary,
+} from '../schema'
 import type { ProofResult } from '../tracer'
 import type { RpcMethod } from '../types'
 import {
@@ -40,15 +47,27 @@ export interface RoutineDescriptor {
   strict: boolean
   /** The names a call must pass, each once, in argument order */
   requiredKeys: readonly string[]
-  /** Every name a call may pass, each once, in argument order: the required ones and those with a default value or variadic */
+  /** Every name a call may pass, each once, in argument order: the required ones and those with a default value */
   allowedKeys: readonly string[]
   /** How the request reaches it */
   transport: {
     /** The one unnamed parameter that takes the request body, when that is the only parameter: PostgREST passes it the body */
     body: BodyType | null
   }
-  /** The methods PostgREST accepts for the overload. A non-volatile function takes `GET` and `HEAD`, which name their arguments */
+  /**
+   * The methods the SDK can call the overload with. A function takes `GET` and `HEAD`, which name their arguments,
+   * whatever its volatility (PostgREST plans a GET or HEAD call read-only, `REST/Plan.hs` `callReadPlan`), unless one
+   * is VARIADIC: PostgREST reads each occurrence of a variadic key as one element, and the SDK sends an array as one
+   * `{1,2}` value (precision loss: the array is one element), so only a POST carries it. So does a lone unnamed
+   * parameter, which takes the request body, except that a GET or HEAD that sends no key calls it with an empty body
+   * when the parameter has a default value (`printer/rpc.ts`, `tailOf`).
+   */
   methods: readonly RpcMethod[]
+  /**
+   * What the result is in three layers (`routineOutput`), the one every reader of it takes: the declared type, how a body
+   * reaches it and the columns PostgREST exposes. `result` is what the printer says of it.
+   */
+  output: RoutineOutput
   result: RoutineResult
   /**
    * What the tracer proved about the scalar result (`result.nullable` is false exactly when `proof.nonNull`): set for
@@ -56,7 +75,10 @@ export interface RoutineDescriptor {
    * nothing was
    */
   proof?: ProofResult
-  /** `SetofOptions`: null when the function returns neither a set nor an array. `elementType` is the returned type, null for a table's columns */
+  /**
+   * `SetofOptions`: null when the function returns none of a set, an array and one scalar (a row, nothing). `elementType` is
+   * the returned type, null for a table's columns
+   */
   setof: { isSetofReturn: boolean; elementType: string | null } | null
 }
 
@@ -94,13 +116,12 @@ interface ResultFacts {
   nullable: boolean
 }
 
-/** `RETURNS TABLE (...)` or OUT parameters: the columns, in order, as the catalog types them. */
+/** `RETURNS TABLE (...)` or OUT parameters: the columns are `RoutineDescriptor.output.wire`'s. */
 export interface TableResult extends ResultFacts {
   kind: 'table'
-  columns: readonly { name: string; type: string }[]
 }
 
-/** Every other result: the planner, not the catalog, says the columns of a composite. */
+/** Every other result: a named composite's columns are `RoutineDescriptor.output.wire`'s too, where the catalog describes it. */
 export interface ValueResult extends ResultFacts {
   kind: Exclude<ResultKind, 'table'>
 }
@@ -139,11 +160,16 @@ export type RoutineDescriptors = ReadonlyMap<string, readonly RoutineDescriptor[
 
 /**
  * The descriptor of every overload of every function in `supplementary`. `proofs` are the tracer's verdicts on scalar
- * results by `RoutineOverload.signature` (see `planDatabase`): an overload with none keeps a nullable result.
+ * results by `RoutineOverload.signature` (see `planDatabase`): an overload with none keeps a nullable result. `planned`
+ * is the relations the planner expands a call into (`readTables`), the ones whose rows have columns on the wire.
  */
 export function buildRoutineDescriptors(
-  supplementary: Pick<Supplementary, 'functions' | 'types' | 'referencedTypes' | 'relations'>,
-  proofs: ReadonlyMap<string, ProofResult> = new Map()
+  supplementary: Pick<
+    Supplementary,
+    'functions' | 'types' | 'referencedTypes' | 'relations' | 'referencedRelations' | 'composites'
+  >,
+  proofs: ReadonlyMap<string, ProofResult> = new Map(),
+  planned?: ReadonlySet<string>
 ): RoutineDescriptors {
   const { domains, notNullDomains, arrays } = catalogTypeFacts([
     ...supplementary.types,
@@ -157,6 +183,7 @@ export function buildRoutineDescriptors(
     notNullDomains,
     arrays,
   }
+  const types = routineTypesOf(supplementary, planned)
   const rowTypes = new Set(supplementary.relations.map((r) => relationKey(r.schema, r.name)))
   const out = new Map<string, RoutineDescriptor[]>()
   for (const fn of supplementary.functions) {
@@ -170,7 +197,8 @@ export function buildRoutineDescriptors(
       if (seen.has(arg.name)) continue
       seen.add(arg.name)
       allowed.push(arg.name)
-      if (!arg.hasDefault && arg.mode !== 'variadic') required.push(arg.name)
+      // PostgREST keeps requiredness and VARIADIC apart (`SchemaCache.hs`): a variadic argument without a default is required
+      if (!arg.hasDefault) required.push(arg.name)
     }
 
     const body =
@@ -178,27 +206,27 @@ export function buildRoutineDescriptors(
         ? (args[0]!.type as BodyType)
         : null
     const methods: RpcMethod[] =
-      overload.volatility !== 'volatile' && body === null ? ['GET', 'HEAD', 'POST'] : ['POST']
+      body === null && !args.some((a) => a.mode === 'variadic') ? ['GET', 'HEAD', 'POST'] : ['POST']
 
     const { setof, type } = fn.returns
     const proof = proofs.get(overload.signature)
-    const rows = routineShape(fn)
+    const output = routineOutput(fn, types)
+    const { wire } = output
     // the array dimensions of the type: a domain over an array is an array, whatever else it is
-    const dims = rows.shape === 'columns' ? 0 : classifyType(type, dimsContext).dims
+    const dims = wire.form === 'columns' ? 0 : classifyType(type, dimsContext).dims
     let result: RoutineResult
     // OUT columns describe the rows of a function that returns `record` or one scalar (`f(INOUT n int)`). One OUT
     // column of a named row type returns that row, expanded (`f(OUT u users)` answers the columns of `users`, not
-    // a `u` key), which is the `row` shape, as it is for the planner.
-    if (rows.shape === 'columns') {
+    // a `u` key), which is the `row` wire, as it is for the planner.
+    if (wire.form === 'columns') {
       result = {
         kind: 'table',
         setof,
         form: setof ? 'rowset' : 'single-composite',
         type,
-        columns: rows.columns,
         nullable: false,
       }
-    } else if (rows.shape === 'record') {
+    } else if (output.declared.kind === 'record') {
       // the planner reads an anonymous record as a scalar: it has no columns to select
       result = {
         kind: 'anonymous-record',
@@ -207,7 +235,7 @@ export function buildRoutineDescriptors(
         type,
         nullable: true,
       }
-    } else if (rows.shape === 'row') {
+    } else if (wire.form === 'row') {
       result = {
         kind: 'named-composite',
         setof,
@@ -243,14 +271,16 @@ export function buildRoutineDescriptors(
       allowedKeys: allowed,
       transport: { body },
       methods,
+      output,
       result,
       ...(proof ? { proof } : {}),
       // what `Returns` alone can't say (`SetofOptions`, as `supabase gen types` names it): a set of values is an array
-      // with a row per element, while an array is the one value of a function returning it
+      // with a row per element, while an array is the one value of a function returning it, and so is any one scalar
+      // (a `jsonb` document of any shape, which a declaration of the result can type as an array or an object)
       setof:
-        !setof && dims === 0
+        !setof && dims === 0 && !(result.form === 'single-scalar' && result.kind !== 'void')
           ? null
-          : { isSetofReturn: setof, elementType: rows.shape === 'columns' ? null : type },
+          : { isSetofReturn: setof, elementType: wire.form === 'columns' ? null : type },
     })
     out.set(k, list)
   }
@@ -277,7 +307,8 @@ export function exposedRoutines(
 
 /**
  * The overload a plan called, found among the exposed overloads of its function by the parameters the planner reports
- * (`routine.params`): by names, then by types as `SupabaseDatabase` matches them. `undefined` when the planner did not
+ * (`routine.params`): the one whose argument names and types are all those, as `SupabaseDatabase` matches them. Every
+ * reader of a call finds its overload here, so none of them takes another for it. `undefined` when the planner did not
  * say or the overload cannot be told.
  */
 export function routineOfCall(
@@ -290,12 +321,12 @@ export function routineOfCall(
   const { rpc, routine } = call
   if (!rpc || !routine) return undefined
   const { params } = routine
-  const named = exposedRoutines(routines, rpc.function.schema, rpc.function.name).filter(
-    (r) => r.args.length === params.length && r.args.every((a, i) => a.name === params[i]!.name)
+  const found = exposedRoutines(routines, rpc.function.schema, rpc.function.name).filter(
+    (r) =>
+      r.args.length === params.length &&
+      r.args.every((a, i) => a.name === params[i]!.name && sameType(a.type, params[i]!.type))
   )
-  if (named.length === 1) return named[0]
-  const typed = named.filter((r) => r.args.every((a, i) => sameType(a.type, params[i]!.type)))
-  return typed.length === 1 ? typed[0] : undefined
+  return found.length === 1 ? found[0] : undefined
 }
 
 /**
@@ -345,9 +376,11 @@ export const leavesOutNullDefault = (
 
 /** The key sets of one overload as the generator plans them: the names a call must pass, and those it may leave out. */
 export interface RoutineSignature {
+  /** The overload's `RoutineDescriptor.signature.id`: what a range of its key sets names (`CallRange.overload`) */
+  id: string
   /** Names the caller must pass: required members of `Args` (`''` is an unnamed argument) */
   required: string[]
-  /** Members printed optional (`name?:`): a default value, or variadic */
+  /** Members printed optional (`name?:`): a default value */
   optional: string[]
   /** A lone unnamed json or jsonb parameter: a POST hands it the whole body, whatever keys the body has */
   body: boolean
@@ -365,6 +398,23 @@ export interface CallSignature {
 }
 
 /**
+ * The key sets `K` with `lo <= K <= hi` a call may send that one overload of a function with several takes, past the
+ * bound the generator lists key sets to (`rangesOf`): the consumer matches a key set it has no call of its own for
+ * against them (`PickAll`), and the planner's answer for a key set of the range that reached `overload` answers for all.
+ */
+export interface CallRange {
+  lo: string[]
+  hi: string[]
+  /** The overload every key set of the range selects (`RoutineDescriptor.signature.id`) */
+  overload: string
+  /**
+   * The overload takes the range as the whole body of a POST (its lone unnamed json or jsonb parameter): PostgREST
+   * falls back to it only for a key set no overload takes by its names (`REST/Plan.hs` `findProc`)
+   */
+  bodyFallback: boolean
+}
+
+/**
  * The exposed overloads of every function by `relationKey(schema, function)`: the same names and optionality
  * `printDatabase` puts in `Args`, so the key sets the generator plans are the ones the consumer's `KeyMethods` looks up.
  */
@@ -374,6 +424,7 @@ export function routineSignatures(routines: RoutineDescriptors): Map<string, Rou
     const signatures = overloads
       .filter((r) => r.exposed)
       .map((r) => ({
+        id: r.signature.id,
         required: [...r.requiredKeys],
         optional: r.allowedKeys.filter((name) => !r.requiredKeys.includes(name)),
         body: r.transport.body === 'json' || r.transport.body === 'jsonb',

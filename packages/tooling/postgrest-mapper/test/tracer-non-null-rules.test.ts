@@ -386,11 +386,12 @@ describe('null-rejecting predicates', () => {
 })
 
 /**
- * `TracedColumn.queryNull`: a NULL the query makes itself, whatever the stored columns hold.
+ * `TracedColumn.queryNull`: a NULL the query makes itself, whatever the stored columns hold. Only the refusal
+ * certifier (`src/tracer/refusal.ts`) sets it, for a statement of literals it recognizes as a whole.
  *
- * - `query`: the tracer marks the column (it is nullable), and a returned row holds a NULL there.
- * - `data`: the column is nullable and the tracer leaves it unmarked: its NULLs come from the stored columns or from a
- *   function or an operator over them.
+ * - `query`: the certifier marks the column (it is nullable), and a returned row holds a NULL there.
+ * - `data`: the column is nullable and unmarked: its NULLs come from the stored columns, from a function or an
+ *   operator over them, or are the query's where the certifier gives no certificate (a documented missed refusal).
  * - `nn`: the tracer proves the column non-null, which carries no mark.
  */
 async function checkQueryNull(
@@ -422,26 +423,33 @@ async function checkQueryNull(
 }
 
 describe('NULLs the query makes (queryNull)', () => {
-  it('marks a NULL constant, a cast of one, and a CASE with no ELSE or an ELSE NULL, with the reason', async () => {
-    const sql = `select null as a, null::text as b, case when flag then note end as c,
-                        case when flag then label else null end as d from accounts`
-    await checkQueryNull(sql, { a: 'query', b: 'query', c: 'query', d: 'query' })
-    const traced = await tracer.trace({ sql, columns: ['a', 'b', 'c', 'd'], catalog })
+  it('marks the cast of a NULL constant in a statement of literals, with the reason, and leaves anything else unmarked', async () => {
+    const sql = `select null::text as a, null::int as b, 1 as c`
+    await checkQueryNull(sql, { a: 'query', b: 'query', c: 'nn' })
+    const traced = await tracer.trace({ sql, columns: ['a', 'b', 'c'], catalog })
     expect(traced.columns.map((c) => c.queryNull)).toEqual([
       'NULL constant',
       'NULL constant',
-      'CASE without an ELSE',
-      'NULL constant',
+      undefined,
     ])
+    // missed refusal (outside the refusal grammar): a bare NULL outside a VALUES list has no type the certifier reads
+    await checkQueryNull(`select null as a`, { a: 'data' })
+    // missed refusal (outside the refusal grammar): the statement reads a stored relation, and a CASE is no literal. The
+    // NULL of a CASE depends on its condition, which the tracer does not decide
+    await checkQueryNull(
+      `select null as a, null::text as b, case when flag then note end as c,
+              case when flag then label else null end as d from accounts`,
+      { a: 'data', b: 'data', c: 'data', d: 'data' }
+    )
   })
 
-  it('marks a CASE whose result is one, at any depth, and one whose other results are nullable', async () => {
+  it('leaves a CASE whose result is a NULL of the query unmarked, at any depth, and one whose other results are nullable (round 9 F6)', async () => {
     await checkQueryNull(
       `select case when flag then label else (case when qty > 4 then label end) end as a,
               case when flag then note else (case when qty > 2 then null::text else note end) end as b,
               (case when flag then label end)::text as c
          from accounts`,
-      { a: 'query', b: 'query', c: 'query' }
+      { a: 'data', b: 'data', c: 'data' }
     )
   })
 
@@ -469,25 +477,30 @@ describe('NULLs the query makes (queryNull)', () => {
     await checkQueryNull(
       `select coalesce(case when flag then label end, 'x') as a,
               coalesce(case when flag then label end, note) as b,
-              coalesce(case when flag then label end, null) as c,
-              coalesce(null::text, case when flag then label end) as d
+              coalesce(null::text, null) as c,
+              coalesce(null::text, null::text, null) as d,
+              coalesce(case when flag then label end, null) as e,
+              coalesce(null::text, case when flag then label end) as f
          from accounts`,
-      { a: 'nn', b: 'data', c: 'query', d: 'query' }
+      // c and d: missed refusals (outside the refusal grammar), a COALESCE is no literal. e and f: the CASE is no NULL the
+      // tracer marks (round 9 F6), so neither is the COALESCE
+      { a: 'nn', b: 'data', c: 'data', d: 'data', e: 'data', f: 'data' }
     )
   })
 
-  it('marks the nullable side of an outer join, a stored NOT NULL column or a nullable one, until a WHERE proves it', async () => {
+  it('marks no NULL of an outer join (a missed refusal), and proves the column once a WHERE does', async () => {
+    // missed refusals (outside the refusal grammar): the certifier reads no join, whatever the join makes
     await checkQueryNull(
       `select a.id as a, o.id as b, o.name as c from accounts a left join owners o on o.id = a.owner_id`,
-      { a: 'nn', b: 'query', c: 'query' }
+      { a: 'nn', b: 'data', c: 'data' }
     )
     await checkQueryNull(
       `select o.id as a, a.note as b from owners o right join accounts a on a.owner_id = o.id and a.note > 'a'`,
-      { a: 'query', b: 'data' }
+      { a: 'data', b: 'data' }
     )
     await checkQueryNull(
       `select a.id as a, o.id as b from accounts a full join owners o on o.id = a.owner_id`,
-      { a: 'query', b: 'query' }
+      { a: 'data', b: 'data' }
     )
     await checkQueryNull(
       `select o.id as a from accounts a left join owners o on o.id = a.owner_id where o.id = 1`,
@@ -495,36 +508,44 @@ describe('NULLs the query makes (queryNull)', () => {
     )
   })
 
-  it('marks a column of a set operation arm that makes one, and a VALUES that holds one', async () => {
+  it('marks a column of a UNION ALL of literals and a VALUES list of them that hold one, and no other set operation', async () => {
+    await checkQueryNull(`select 1 as a, 'x'::text as b union all select null::int, 'y'::text`, {
+      a: 'query',
+      b: 'nn',
+    })
+    await checkQueryNull(`select v from (values ('a'::text), (null)) t(v)`, { v: 'query' })
+    // missed refusals (outside the refusal grammar): an arm reads a stored relation, or the operation is no UNION ALL
     await checkQueryNull(
       `select note as a, label as b from accounts union all select null::text, label from accounts`,
-      { a: 'query', b: 'nn' }
+      { a: 'data', b: 'nn' }
     )
     await checkQueryNull(`select note as a from accounts union all select label from accounts`, {
       a: 'data',
     })
     await checkQueryNull(`select note as a from accounts except select null::text`, { a: 'data' })
-    await checkQueryNull(`select null::text as a intersect select null::text`, { a: 'query' })
+    await checkQueryNull(`select null::text as a intersect select null::text`, { a: 'data' })
     // a row of the intersection is in both arms, so a column that one arm has NULL in every row is NULL in every one
     await checkQueryNull(`select note as a from accounts intersect select null::text`, {
-      a: 'query',
+      a: 'data',
     })
     await checkQueryNull(`select null::text as a intersect select note from accounts`, {
-      a: 'query',
+      a: 'data',
     })
     // the control: the NULLs of both arms are the data's
     await checkQueryNull(`select note as a from accounts intersect select note from accounts`, {
       a: 'data',
     })
-    await checkQueryNull(`select v from (values ('a'), (null)) t(v)`, { v: 'query' })
+    // missed refusal: the untyped literal of a VALUES list is no cell of the certifier's types
+    await checkQueryNull(`select v from (values ('a'), (null)) t(v)`, { v: 'data' })
   })
 
-  it('keeps a strict operator over a NULL the query makes, and clears it with COALESCE', async () => {
+  it('keeps a strict operator over the NULL of a join nullable, and clears it with COALESCE', async () => {
     const from = 'from accounts a left join owners o on o.id = a.owner_id'
     await checkQueryNull(
       `select o.name || '!' as a, o.id + 1 as b, o.name || a.note as c, a.label || o.name as d,
               a.note || '!' as e, a.label || '!' as f, coalesce(o.name, 'x') || '!' as g ${from}`,
-      { a: 'query', b: 'query', c: 'query', d: 'query', e: 'data', f: 'nn', g: 'nn' }
+      // missed refusals (outside the refusal grammar): an operator over the NULL of an outer join. The tracer's proofs stay
+      { a: 'data', b: 'data', c: 'data', d: 'data', e: 'data', f: 'nn', g: 'nn' }
     )
     // an operator the tracer does not prove strict (`||` on arrays is not) says no more than nullable
     await checkQueryNull(`select array[o.id] || o.id as a ${from}`, { a: 'data' })
@@ -561,7 +582,7 @@ describe('NULLs the query makes (queryNull)', () => {
     )
   })
 
-  it('is kept through a view that reads it, a precomputed trace of one too, and cleared where the outer query proves it', async () => {
+  it('is no NULL a view passes on (a missed refusal), a precomputed trace of one neither, and a WHERE proves the column', async () => {
     const view = (definition: string, columns: [string, string][]): CatalogRelation => ({
       schema: 'pg_temp',
       name: 'v',
@@ -579,23 +600,29 @@ describe('NULLs the query makes (queryNull)', () => {
     )
     await checkQueryNull(
       `select shown as a, stored as b, nothing as c from v`,
-      { a: 'query', b: 'data', c: 'query' },
+      // a is the CASE: no NULL of the query the tracer marks (round 9 F6). c is a missed refusal (outside the refusal
+      // grammar): the outer query reads a view, and the certifier tells no NULL through one
+      { a: 'data', b: 'data', c: 'data' },
       [traced]
     )
     // a view over that view
     const over: CatalogRelation = {
-      ...view(`SELECT shown AS outer_shown, stored AS outer_stored FROM v`, [
-        ['outer_shown', 'text'],
-        ['outer_stored', 'text'],
-      ]),
+      ...view(
+        `SELECT shown AS outer_shown, stored AS outer_stored, nothing AS outer_nothing FROM v`,
+        [
+          ['outer_shown', 'text'],
+          ['outer_stored', 'text'],
+          ['outer_nothing', 'text'],
+        ]
+      ),
       name: 'w',
     }
     await checkQueryNull(
-      `select outer_shown as a, outer_stored as b from w`,
-      { a: 'query', b: 'data' },
+      `select outer_shown as a, outer_stored as b, outer_nothing as c from w`,
+      { a: 'data', b: 'data', c: 'data' },
       [traced, over]
     )
-    // a trace the caller already has carries its marks
+    // a trace the caller already has says nothing of a LIMIT in the view, so the NULL the query makes is not told of
     const precomputed: CatalogRelation = {
       ...view('', [
         ['shown', 'text'],
@@ -606,7 +633,7 @@ describe('NULLs the query makes (queryNull)', () => {
         { nullable: true, reason: 'nullable column' },
       ],
     }
-    await checkQueryNull(`select shown as a, stored as b from v`, { a: 'query', b: 'data' }, [
+    await checkQueryNull(`select shown as a, stored as b from v`, { a: 'data', b: 'data' }, [
       precomputed,
     ])
     // a WHERE that rejects the NULL proves the column
@@ -617,10 +644,11 @@ describe('NULLs the query makes (queryNull)', () => {
 describe('NULLs the query makes, kept through every step (c10a: F2, F10)', () => {
   const outer = 'from accounts a left join owners o on o.id = a.owner_id'
 
-  it('F2: a strict operator keeps the NULL of the query through the next one, and so does NOT', async () => {
+  it('F2: a strict operator keeps the nullability of the join through the next one, and so does NOT', async () => {
     await checkQueryNull(
       `select o.name || '!' || '?' as a, o.id + 1 + 2 as b, not (o.id = 1) as c, not not (o.id = 1) as d ${outer}`,
-      { a: 'query', b: 'query', c: 'query', d: 'query' }
+      // missed refusals (outside the refusal grammar): the NULL of an outer join
+      { a: 'data', b: 'data', c: 'data', d: 'data' }
     )
     // control: the NULLs of the stored columns are the data's, a NOT over a non-null operand is non-null
     await checkQueryNull(
@@ -644,25 +672,34 @@ describe('NULLs the query makes, kept through every step (c10a: F2, F10)', () =>
       x: 'nn',
       y: 'nn',
     })
-    // control: another join the WHERE says nothing of, and a condition that does not reject the NULL
+    // precision loss (round 9 F5): a WHERE that reads a column carrying a NULL the query makes can remove the rows of
+    // that NULL, or of another join's, so the NULL of another join and an OR of two tests of the joined side are no
+    // longer marked. An OR keeps it when one operand is the data's choice of a stored column (`o.id = 3`), and so does
+    // the anti-join (`a.id is null` selects exactly the rows of the NULL)
     await checkQueryNull(
       `select b.label as x, a.label as y ${from} left join accounts b on b.owner_id = o.id + 100
         where a.id is not null`,
-      { x: 'query', y: 'nn' }
+      { x: 'data', y: 'nn' }
     )
     await checkQueryNull(`select a.label as x ${from} where a.id is not null or o.id = 3`, {
-      x: 'query',
+      x: 'data',
     })
-    await checkQueryNull(`select a.label as x ${from} where a.id is null`, { x: 'query' })
+    await checkQueryNull(`select a.label as x ${from} where a.id is not null or a.qty > 1`, {
+      x: 'data',
+    })
+    await checkQueryNull(`select a.label as x ${from} where a.id is null`, { x: 'data' })
+    // control: a WHERE that reads only the preserved side's stored column proves nothing
+    await checkQueryNull(`select a.label as x ${from} where o.id is not null`, { x: 'data' })
   })
 })
 
 describe('NULLs the query makes, through a `*`, a CASE with no ELSE and a matched join (c11a: F5, F12)', () => {
-  it('F5: a CASE with no ELSE keeps its type, so a strict operator and NOT keep the NULL of the query', async () => {
+  it('F5: a CASE with no ELSE keeps its type, so a strict operator and NOT keep it nullable (unmarked since round 9 F6)', async () => {
+    // precision loss (round 9 F6): the NULL of a CASE is the data's as much as the query's, so it carries no mark
     await checkQueryNull(
       `select (case when flag then note end) || '!' as a, not (case when flag then true end) as b,
               (case when flag then label end)::text || '!' as c from accounts`,
-      { a: 'query', b: 'query', c: 'query' }
+      { a: 'data', b: 'data', c: 'data' }
     )
     // the controls: an ELSE makes the NULL the data's, or none
     await checkQueryNull(
@@ -708,7 +745,13 @@ describe('NULLs the query makes, through a `*`, a CASE with no ELSE and a matche
         kind: 'table',
         columns: [column('org_id'), column('repo_id')],
         enforcedKeys: [
-          { columns, referencedSchema: 'pg_temp', referencedTable: 'refs', referencedColumns },
+          {
+            columns,
+            referencedSchema: 'pg_temp',
+            referencedTable: 'refs',
+            referencedColumns,
+            comparable: true,
+          },
         ],
       },
     ]
@@ -733,7 +776,7 @@ describe('NULLs the query makes, through a `*`, a CASE with no ELSE and a matche
     expect(await nullable(damaged, 'c.repo_id = r.repo_id and c.org_id = r.repo_id')).toBe(true)
   })
 
-  it('c12a F6: CASE branches of compatible numeric types keep the NULL of a missing ELSE through a strict operator', async () => {
+  it('c12a F6: CASE branches of compatible numeric types keep a missing ELSE nullable through a strict operator (unmarked since round 9 F6)', async () => {
     await checkQueryNull(
       `select (case when id = 1 then id::bigint when id = 3 then 0 end) + 1 as a,
               (case when id = 1 then balance when id = 3 then 0 end) + balance as b,
@@ -742,7 +785,7 @@ describe('NULLs the query makes, through a `*`, a CASE with no ELSE and a matche
               (case when id = 1 then balance when id = 3 then 0 end) + qty as e,
               (case when id = 1 then 1::float4 end) * qty as f
          from accounts`,
-      { a: 'query', b: 'query', c: 'query', d: 'query', e: 'query', f: 'query' }
+      { a: 'data', b: 'data', c: 'data', d: 'data', e: 'data', f: 'data' }
     )
     // the controls: an ELSE makes the result non-null, and a stored nullable column is the data's NULL
     await checkQueryNull(
@@ -761,7 +804,7 @@ describe('NULLs the query makes, through a `*`, a CASE with no ELSE and a matche
       { x: 'nn', y: 'nn', z: 'nn', w: 'nn' }
     )
     // the controls: a test that does not reject the NULL, and the stored column itself where nothing tests it
-    await checkQueryNull(`select a.label as x ${from} where a.note is null`, { x: 'query' })
-    await checkQueryNull(`select a.label as x, a.note as z ${from}`, { x: 'query', z: 'query' })
+    await checkQueryNull(`select a.label as x ${from} where a.note is null`, { x: 'data' })
+    await checkQueryNull(`select a.label as x, a.note as z ${from}`, { x: 'data', z: 'data' })
   })
 })

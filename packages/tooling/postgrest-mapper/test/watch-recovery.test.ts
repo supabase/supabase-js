@@ -5,11 +5,20 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { refresh, watch, type ExecFn, type WatchEvent } from '../src'
+import {
+  createPlannerHost,
+  nodeWatch,
+  refresh,
+  watch,
+  type ExecFn,
+  type WatchEvent,
+  type WatchFn,
+} from '../src'
 import { plannerWasmPath, stackExec } from './support/acquired'
 
 /**
@@ -45,21 +54,57 @@ beforeEach(() => {
       ],
     })
   )
+  // A file stamped within 100 ms of the first run counts as edited during it, which runs again and watches again: the
+  // files are older than that, so that the watches the test waits for are the ones that stay
+  const past = new Date(Date.now() - 60_000)
+  for (const name of ['supabase/config.toml', 'src/app.ts', 'tsconfig.json']) {
+    utimesSync(join(dir, name), past, past)
+  }
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 const wasm = plannerWasmPath()
 
+/**
+ * `fs.watch` arms asynchronously on macOS: a change made within milliseconds of the call, more under load, is not
+ * reported. A handle is armed once it reported a probe file written to its directory; the loop never sees the probe.
+ */
+const PROBE = '.armed-probe'
+interface Probed {
+  directory: string
+  armed: boolean
+}
+
 describe('watch recovers a schema that could not be acquired', () => {
   it('regenerates when refresh creates the stamp in a directory that did not exist', async () => {
     let up = false
+    const probed = new Set<Probed>()
+    const probedWatch: WatchFn = (directory, onEvent) => {
+      const handle: Probed = { directory, armed: false }
+      const real = nodeWatch(directory, (filename) => {
+        if (filename === PROBE) handle.armed = true
+        else onEvent(filename)
+      })
+      probed.add(handle)
+      return {
+        close: () => {
+          probed.delete(handle)
+          real.close()
+        },
+      }
+    }
     const exec: ExecFn = (command, args, options) =>
       up ? stackExec(command, args, options) : Promise.reject(new Error('the stack is down'))
     const deps = {
       cwd: dir,
       env: { ...process.env },
       schema: { exec },
+      watch: probedWatch,
       ...(wasm ? { wasmPath: wasm } : {}),
+      // a run that reports a plan that timed out is not `ok` and nothing runs again: the planner's 2 s budget is no part of
+      // what is tested, and a loaded machine (other suites planning at once) exceeds it
+      createHost: () =>
+        createPlannerHost({ ...(wasm ? { wasmPath: wasm } : {}), planTimeoutMs: 60_000 }),
     }
     const events: WatchEvent[] = []
     const controller = new AbortController()
@@ -80,6 +125,14 @@ describe('watch recovers a schema that could not be acquired', () => {
       const first = events[0]!
       expect(first.kind === 'run' && first.result.ok).toBe(false)
       expect(existsSync(join(dir, 'node_modules'))).toBe(false)
+
+      // what `refresh` creates is waited for through a watch that must be armed by then
+      await until(() => {
+        for (const handle of probed) {
+          if (!handle.armed) writeFileSync(join(handle.directory, PROBE), '')
+        }
+        return [...probed].every((handle) => handle.armed)
+      }, 'the watches to be armed')
 
       up = true
       await refresh(deps, { project: 'tsconfig.json' })

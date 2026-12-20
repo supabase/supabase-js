@@ -47,7 +47,9 @@ directVar = supabase.rpc('get_online_users')
 type Parts<P> =
   P extends PostgrestFilterBuilder<infer B, infer E, infer F, infer M> ? [B, E, F, M] : never
 type _34b = Expect<Equal<Parts<typeof direct>[0], RB<DB, 'public', 'users', 'status'>>>
-type _34c = Expect<Equal<Parts<typeof written>[0], Reselect<WB<DB, 'public', 'users', 'insert'>, 'status'>>>
+type _34c = Expect<
+  Equal<Parts<typeof written>[0], Reselect<WB<DB, 'public', 'users', 'insert'>, 'status'>>
+>
 type _34d = Expect<
   Equal<Parts<typeof reselected>[0], Reselect<RB<DB, 'public', 'users', '*'>, 'status'>>
 >
@@ -102,9 +104,12 @@ statusesOfAlias(supabase.from('users').select('status').eq('username', 'x'))
 writtenOf(supabase.from('users').insert({ username: 'y' }).select('status'))
 rankedOf(supabase.rpc('rank_users', { n: 3 }))
 rankedOf(supabase.rpc('rank_users', { n: 3 }).select('*'))
-rankedOf(supabase.rpc('rank_users', { n: 3 }).eq('username', 'x'))
 // the arguments are not part of the state: the same function and the same key set
 rankedOf(supabase.rpc('rank_users', { n: 4 }))
+// a filter of an rpc may remove the one row of a call that answers with one (`null`), which the builder of such a call
+// carries (`drops`). A call that is a set keeps the type of the bare call: filtering keeps its rows
+rankedOf(supabase.rpc('rank_users', { n: 3 }).eq('username', 'x'))
+rankedOf(supabase.rpc('rank_users', { n: 3 }).limit(1).order('username'))
 // another select, another kind of builder, another rpc call: not accepted
 // @ts-expect-error Argument of type 'PostgrestFilterBuilder<RB<
 statusesOf(supabase.from('users').select('username, status'))

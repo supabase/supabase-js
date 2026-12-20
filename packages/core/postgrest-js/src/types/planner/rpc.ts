@@ -8,10 +8,11 @@ import type {
   IsAny,
   Q0,
   ReturnsBase,
+  ScalarSet,
   StrictOf,
   Unplanned,
   Untyped,
-  ValueArray,
+  ScalarValue,
 } from './lookup'
 import type { IsPlanned, Strict, UnplannedRpcMessage } from './globals'
 import type { RequestedOf } from './options'
@@ -178,20 +179,52 @@ export type FnDefs<DB, S extends string> =
         ? Fs
         : {}
       : {}
+// An element that PostgREST answers as `{ pgrst_scalar: value }` for `single()`: a primitive or an array (the elements
+// of a set of scalars). An object is a row (`RETURNS TABLE`, a composite type), which it answers as the plain object.
+// An element that may be an object (`Json`, a record) or is unknown is not one: precision loss, the set stays rows, so
+// `single()` is the element type, which for a set of `jsonb` includes the wrapped object without naming the wrapper.
+// Only for a Database that does not say (`SetofOptions.isScalar`, see `Returns`): the type of the elements is no proof
+// of what the function returns, a declaration of a `jsonb` set as `{ a: number }` is a valid one.
+type IsScalarElement<U> = [unknown] extends [U]
+  ? false
+  : [Exclude<Extract<U, object>, readonly unknown[]>] extends [never]
+    ? true
+    : false
 // What an overload of a function in the Database answers with, as `SupabaseDatabase` says it. `SetofOptions` is what
 // `supabase gen types` writes: `isSetofReturn: true` is a set, whose `Returns` is the array of rows (written the legacy
 // way, with `isOneToOne: true`, `Returns` is one row and the set wraps it, as upstream reads it); `false` is one value,
-// so an array is the value and not rows (`ValueArray`). Without it an array can be either: it is read as rows.
+// so an array is the value and not rows. Without it an array can be either: it is read as rows.
+// The generator prints `isScalar` from the routine, whatever the type of `Returns` holds: for a set, `true` is a set of
+// scalars (`ScalarSet`, the one row of which `single()` answers wrapped) and `false` is rows; for one value (`isSetofReturn:
+// false`), `true` is one scalar, a `jsonb` document of any shape included (`ScalarValue`: the value itself, never rows
+// or a row to project), and no `isScalar` is the legacy form, an array of it the value.
 type Returns<D> = D extends { Returns: infer R }
   ? D extends { SetofOptions: infer S }
     ? S extends { isSetofReturn: true }
       ? S extends { isOneToOne: true }
         ? R[]
-        : R
+        : S extends { isScalar: true }
+          ? R extends readonly (infer U)[]
+            ? ScalarSet<U>
+            : R
+          : S extends { isScalar: false }
+            ? R
+            : // no `isScalar` (types of `supabase gen types`, or made before it): `to: ''` names no table, which `RETURNS
+              // TABLE` and a composite type do not either, so only an element that is certainly no row is a set of
+              // scalars
+              S extends { to: '' }
+              ? R extends readonly (infer U)[]
+                ? IsScalarElement<U> extends true
+                  ? ScalarSet<U>
+                  : R
+                : R
+              : R
       : S extends { isSetofReturn: false }
-        ? R extends readonly unknown[]
-          ? ValueArray<R>
-          : R
+        ? S extends { isScalar: true }
+          ? ScalarValue<R>
+          : R extends readonly unknown[]
+            ? ScalarValue<R>
+            : R
         : R
     : R
   : never

@@ -3,16 +3,17 @@ export { printedRelations, readFact, triggerViewsOf, writableOf, writeFacts } fr
 export type { Placement, PrintedRelation, ReadFact, WriteFact } from './column-facts'
 export { PrintedOverrides } from './overrides'
 export type { ClaimApplication, ColumnClaim, Dimension } from './overrides'
-export { buildRoutineDescriptors, routineSignatures } from './routines'
+export { buildRoutineDescriptors, routineOfCall, routineSignatures } from './routines'
 export type {
   RoutineDescriptor,
   RoutineDescriptors,
   RoutineResult,
+  CallRange,
   CallSignature,
   RoutineSignature,
 } from './routines'
 export { callRoutineOf, printOperands, printRpcEntry } from './rpc'
-export type { CallOutcome, CallPlan, CallRoutine, OperandInput, RpcCall } from './rpc'
+export type { CallOutcome, CallPlan, CallRoutine, OperandInput, RpcCall, RpcRange } from './rpc'
 export { pgrstFeatures, printModule } from './module'
 export { printPrivateTypes } from './private-types'
 export { createSelectsContext } from './selects-context'

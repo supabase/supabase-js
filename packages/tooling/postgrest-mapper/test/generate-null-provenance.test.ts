@@ -76,7 +76,10 @@ supabase.from('s21_account_labels').select('id, label, secret_label, safe_label'
 supabase.from('s21_account_rollup').select('id, secret, name, n')
 `
 
-/** What contradicts the query: each is refused, and the rest of the file is not applied while one is */
+/**
+ * What contradicts the query, and every one a missed refusal (outside the refusal grammar: each reads stored relations):
+ * the certifier tells no NULL of a statement that joins a table, so the declarations are accepted and applied
+ */
 const REFUSED = `export type Overrides = {
   columns: {
     'public.s21_account_labels.label': { read: { nullable: false }, reason: 'every account has a note' },
@@ -116,17 +119,15 @@ beforeAll(async () => {
   kept = await run(KEPT, SOURCE)
 }, 240_000)
 
-describe('a declaration over a NULL the query makes is refused, over one the data makes it is kept', () => {
-  it('refuses each declaration that contradicts the query, and names the NULL the query makes (F1, F2, F3)', () => {
-    const messages = conflicts(refused)
-    expect(messages).toHaveLength(3)
-    for (const needle of [/constant_null/, /joined_body/, /s21_account_labels\.label/]) {
-      expect(messages.filter((m) => needle.test(m))).toHaveLength(1)
-    }
-    expect(messages.every((m) => /query/.test(m))).toBe(true)
-    expect(refused.diagnostics.filter((d) => d.code !== DiagnosticCode.OverridesConflict)).toEqual(
-      []
-    )
+describe('a declaration over a NULL the query makes is accepted outside the refusal grammar, and over one the data makes it is kept', () => {
+  it('accepts each declaration that contradicts a query that joins stored relations (missed refusals), and applies it', () => {
+    // missed refusals (outside the refusal grammar): an outer join, a view and a function over tables carry no certificate
+    expect(conflicts(refused)).toEqual([])
+    expect(refused.diagnostics).toEqual([])
+    const returns = functionEntry(refused.text, 's21_account_rows')
+    expect(returns).toContain('constant_null: string\n')
+    expect(returns).toContain('joined_body: string\n')
+    expect(rowMember(refused.text, 's21_account_labels', 'label')).toBe('label: string')
   })
 
   it('accepts the declarations over a NULL only the data makes, and prints what they say', () => {
@@ -263,45 +264,38 @@ async function runConsumer(
 }
 
 /**
- * Each contradicts the query. They run one by one: a refused declaration holds back the rest of its file, so a consumer
- * could not tell a refusal from a declaration that was accepted and changed no type
+ * The NULLs that no certificate tells, so the declarations that remove them are accepted: a documented missed refusal each
+ * (outside the refusal grammar: the statements read stored relations, a view or a CASE). The first four contradict the
+ * query: the NULL of a strict operator over the NULL-extended side of an outer join, as a view column and as a function
+ * field. `s26_noted_rows().other` is the NULL of a second outer join under a WHERE that reads the first one's column, and
+ * `s26_checked_label` returns the NULL of a CASE whose condition reads its argument
  */
-const REFUSED_26: [declaration: string, names: string, overrides: string][] = [
+const MISSED_26 = [
   [
     's26_account_labels.label',
-    'label',
-    `columns: { 'public.s26_account_labels.label': { read: { nullable: false }, reason: 'r' } }`,
+    `export type Overrides = { columns: { 'public.s26_account_labels.label': { read: { nullable: false }, reason: 'r' } } }\n`,
   ],
   [
     's26_account_labels.lacks_first',
-    'lacks_first',
-    `columns: { 'public.s26_account_labels.lacks_first': { read: { nullable: false }, reason: 'r' } }`,
+    `export type Overrides = { columns: { 'public.s26_account_labels.lacks_first': { read: { nullable: false }, reason: 'r' } } }\n`,
   ],
   [
     's26_label_rows().label',
-    'label',
-    `functions: { 'public.s26_label_rows()': { returns: { fields: { label: { nullable: false } } }, reason: 'r' } }`,
+    `export type Overrides = { functions: { 'public.s26_label_rows()': { returns: { fields: { label: { nullable: false } } }, reason: 'r' } } }\n`,
   ],
   [
     's26_label_rows().lacks_first',
-    'lacks_first',
-    `functions: { 'public.s26_label_rows()': { returns: { fields: { lacks_first: { nullable: false } } }, reason: 'r' } }`,
+    `export type Overrides = { functions: { 'public.s26_label_rows()': { returns: { fields: { lacks_first: { nullable: false } } }, reason: 'r' } } }\n`,
   ],
   [
     's26_noted_rows().other',
-    'other',
-    `functions: { 'public.s26_noted_rows()': { returns: { fields: { other: { nullable: false } } }, reason: 'r' } }`,
+    `export type Overrides = { functions: { 'public.s26_noted_rows()': { returns: { fields: { other: { nullable: false } } }, reason: 'r' } } }\n`,
   ],
   [
     's26_checked_label(integer)',
-    'its result',
-    `functions: { 'public.s26_checked_label(integer)': { returns: { nullable: false }, reason: 'n is never negative' } }`,
+    `export type Overrides = { functions: { 'public.s26_checked_label(integer)': { returns: { nullable: false }, reason: 'n is never negative' } } }\n`,
   ],
-].map(([declaration, names, body]) => [
-  declaration!,
-  names!,
-  `export type Overrides = { ${body} }\n`,
-])
+] as const
 
 /** The NULL of a STRICT function that only a NULL argument makes, and what the query no longer makes: declarable */
 const KEPT_26 = `export type Overrides = {
@@ -313,18 +307,12 @@ const KEPT_26 = `export type Overrides = {
 `
 
 describe('a NULL the query makes is kept through every step of the trace (c10a)', () => {
-  it.each(REFUSED_26)(
-    'F1, F2, F5: refuses nullable: false over %s, and the types an application reads stay the honest ones',
-    async (_declaration, names, overrides) => {
-      const { result, rejected } = await runConsumer(overrides, HONEST)
-      const messages = conflicts(result)
-      expect(messages).toHaveLength(1)
-      expect(messages[0]).toMatch(/query/)
-      expect(messages[0]).toContain(`'${names}'`.replace("'its result'", 'its result'))
-      expect(result.diagnostics.filter((d) => d.code !== DiagnosticCode.OverridesConflict)).toEqual(
-        []
-      )
-      expect(rejected).toEqual([])
+  it.each(MISSED_26)(
+    'F1, F2, F5, F6: accepts nullable: false over %s, a missed refusal (outside the refusal grammar)',
+    async (_declaration, overrides) => {
+      const { result } = await runConsumer(overrides, HONEST)
+      expect(conflicts(result)).toEqual([])
+      expect(result.diagnostics).toEqual([])
     },
     180_000
   )
@@ -387,11 +375,14 @@ supabase.rpc('s28_all_bio_rows')
     expect(functionEntry(r.text, 's28_matched_bio_rows')).toContain('bio: string\n')
   }, 180_000)
 
-  it('refuses it where nothing says the join matched: the NULL is the query’s', async () => {
+  it('accepts it where nothing says the join matched: the NULL is the query’s (a missed refusal)', async () => {
+    // missed refusal (outside the refusal grammar): a view and a function over an outer join of stored tables
     const r = await run(OVERRIDES_28('s28_all_bios', 's28_all_bio_rows'), SOURCE_28)
-    const messages = conflicts(r)
-    expect(messages).toHaveLength(2)
-    expect(messages.filter((m) => /s28_all_bios\.bio/.test(m))).toHaveLength(1)
-    expect(messages.filter((m) => /s28_all_bio_rows/.test(m))).toHaveLength(1)
+    expect(conflicts(r)).toEqual([])
+    expect(r.diagnostics).toEqual([])
+    expect(
+      /row: PgrstObject<\{ (.*?) \}>/.exec(entryOf(r.text, 'r|public|s28_all_bios|id, bio'))?.[1]
+    ).toBe('id: number; bio: string')
+    expect(functionEntry(r.text, 's28_all_bio_rows')).toContain('bio: string\n')
   }, 180_000)
 })

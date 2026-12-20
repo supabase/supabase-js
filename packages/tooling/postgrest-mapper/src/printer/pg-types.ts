@@ -55,6 +55,14 @@ const SPELLINGS: Readonly<Record<string, string>> = {
   'time with time zone': 'timetz',
 }
 
+/**
+ * The fields `format_type` adds to an interval type (`interval day to second`, `interval year`): the type is `interval`
+ * whatever they are, as the planner reads it (`builtin` of its `Planner/PgType.hs`). The precision of the seconds is a
+ * modifier, which is dropped like any other.
+ */
+const INTERVAL_FIELDS =
+  /^interval (?:year|month|day|hour|minute|second)(?: to (?:month|hour|minute|second))?$/
+
 export interface NormalizedType {
   /** The schema the spelling qualifies the name with (`public` of `public.user_status`); absent for a bare name */
   schema?: string
@@ -62,6 +70,8 @@ export interface NormalizedType {
   name: string
   /** Number of `[]` suffixes */
   dims: number
+  /** Set where the spelling holds a `(` that is no modifier the printer reads: the name is then no type to rely on */
+  unreadable?: true
 }
 
 /** Only spaces are padding: a quoted name can end in a line break. */
@@ -82,26 +92,30 @@ export function normalizeType(type: string): NormalizedType {
     rest = rest.slice(1)
     dims++
   }
-  const { parts, quoted } = parseIdentifiers(rest)
+  const { parts, quoted, unreadable } = parseIdentifiers(rest)
+  const flag = unreadable ? ({ unreadable: true } as const) : {}
   if (parts.length > 1)
-    return { schema: parts[parts.length - 2]!, name: parts[parts.length - 1]!, dims }
+    return { schema: parts[parts.length - 2]!, name: parts[parts.length - 1]!, dims, ...flag }
   const bare = parts[0] ?? ''
-  return {
-    name:
-      quoted && bare !== 'char' ? bare : Object.hasOwn(SPELLINGS, bare) ? SPELLINGS[bare]! : bare,
-    dims,
-  }
+  const internal = Object.hasOwn(SPELLINGS, bare)
+    ? SPELLINGS[bare]!
+    : INTERVAL_FIELDS.test(bare)
+      ? 'interval'
+      : bare
+  return { name: quoted && bare !== 'char' ? bare : internal, dims, ...flag }
 }
 
-const MODIFIER = /\(\s*\d+(?:\s*,\s*\d+)?\s*\)/y
+/** A type modifier as `format_type` prints it: `(255)`, `(10,2)`, and since PostgreSQL 15 a negative scale, `(10,-2)`. */
+const MODIFIER = /\(\s*\d+(?:\s*,\s*-?\d+)?\s*\)/y
 
 /**
  * The dot separated identifiers of a type spelling, as the planner reads a type name: dots, modifiers (`(255)`,
  * `(10,2)`) and padding count outside double quotes only, and `""` inside quotes is one quote. `quoted` is whether the
  * last identifier was quoted: a quoted name is a user type even when it reads like a builtin spelling.
  */
-function parseIdentifiers(text: string): { parts: string[]; quoted: boolean } {
+function parseIdentifiers(text: string): { parts: string[]; quoted: boolean; unreadable: boolean } {
   const parts: string[] = []
+  let unreadable = false
   let current = ''
   let quoted = false
   let spaced = false
@@ -127,7 +141,10 @@ function parseIdentifiers(text: string): { parts: string[]; quoted: boolean } {
       MODIFIER.lastIndex = i
       const m = MODIFIER.exec(text)
       if (m) i += m[0].length - 1
-      else current += c
+      else {
+        unreadable = true
+        current += c
+      }
     } else if (c === ' ') {
       if (!spaced) current += c
       spaced = true
@@ -137,7 +154,7 @@ function parseIdentifiers(text: string): { parts: string[]; quoted: boolean } {
     }
   }
   finish()
-  return { parts, quoted }
+  return { parts, quoted, unreadable }
 }
 
 /** What the printer knows about the types of the database. Keys are `relationKey(schema, name)`. */
@@ -264,41 +281,59 @@ export function catalogTypeFacts(types: readonly SupplementaryType[]): {
 const BARE_SCHEMA = 'pg_catalog'
 
 /**
+ * The links of a domain chain, however long it is: `start`, then the type each domain of the chain is defined over
+ * (`baseOf`, `undefined` for a type that is no domain), to the first that is none. A type met twice ends it (PostgreSQL
+ * has no domain cycle). The one traversal of a chain for everything that reads one: the printer's classification, the
+ * tracer's base types and the overload candidates of an aggregate.
+ */
+export function domainChain<T>(
+  start: T,
+  keyOf: (type: T) => string,
+  baseOf: (type: T) => T | undefined
+): T[] {
+  const chain = [start]
+  const seen = new Set([keyOf(start)])
+  for (let current = start; ; ) {
+    const next = baseOf(current)
+    if (next === undefined || seen.has(keyOf(next))) return chain
+    seen.add(keyOf(next))
+    chain.push(next)
+    current = next
+  }
+}
+
+const keyOfType = (type: NormalizedType): string =>
+  relationKey(type.schema ?? BARE_SCHEMA, type.name)
+
+/** The links of the domain chain of `type` the context knows: a domain over an array ends it, the array being a value of its own. */
+function chainOf(type: NormalizedType, ctx: TypeContext): NormalizedType[] {
+  return domainChain(type, keyOfType, (t) => {
+    const base = t.dims === 0 ? ctx.domains.get(keyOfType(t)) : undefined
+    return base === undefined ? undefined : normalizeType(base)
+  })
+}
+
+/**
  * Whether no value of a type is NULL: it is a domain declared NOT NULL, or one over such a domain. An array of a domain
  * is a value of its own, which can be NULL whatever its elements are.
  */
 export function excludesNull(type: string, ctx: TypeContext): boolean {
-  let current = normalizeType(type)
-  const seen = new Set<string>()
-  while (current.dims === 0) {
-    const key = relationKey(current.schema ?? BARE_SCHEMA, current.name)
-    if (ctx.notNullDomains?.has(key)) return true
-    const next = ctx.domains.get(key)
-    // a chain ends in its base type, however long; a cycle (which PostgreSQL does not allow) in no type
-    if (next === undefined || seen.has(key)) return false
-    seen.add(key)
-    current = normalizeType(next)
-  }
-  return false
+  return chainOf(normalizeType(type), ctx).some(
+    (link) => link.dims === 0 && ctx.notNullDomains?.has(keyOfType(link)) === true
+  )
 }
 
 /**
  * Follows a domain to the type it is defined over (and the array dimensions it adds), however long the chain: it ends
- * at a type that is no domain, or at one it has been through (a cycle, which PostgreSQL does not allow).
+ * at a type that is no domain.
  */
 function resolveDomain(type: NormalizedType, ctx: TypeContext): NormalizedType {
-  let current = type
-  let dims = 0
-  const seen = new Set<string>()
-  for (;;) {
-    const key = relationKey(current.schema ?? BARE_SCHEMA, current.name)
-    const next = ctx.domains.get(key)
-    if (next === undefined || seen.has(key)) break
-    seen.add(key)
-    current = normalizeType(next)
-    dims += current.dims
-  }
-  return { ...current, dims }
+  const links = domainChain(type, keyOfType, (t) => {
+    const base = ctx.domains.get(keyOfType(t))
+    return base === undefined ? undefined : normalizeType(base)
+  })
+  const dims = links.slice(1).reduce((sum, link) => sum + link.dims, 0)
+  return { ...links[links.length - 1]!, dims }
 }
 
 /** The extension types the mapping knows, by the schema Supabase installs the extension in */

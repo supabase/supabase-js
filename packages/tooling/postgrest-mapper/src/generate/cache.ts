@@ -24,7 +24,7 @@ export type StoredPlan =
 export interface StoredContext {
   plans: [string, ShapeField[]][]
   traces: [string, [string, TracedColumn][]][]
-  functions: [string, TracedFunction[]][]
+  functions: [string, TracedFunction][]
   routineProofs: [string, ProofResult][]
   jsonSchemas: [string, string][]
   diagnostics: { severity: 'info' | 'warning' | 'error'; message: string }[]

@@ -200,7 +200,7 @@ describe('string resolution', () => {
     expect(r.coverage.map((c) => c.kind)).toEqual(['unresolved-select'])
   })
 
-  it('leaves identifiers, calls, concatenation, let and annotated consts unresolved', () => {
+  it('leaves identifiers, calls and concatenation unresolved, and plans an annotated const and a let with a warning', () => {
     const r = scan(`
       let a = 'x'
       const b: string = 'y'
@@ -210,13 +210,20 @@ describe('string resolution', () => {
       supabase.from('t').select(a)
       supabase.from('t').select(b)
     `)
-    expect(r.selects).toEqual([])
-    expect(r.coverage.map((c) => c.kind)).toEqual(Array(5).fill('unresolved-select'))
+    // the annotated const is discovered as initialized (never proven): its unresolved select is a warning now; so is
+    // the `let`, read at what it was written as (round 60: discovery keeps the initializer, the call sees `string`)
+    expect(r.selects.map((x) => x.select)).toEqual(['x', 'y'])
+    expect(r.coverage.map((c) => c.kind)).toEqual([
+      ...Array(3).fill('unresolved-select'),
+      'escaped-builder',
+      'escaped-builder',
+    ])
   })
 
   it('leaves a conditional with an unresolvable branch unresolved', () => {
     const r = scan(`supabase.from('t').select(cond ? 'a' : other)`)
-    expect(r.selects).toEqual([])
+    // round 60: discovery plans the alternative it resolves; the incomplete select still fails
+    expect(r.selects.map((x) => x.select)).toEqual(['a'])
     expect(r.coverage.map((c) => c.kind)).toEqual(['unresolved-select'])
   })
 
@@ -262,12 +269,16 @@ describe('rpc', () => {
     ])
   })
 
+  // round 38: an object that the file reads again is `changed` (`classify`), so each object here is read once
   it('widens the booleans of a mutable const object, keeps them for inline and as const objects', () => {
     const r = scan(`
       const mutable = { get: true }
-      const alias = mutable
+      const spread = { get: true }
+      const aliased = { get: true }
+      const alias = aliased
       const frozen = { get: true } as const
-      const frozenAlias = frozen
+      const frozenAliased = { get: true } as const
+      const frozenAlias = frozenAliased
       const flag = true
       const viaFlag = { get: flag }
       supabase.rpc('a', {}, mutable)
@@ -278,8 +289,8 @@ describe('rpc', () => {
       supabase.rpc('g', {}, { get: flag })
       supabase.rpc('h', {}, viaFlag)
       supabase.rpc('i', {}, { head: false } satisfies Opts)
-      // a flag through a spread may be widened (\`{ ...mutable }\` has \`get: boolean\`): every method
-      supabase.rpc('j', {}, { ...mutable })
+      // a flag through a spread may be widened (\`{ ...spread }\` has \`get: boolean\`): every method
+      supabase.rpc('j', {}, { ...spread })
     `)
     expect(selects(r)).toEqual([
       'f|*|a():GET|*',
@@ -319,7 +330,12 @@ describe('rpc', () => {
 
   it('marks the key set unknown when the arguments are not a literal', () => {
     const r = scan(`supabase.rpc('f', args); supabase.rpc('g', { ...rest, a: 1 })`)
-    expect(r.selects.map((s) => s.target.kind === 'f' && s.target.keys)).toEqual([null, null])
+    // scope4 §3: g retains its recoverable key beside the unknown coverage
+    expect(r.selects.map((s) => s.target.kind === 'f' && s.target.keys)).toEqual([
+      null,
+      ['a'],
+      null,
+    ])
   })
 
   it('records the select of a set-returning rpc and its operands', () => {
@@ -381,8 +397,10 @@ describe('operands', () => {
         ...tree,
       ])
     `)
+    // conf69 F7: the conditions of a locally written tree a spread reads are planned
     expect(operands(r)).toEqual([
       'r|*|t|a|k',
+      'r|*|t|a|l',
       'r|*|t|a|m',
       'r|*|t|a|n',
       'r|*|t|a|x',
@@ -393,6 +411,7 @@ describe('operands', () => {
   })
 
   it('follows a const tree and skips what is not literal in an or tree', () => {
+    // round 64 (scope4 §1, structured or): a column written before a spread is a candidate, planned with a warning
     const r = scan(`
       const tree = [{ column: 'l', operator: 'eq', value: 1 }]
       supabase.from('t').select('a').or(tree)
@@ -406,7 +425,7 @@ describe('operands', () => {
         null,
       ])
     `)
-    expect(operands(r)).toEqual(['r|*|t|a|l'])
+    expect(operands(r)).toEqual(['r|*|t|a|l', 'r|*|t|b|p', 'r|*|t|b|q'])
   })
 
   it('records no column for a string or', () => {
@@ -500,28 +519,48 @@ describe('operands', () => {
         .order('b3', { referencedTable: 'e', ...NONE })
         .order('c1', { referencedTable: 'e', ...rest })
     `)
-    // `...rest` has keys the scan can't see: it may overwrite the table, as before
+    // `...rest` has keys the scan can't see: it may overwrite the table, as before; the table written before it is
+    // kept beside the root (conf65 F12). A spread through a binding is no proven write (conf67 F5 / scope4 §1): the
+    // table written before `...OTHER` and `...NONE` is kept beside the one it may write. A spread of a binding read
+    // elsewhere (`DESC`, `OTHER`) is held evidence the table may be unset by, with no fallback: the root (conf71 F5); one
+    // that may overwrite the fallback holds it too (`...OTHER` after `foreignTable`): the root of `b2` (r73 item 2)
     expect(operands(r)).toEqual([
       'r|*|t|a, e(id), f(id)|e#a1',
       'r|*|t|a, e(id), f(id)|e#a2',
+      'r|*|t|a, e(id), f(id)|a2',
       'r|*|t|a, e(id), f(id)|e#a3',
+      'r|*|t|a, e(id), f(id)|a3',
+      'r|*|t|a, e(id), f(id)|e#b1',
       'r|*|t|a, e(id), f(id)|f#b1',
+      'r|*|t|a, e(id), f(id)|b1',
+      'r|*|t|a, e(id), f(id)|e#b2',
       'r|*|t|a, e(id), f(id)|f#b2',
+      'r|*|t|a, e(id), f(id)|b2',
+      'r|*|t|a, e(id), f(id)|e#b3',
       'r|*|t|a, e(id), f(id)|b3',
+      'r|*|t|a, e(id), f(id)|e#c1',
       'r|*|t|a, e(id), f(id)|c1',
       'r|*|t|a, e(id), f(id)|@e',
       'r|*|t|a, e(id), f(id)|@f',
     ])
   })
 
-  it('records the column of no order whose table is not one literal', () => {
+  // round 64 (scope4 §3): an order is planned on every table it may name, the root one kept
+  it('records the column of an order on each table it may name', () => {
     const r = scan(`
       supabase.from('t').select('a')
         .order('x', { referencedTable: c ? 'e' : 'f' })
         .order('y', { referencedTable: c ? '' : 'e' })
         .order('z', { referencedTable: dyn })
     `)
-    expect(operands(r)).toEqual(['r|*|t|a|y', 'r|*|t|a|@e', 'r|*|t|a|@f'])
+    expect(operands(r)).toEqual([
+      'r|*|t|a|e#x',
+      'r|*|t|a|f#x',
+      'r|*|t|a|e#y',
+      'r|*|t|a|y',
+      'r|*|t|a|@e',
+      'r|*|t|a|@f',
+    ])
   })
 
   it('reads an option written after a spread as definite, and one before it as unknown', () => {
@@ -532,10 +571,12 @@ describe('operands', () => {
         .order('y', { ...rest, referencedTable: 'e' })
         .order('z', { referencedTable: 'e', ...rest })
     `)
-    // the last write wins, as at run time: `...rest` after `referencedTable` may overwrite it
+    // the last write wins, as at run time: `...rest` after `referencedTable` may overwrite it, and may not (conf65
+    // F12: the recovered table stays beside the root)
     expect(operands(r)).toEqual([
       'r|*|t|a, e(id)|e#x',
       'r|*|t|a, e(id)|e#y',
+      'r|*|t|a, e(id)|e#z',
       'r|*|t|a, e(id)|z',
       'r|*|t|a, e(id)|@e',
     ])
@@ -599,7 +640,13 @@ describe('operands', () => {
         .filter('e.id', 'eq', 1, { referencedTable: '' })
         .order('x', { referencedTable: c ? '' : 'e' })
     `)
-    expect(operands(r)).toEqual(['r|*|t|a, e(id)|e.id', 'r|*|t|a, e(id)|x', 'r|*|t|a, e(id)|@e'])
+    // round 64 (scope4 §3): the order is planned on the embed too, the root entry kept
+    expect(operands(r)).toEqual([
+      'r|*|t|a, e(id)|e.id',
+      'r|*|t|a, e(id)|e#x',
+      'r|*|t|a, e(id)|x',
+      'r|*|t|a, e(id)|@e',
+    ])
     expect(r.operands.find((o) => o.operand === 'e.id')?.via).toBe('column')
   })
 

@@ -1,5 +1,6 @@
+import { Client } from 'pg'
 import type { AcquiredSchema } from '../src'
-import { acquireFromStack } from './support/acquired'
+import { acquireFromStack, stackDbUrl } from './support/acquired'
 import { generateText } from './support/declarations'
 
 /**
@@ -52,4 +53,39 @@ describe('count in a function body, through the generator', () => {
     )
     expect(await rowOf('count_mood_plain', schema)).toBe('PgrstObject<{ n: number }>')
   }, 180_000)
+})
+
+/**
+ * A column of a domain chain is an operand of the type under the chain, however long the chain is: the function the
+ * tracer has to see is the one PostgreSQL calls. The tracer follows the chain in `tracer-count-overloads.test.ts`; this
+ * is what PostgreSQL does with a chain of nine links, in a transaction that is rolled back.
+ */
+describe('count of a column of a domain chain, against PostgreSQL', () => {
+  test('calls a user count(text) of the path for a column nine links over text', async () => {
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      await client.query('begin')
+      const links = Array.from({ length: 9 }, (_, i) => i + 1)
+      await client.query(`
+        create schema s_count_chain;
+        ${links.map((n) => `create domain s_count_chain.d${n} as ${n === 1 ? 'text' : `s_count_chain.d${n - 1}`};`).join('\n')}
+        create table s_count_chain.t (v s_count_chain.d9 not null);
+        insert into s_count_chain.t values ('a');
+        set local search_path = s_count_chain, pg_catalog;
+      `)
+      const count = async (): Promise<unknown> =>
+        (await client.query<{ n: unknown }>('select count(v) as n from t')).rows[0]!.n
+      // the control: with no function named count in the schema, the builtin counts the row
+      expect(await count()).toBe('1')
+      await client.query(
+        `create function s_count_chain.count(text) returns bigint language sql immutable as 'select null::bigint'`
+      )
+      // the schema's function takes the operand, whatever the chain: it is called, and it returns NULL
+      expect(await count()).toBeNull()
+    } finally {
+      await client.query('rollback')
+      await client.end()
+    }
+  }, 60_000)
 })

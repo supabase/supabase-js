@@ -6,7 +6,7 @@
 
 import type {
   SupplementaryComposite,
-  SupplementaryForeignKey,
+  SupplementaryForeignKey as PlannerForeignKey,
   SupplementaryFunction as PlannerSupplementaryFunction,
   SupplementaryAggregate,
   SupplementaryCast,
@@ -99,6 +99,20 @@ export interface SupplementaryRelation {
 /** An input argument of a routine: `inout` is `INOUT`, `variadic` the `VARIADIC` array (OUT columns are `outColumns`) */
 export type RoutineArgMode = 'in' | 'inout' | 'variadic'
 
+/** How a routine declares a column of its result: `OUT`, `INOUT` (also an input) or one of `RETURNS TABLE` */
+export type RoutineOutMode = 'out' | 'inout' | 'table'
+
+/** One declared output column of a routine, in the order of `pg_proc.proallargtypes` */
+export interface RoutineOutColumn {
+  name: string
+  type: string
+  /**
+   * How the routine declares it (`pg_proc.proargmodes`). Absent from a snapshot taken before the mapper kept it: the mode
+   * of such a column is not known
+   */
+  mode?: RoutineOutMode
+}
+
 export interface SupplementaryFunction {
   schema: string
   name: string
@@ -112,8 +126,18 @@ export interface SupplementaryFunction {
   volatility: string
   /** `pg_proc.pronargdefaults`: how many of the trailing input arguments have a default */
   defaults: number
-  returns: { kind: 'scalar' | 'composite'; setof: boolean; type: string }
-  outColumns: { name: string; type: string }[] | null
+  returns: {
+    kind: 'scalar' | 'composite'
+    setof: boolean
+    type: string
+    /**
+     * `pg_type.typtype` of the declared result type: `b` base, `d` domain (a chain of any length), `c` composite, `e` enum,
+     * `p` pseudo (`void`, `record`, `anyelement`), `r` range, `m` multirange. Absent from a snapshot taken before the
+     * mapper kept it
+     */
+    typtype?: string
+  }
+  outColumns: RoutineOutColumn[] | null
   /** `pg_language.lanname` */
   language: string
   /** `prosrc` of a `LANGUAGE sql` function (null for other languages and for `BEGIN ATOMIC` bodies) */
@@ -131,6 +155,13 @@ export interface SupplementaryFunction {
   /** `pg_proc.proisstrict`: the function returns null without running when an argument is null */
   strict: boolean
   /**
+   * How many other `pg_proc` entries of any kind (functions, procedures, aggregates, window functions, members of an
+   * extension) have the schema and name of this function, whatever the filter that lists the exposed functions (mapper-only).
+   * A call by that name may resolve to one of them, or be ambiguous between them. Absent from a snapshot taken before the
+   * mapper kept it: only the siblings among the listed functions are known
+   */
+  siblings?: number
+  /**
    * The value of the function's own `SET search_path` (`proconfig`), as PostgreSQL stores it: identifiers separated by
    * commas, quoted where needed. null when the function sets none and runs along the search path of the request.
    */
@@ -141,6 +172,15 @@ export interface SupplementaryFunction {
 export interface SupplementaryName {
   schema: string
   name: string
+}
+
+/**
+ * An operator outside `pg_catalog` (mapper-only). Of an `=` the operand types as `format_type` spells them, `left` and
+ * `right`: absent for a polymorphic type, which fits any operand, and absent for an operator acquired before they were.
+ */
+export interface SupplementaryOperator extends SupplementaryName {
+  left?: string
+  right?: string
 }
 
 /** The planner's view of a function (a computed-field candidate): the mapper-only keys are not read for these. */
@@ -172,6 +212,28 @@ export interface SupplementaryJsonSchemaCheck {
   /** `convalidated`: only a validated constraint proves anything about the rows already stored */
   validated: boolean
 }
+
+/**
+ * A foreign key as the catalog lists it. `comparable` (every pair is compared by the `pg_catalog` equality of the columns'
+ * one shared type, see `SUPPLEMENTARY_SQL`) is shared with the planner, whose load reads it with `validated` (a key
+ * proves an embed only when both are `true`). `columns` and `referencedColumns` are mapper-only. A snapshot taken before
+ * `comparable` was acquired has none, and proves nothing: absent evidence is the conservative one.
+ */
+export interface SupplementaryForeignKey extends PlannerForeignKey {
+  columns?: string[]
+  referencedColumns?: string[]
+  comparable?: boolean
+}
+
+/**
+ * Whether the foreign key proves that every row of its table finds the row it names, under the ordinary `=` that a join
+ * of its columns uses: validated, and compared by the equality of its columns' one shared type. The planner reads the
+ * same fact (its load keeps `validated` for such a key only) and alone decides whether the request side may use it at
+ * all (`db-extra-search-path`, hoisted `search_path`): a printer asks `provesMatch` of the base key of a view embed the
+ * planner has already allowed it to restore. A flag that is not exactly `true` is no evidence.
+ */
+export const provesMatch = (key: SupplementaryForeignKey): boolean =>
+  key.validated === true && key.comparable === true
 
 /**
  * The supplementary catalog: the planner's format-1 document plus keys only the mapper reads. The planner ignores
@@ -218,7 +280,7 @@ export interface Supplementary {
    * The operators outside `pg_catalog`, by schema and name (mapper-only): an unqualified operator of a function body may
    * resolve to one of them rather than the builtin operator.
    */
-  userOperators: SupplementaryName[]
+  userOperators: SupplementaryOperator[]
   /** The functions and aggregates outside `pg_catalog` named like an aggregate the tracer proves something about (mapper-only) */
   userFunctions: SupplementaryName[]
   enums: SupplementaryEnum[]
@@ -229,8 +291,10 @@ export interface Supplementary {
    */
   referencedEnums: SupplementaryEnum[]
   /**
-   * The domains and arrays on the way to those, where `types` does not list them (mapper-only): reachable from an
-   * exposed relation or function, in a schema the catalog does not cover.
+   * The types an exposed relation or function reaches, where `types` does not list them (mapper-only): in a schema the
+   * catalog does not cover, of every kind but an enum (`referencedEnums`), the end of a domain chain among them. A domain
+   * of a covered schema is a root of the reach: its chain is followed whether an exposed object names it or not, so a
+   * domain over a private citext, composite or range type resolves (a type the catalog does not list is unread).
    */
   referencedTypes: SupplementaryType[]
   /**

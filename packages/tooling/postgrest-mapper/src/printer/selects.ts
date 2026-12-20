@@ -15,10 +15,11 @@ import {
   computedRoutine,
   computedRowsOf,
   declarableBy,
+  presents,
   rowNulls,
   type FunctionRows,
 } from './function-rows'
-import { classifyType, isJsonType, rememberDomain, tsTypeOf } from './pg-types'
+import { classifyType, isJsonType, normalizeType, rememberDomain, tsTypeOf } from './pg-types'
 import { NO_FLOOR, under, type Application, type RoutineColumn } from './overrides'
 import { leavesOutNullDefault, resultRowType } from './routines'
 import { foreignKeyKey, type SelectsContext } from './selects-context'
@@ -119,13 +120,28 @@ const inlineObject = (members: Member[]): string =>
   }>`
 
 /**
- * The same name twice keeps the later value in the earlier position, as a JSON object would. `depth` is the number
- * of embeds the object is nested in: the outputs of an embed are paths from the root row, so `o[depth]` of an output
- * is the key of the member of this object it belongs to. An embed lists no output of a member the row replaced.
+ * The same name twice keeps the later value in the earlier position, as a JSON object would, but where a spread is one
+ * of the two and the other is an embed or a spread: a referenced operation (`limit`, `order`, a filter on `referencedTable`) moves the embed it names to
+ * the front of them, which the request that the builder makes the select a part of can do and the printer cannot see, so
+ * the value is the one of either (precision lost: the one written last is the usual winner). The columns come first
+ * whatever else a select has, so one is replaced by any of them. `depth` is the number of embeds the object is nested
+ * in: the outputs of an embed are paths from the root row, so `o[depth]` of an output is the key of the member of this
+ * object it belongs to. An embed lists no output of a member the row replaced, nor of one that can win.
  */
 function uniqueMembers(members: Member[], depth: number): Member[] {
   const byName = new Map<string, Member>()
-  for (const m of members) byName.set(m.name, m)
+  for (const m of members) {
+    const earlier = byName.get(m.name)
+    byName.set(
+      m.name,
+      earlier &&
+        earlier.embeds.length > 0 &&
+        m.embeds.length > 0 &&
+        (earlier.embeds[0]!.spread || m.embeds[0]!.spread)
+        ? eitherOf(earlier, m)
+        : m
+    )
+  }
   const survivors = [...byName.values()]
   const holders = new Map<EmbedInfo, Set<string>>()
   for (const m of survivors) {
@@ -142,8 +158,126 @@ function uniqueMembers(members: Member[], depth: number): Member[] {
   return survivors.map((m) => ({ ...m, embeds: m.embeds.map((info) => kept.get(info)!) }))
 }
 
-/** The key an embed is printed under in `embeds`. */
-const embedKey = (embed: EmbedInfo): string => embed.path.join('.')
+/**
+ * The member that is the value of either of two of embeds or spreads: each of them keeps its outputs and declarations.
+ * Its embeds are all `contested`: a proof about the embed of one winner (or one below it) must not narrow the field of
+ * the other that has the same path (precision lost: no existence proof narrows a value anywhere under the name).
+ */
+function eitherOf(a: Member, b: Member): Member {
+  return {
+    ...b,
+    type: a.type === b.type ? a.type : `${a.type} | ${b.type}`,
+    embeds: [...new Set([...a.embeds, ...b.embeds])].map((info) => ({
+      ...info,
+      contested: true as const,
+    })),
+    applied: [...a.applied, ...b.applied],
+  }
+}
+
+/** The column of the rows of a function a field reads, by name: `undefined` for a field that reads none */
+function rowColumnName(prov: FieldProvenance): string | undefined {
+  return prov.kind === 'plain'
+    ? prov.source.column
+    : prov.kind === 'outColumn'
+      ? prov.column
+      : prov.kind === 'compositeAttribute'
+        ? prov.attribute
+        : undefined
+}
+
+/**
+ * The key an embed is printed under in `embeds`. A `shadow` has a key no embed can have, one per path: it starts with
+ * NUL, which no alias holds (PostgREST lets a quoted alias hold quotes, so a quote does not tell them apart).
+ */
+const embedKey = (embed: EmbedInfo): string =>
+  embed.shadow ? `\0${embed.path.join('\0')}` : embed.path.join('.')
+/** The identity of a path: its segments, which the dots of the key do not tell apart */
+const pathId = (path: readonly string[]): string => path.join('\0')
+
+/**
+ * Every embed of a shape, at any depth, as an embed that outputs nothing: an `!inner` join is in the request whatever
+ * becomes of its output (an empty embed or spread, a spread whose members a later field replaced, a descendant of
+ * either), and a filter that removes its rows removes those of the embed above it, which the consumer finds by walking
+ * the joins up from the one the filter names. Any embed is a candidate for a name the request resolves (`referencedTable`,
+ * a legacy relation name), and the request may move it first: the consumer must see the ones that output nothing.
+ */
+function joinsOf(shape: ResultShape, parents: readonly string[][]): EmbedInfo[] {
+  return shape.embeds.flatMap((embed) => {
+    const rels = [...parents, [embed.name]]
+    return [
+      {
+        path: embed.path,
+        rels,
+        outputs: [],
+        join: embed.join,
+        cardinality: embed.cardinality,
+        ...(embed.spread ? { spread: true as const } : {}),
+      },
+      ...joinsOf(embed.shape, rels),
+    ]
+  })
+}
+
+const sameSegments = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((segment, i) => segment === b[i])
+
+/**
+ * The `!inner` joins of a shape whose key another embed prints too with other segments, and the paths of the embeds
+ * above them. The key joins the segments of a path with dots, so a quoted alias that holds some (`"a.b":x(...)` and
+ * `a(...b!inner())`) is the key of the join below `a`, and `mergeEmbeds` refuses the two. A join that outputs nothing has
+ * no entry of its key then (a `shadow`; the alias has it), so the consumer cannot find that a filter on it removes the rows
+ * above it: those to-one embeds are nullable (precision lost: nullable even where nothing removes them).
+ */
+function clashingJoins(shape: ResultShape): { joins: Set<string>; shielded: Set<string> } {
+  const walk = (s: ResultShape): ShapeEmbed[] => s.embeds.flatMap((e) => [e, ...walk(e.shape)])
+  const embeds = walk(shape)
+  const joins = new Set<string>()
+  const shielded = new Set<string>()
+  for (const join of embeds) {
+    const key = join.path.join('.')
+    if (
+      join.join !== 'inner' ||
+      !embeds.some((e) => e.path.join('.') === key && !sameSegments(e.path, join.path))
+    )
+      continue
+    joins.add(pathId(join.path))
+    for (let i = 1; i < join.path.length; i++) shielded.add(pathId(join.path.slice(0, i)))
+  }
+  return { joins, shielded }
+}
+
+/**
+ * The keys that paths of other segments print: a quoted alias that holds a dot (`"friend.messages":x`) is the key of the
+ * embed `messages` below `friend`. The consumer finds the facts of a field by the key of its path, so a proof about the
+ * embed would narrow the column (precision lost: nothing is narrowed at or below the key). A spread's fields are the
+ * parent's, and an embed that outputs nothing has no field.
+ */
+function clashingKeys(shape: ResultShape): Set<string> {
+  const seen = new Map<string, readonly string[]>()
+  const clashes = new Set<string>()
+  const note = (path: readonly string[]): void => {
+    const key = path.join('.')
+    const earlier = seen.get(key)
+    if (earlier === undefined) seen.set(key, path)
+    else if (!sameSegments(earlier, path)) clashes.add(key)
+  }
+  const visit = (s: ResultShape, prefix: readonly string[]): void => {
+    for (const field of s.fields) note([...prefix, field.name])
+    for (const embed of s.embeds) {
+      if (embed.empty) continue
+      const path = [...prefix, embed.key ?? embed.alias ?? embed.name]
+      if (!embed.spread) note(path)
+      visit(embed.shape, embed.spread ? prefix : path)
+    }
+  }
+  visit(shape, [])
+  return clashes
+}
+
+/** A spread with an output at its own key: the consumer cannot tell the output from the embed itself */
+const reachesKey = (embed: EmbedInfo): boolean =>
+  embed.spread === true && embed.outputs.some((o) => sameSegments(o, embed.path))
 
 /**
  * One entry per printed key: embeds that share one (the same relation spread twice, a spread and an embed of the
@@ -172,6 +306,10 @@ function mergeEmbeds(embeds: readonly EmbedInfo[]): EmbedInfo[] {
       outputs: [...earlier.outputs, ...embed.outputs.filter((o) => !seen.has(JSON.stringify(o)))],
       join: earlier.join === 'inner' && embed.join === 'inner' ? 'inner' : 'left',
       cardinality: earlier.cardinality === 'many' && embed.cardinality === 'many' ? 'many' : 'one',
+      ...((earlier.spread && embed.spread) || reachesKey(earlier) || reachesKey(embed)
+        ? { spread: true as const }
+        : {}),
+      ...(earlier.contested || embed.contested ? { contested: true as const } : {}),
     })
   }
   return [...byKey.values()]
@@ -184,6 +322,44 @@ function mergeEmbeds(embeds: readonly EmbedInfo[]): EmbedInfo[] {
 /** Raised while typing a shape: becomes an `{ error }` entry. */
 export class EntryError extends Error {}
 
+/**
+ * The planner's reason for a computed field that is a set-returning function (`baseExpr` in `ResultShape.hs`):
+ * `function <schema>.<name> returns a set`, the name as stored, so it may hold spaces.
+ */
+export const SET_FUNCTION_REASON = /^function .+ returns a set$/s
+
+/** The reason of an aggregate (`count`, `n.count()`) that a user aggregate of the search path may answer instead */
+const AGGREGATE_REASON =
+  /^a function named .+ of the search path may be called instead of the builtin aggregate$/s
+
+/**
+ * Whether a field is, through what wraps it (a cast after the aggregate, a path, a representation), a call the planner
+ * left unresolved because an aggregate of the search path may answer it instead of the builtin: a function that returns
+ * a set can return no row, and PostgreSQL applies what wraps it to the rows of the set.
+ */
+const mayReturnSet = (field: ShapeField): boolean => {
+  let prov: FieldProvenance | null = field.provenance
+  while (prov && 'of' in prov) prov = prov.of
+  return prov?.kind === 'unresolved' && AGGREGATE_REASON.test(prov.reason)
+}
+
+/**
+ * Whether the select of the node of `shape` can return no row: a field that `mayReturnSet`, or one hoisted out of a
+ * spread below it (PostgREST applies the aggregate of a spread in the select of the nearest ancestor that is no spread,
+ * so the field is the ancestor's).
+ */
+const selectMayBeEmpty = (shape: ResultShape): boolean =>
+  shape.fields.some(mayReturnSet) || shape.embeds.some((e) => e.spread && selectMayBeEmpty(e.shape))
+
+/**
+ * Whether the query can remove the row of a to-one embed: its own select can return no row, or an `!inner` descendant
+ * loses its row (an empty select drops the row it joins to) and takes the row above it along. What the query removes is
+ * no stored row for a key, a trace or a declaration to prove (precision lost: nullable wherever the planner cannot rule
+ * out a set-returning aggregate, and `filtered` so that no declaration removes the null).
+ */
+const losesRow = (embed: ShapeEmbed): boolean =>
+  selectMayBeEmpty(embed.shape) || embed.shape.embeds.some((e) => e.join === 'inner' && losesRow(e))
+
 export interface EmbedInfo {
   path: string[]
   /**
@@ -195,6 +371,27 @@ export interface EmbedInfo {
   outputs: string[][]
   join: 'inner' | 'left'
   cardinality: 'one' | 'many'
+  /**
+   * The embed is a spread: its outputs are fields, never the embed itself, which the consumer cannot tell by comparing
+   * the path of an output with the key (`...channels(channels:slug)` outputs at the very path of its key, and a quoted
+   * alias with dots outputs at the key of a nested spread). A merged entry is one when every embed it holds is, or when
+   * a spread it holds has such an output.
+   */
+  spread?: true
+  /**
+   * Another owner can claim an output of the embed, or a path below one, under the same key: a competing winner of the
+   * name (`eitherOf`), or a path of other segments (`clashingKeys`). A proof about the embed would narrow the other's
+   * value, so it is printed as a spread: there the consumer's existence proof only cancels the widening.
+   */
+  contested?: true
+  /**
+   * An embed that outputs nothing, whose key another embed's path prints (`"a.b":users()` and `a(b(...))`): it has no
+   * key of its own, but the request can bind a name to it (it moves the first embed that answers to the name first), so
+   * it is kept as a candidate only, under a key nothing can write (`embedKey`), with the relation names of its path
+   * (`rels`) printed whatever they are: the consumer finds it by its segments. Precision lost: a name that it and
+   * another embed answer to proves no embed present and no order harmless.
+   */
+  shadow?: true
 }
 
 export interface PrintedShape {
@@ -266,18 +463,50 @@ class ShapePrinter {
     private readonly triggerRoot = false
   ) {}
 
+  /** The paths of the embeds above a join that outputs nothing under a key another embed has (`clashingJoins`) */
+  private shielded = new Set<string>()
+
   print(shape: ResultShape): PrintedShape {
+    const { joins, shielded } = clashingJoins(shape)
+    this.shielded = shielded
     // collisions first: provenance belongs to the member that wins the name, not to one it replaced
-    const joins: EmbedInfo[] = []
     const members = uniqueMembers(
-      this.members(shape, [], true, 0, this.rootRows, this.functionRoot, [], joins),
+      this.members(shape, [], true, 0, this.rootRows, this.functionRoot, []),
       0
     )
     const sources = members.flatMap((m) =>
       m.column === undefined ? [] : [{ name: m.name, type: quote(m.column) }]
     )
-    // the embed of a member a later one replaced is not in the row, so it is not in the metadata either
-    const embeds = mergeEmbeds([...new Set([...members.flatMap((m) => m.embeds), ...joins])])
+    // the embed of a member a later one replaced is not in the row, so it is not in the metadata either, but an `!inner`
+    // join is in the request whatever it outputs, and a filter that removes its rows removes those of its parent
+    const shown = [...new Set(members.flatMap((m) => m.embeds))]
+    const seen = new Set(shown.map((e) => pathId(e.path)))
+    // a join that clashes has no entry of its own unless an embed of its very path has. A left join has none when an
+    // embed has its path (it is that one); when another path has its key (the entries would merge, `mergeEmbeds`) it is
+    // a `shadow`: no entry of its key, but still a candidate for the names it answers to. So is an `!inner` join that
+    // `clashingJoins` found (its filters' effect on the rows above is `shielded`; the names it answers to are not)
+    const every = joinsOf(shape, [])
+    const invisible = every.flatMap((j) =>
+      j.join === 'inner'
+        ? !joins.has(pathId(j.path)) || seen.has(pathId(j.path))
+          ? [j]
+          : [{ ...j, shadow: true as const }]
+        : seen.has(pathId(j.path))
+          ? []
+          : [
+              [...shown, ...every].some(
+                (e) => embedKey(e) === embedKey(j) && !sameSegments(e.path, j.path)
+              )
+                ? { ...j, shadow: true as const }
+                : j,
+            ]
+    )
+    const clashes = [...clashingKeys(shape)]
+    const embeds = mergeEmbeds([...shown, ...invisible]).map((e) =>
+      e.outputs.some((o) => clashes.some((c) => `${o.join('.')}.`.startsWith(`${c}.`)))
+        ? { ...e, contested: true as const }
+        : e
+    )
     return {
       row: inlineObject(members),
       sources,
@@ -290,9 +519,7 @@ class ShapePrinter {
    * The members a shape adds to the object it is part of; `ops` are the spreads between it and that object. `rows` is
    * what the trace proved about the function the rows of this very node come from (the RPC at the root, a computed
    * relationship below): a node of a table or a foreign key embed has none, whatever encloses it. `ofFunction` is whether
-   * they come from a function at all, which `rows` cannot say for a body nothing is known of. The `!inner()` embeds
-   * that output nothing are no member's, and the rows of the node they join are still the ones they leave: `joins` is
-   * where they go, with the spreads that hold them.
+   * they come from a function at all, which `rows` cannot say for a body nothing is known of.
    */
   private members(
     shape: ResultShape,
@@ -301,13 +528,20 @@ class ShapePrinter {
     depth: number,
     rows: FunctionRows | undefined,
     ofFunction: boolean,
-    parents: readonly string[][],
-    joins: EmbedInfo[]
+    parents: readonly string[][]
   ): Member[] {
     const members: Member[] = []
-    for (const field of shape.fields) {
+    // the star lists the columns of one name in order, and the response presents the last (`presents`): its position
+    const lastOf = new Map<string, number>()
+    for (const [i, field] of shape.fields.entries()) {
+      const name = rowColumnName(field.provenance)
+      if (name !== undefined) lastOf.set(name, i)
+    }
+    for (const [i, field] of shape.fields.entries()) {
+      const name = rowColumnName(field.provenance)
+      const last = name !== undefined && lastOf.get(name) === i
       const leaf = this.context.overrides.capture(() =>
-        this.leaf(field, rows, false, root && this.triggerRoot)
+        this.leaf(field, rows, false, root && this.triggerRoot, last)
       )
       const member: Member = {
         name: field.name,
@@ -326,18 +560,23 @@ class ShapePrinter {
         outputs: embed.outputs,
         join: embed.join,
         cardinality: embed.cardinality,
+        ...(embed.spread ? { spread: true as const } : {}),
       }
-      if (embed.empty) {
-        // a left join that outputs nothing changes no row: the inner one drops the rows of its parent that it does not match
-        if (embed.join === 'inner') joins.push(info)
-        continue
-      }
-      const declared = this.declared(embed, rows, ofFunction)
+      // an embed that outputs nothing is no member's: a left join of it changes no row, and every embed is in `joinsOf`
+      if (embed.empty) continue
+      // an aggregate that a function of the search path may answer can return no row, and removes the row of the join,
+      // however deep below the embed (`losesRow`): decided before any proof or declaration is applied to it
+      const sets = embed.cardinality === 'one' && losesRow(embed)
+      const checked: ShapeEmbed = sets ? { ...embed, nullable: true, reason: 'filtered' } : embed
+      const declared = this.declared(checked, shape.relation, rows, ofFunction)
       const intercepted = root && this.triggerRoot
-      const planned = this.embedNullable(embed, shape.relation, rows, intercepted)
-      const present = this.context.overrides.capture(() =>
-        this.context.overrides.embedPresent(shape.relation, declared, planned, intercepted)
-      )
+      const planned = this.embedNullable(checked, shape.relation, rows, intercepted)
+      const present =
+        embed.cardinality === 'one' && this.shielded.has(pathId(embed.path))
+          ? { value: true, applied: [] }
+          : this.context.overrides.capture(() =>
+              this.context.overrides.embedPresent(shape.relation, declared, planned, intercepted)
+            )
       const nullable = present.value
       // upstream finds the computed relationships of a node by (request schema, relation name): the overload the
       // trace matches by the node's relation is that one only when the node is in the request schema
@@ -348,7 +587,6 @@ class ShapePrinter {
       if (embed.spread) {
         const op: SpreadOp | undefined =
           embed.cardinality === 'many' ? 'array' : nullable ? 'null' : undefined
-        const inner: EmbedInfo[] = []
         for (const member of this.members(
           embed.shape,
           op ? [...ops, op] : ops,
@@ -356,8 +594,7 @@ class ShapePrinter {
           depth,
           embedRows,
           embed.relationship?.kind === 'computed',
-          info.rels,
-          inner
+          info.rels
         )) {
           // the declaration about the spread embed is in the row as long as one of the members it merges is
           members.push({
@@ -366,8 +603,6 @@ class ShapePrinter {
             applied: [...under([member.name], present.applied), ...member.applied],
           })
         }
-        // the spread joins its parent whatever it outputs, and the outputs of it that are replaced are not its to list
-        if (inner.length > 0) joins.push({ ...info, outputs: [] }, ...inner)
         continue
       }
       const value = this.embed(embed, nullable, depth + 1, embedRows, info.rels)
@@ -390,7 +625,6 @@ class ShapePrinter {
     rows: FunctionRows | undefined,
     parents: readonly string[][]
   ): { type: string; embeds: EmbedInfo[]; applied: Application[] } {
-    const joins: EmbedInfo[] = []
     const members = uniqueMembers(
       this.members(
         embed.shape,
@@ -399,13 +633,12 @@ class ShapePrinter {
         depth,
         rows,
         embed.relationship?.kind === 'computed',
-        parents,
-        joins
+        parents
       ),
       depth
     )
     const object = inlineObject(members)
-    const embeds = [...members.flatMap((m) => m.embeds), ...joins]
+    const embeds = members.flatMap((m) => m.embeds)
     const applied = members.flatMap((m) => m.applied)
     if (embed.cardinality === 'many') {
       return { type: nullable ? orNull(array(object)) : array(object), embeds, applied }
@@ -492,18 +725,46 @@ class ShapePrinter {
    * and `nested-inner`, which a declaration removes, hides `function-rows` where both hold: the rows of a function are
    * rows of the table the relationship is about only where the trace of its body says the key is the stored column
    * with no NULL the query adds (an outer join, a set operation). Without that the relationship says nothing of the
-   * rows, and the null of `function-rows` is not the declaration's to remove.
+   * rows, and the null of `function-rows` is not the declaration's to remove. Nor is it where the function is
+   * `VOLATILE`: each of its statements takes a snapshot of its own, so it can return a row the joins of the calling
+   * statement, which keep theirs, cannot see (the row it inserts), and the nested `!inner` join then drops the parent.
    */
   private declared(
     embed: ShapeEmbed,
+    parent: QualifiedName,
     rows: FunctionRows | undefined,
     ofFunction: boolean
   ): ShapeEmbed {
+    // a function that writes: the joins of the statement read the snapshot it started with, a `VOLATILE` computed
+    // relationship takes one of its own that has the write, so the row a declaration says is there can be gone from it
+    // (precision lost: no declaration restores an embed that depends on such a relationship, whether the writing
+    // function is the one that returns the rows or encloses them; a stable one with no trace of its body counts too)
+    if (
+      this.functionRoot &&
+      this.rootRows?.snapshot !== true &&
+      this.takesOwnSnapshot(embed, parent)
+    )
+      return { ...embed, reason: 'function-rows' }
     if (!ofFunction || embed.reason !== 'nested-inner') return embed
     const key = this.storedKey(embed, rows)
-    return key !== undefined && (!key.nullable || key.storedNull === true)
+    return rows?.snapshot === true &&
+      key !== undefined &&
+      (!key.nullable || key.storedNull === true)
       ? embed
       : { ...embed, reason: 'function-rows' }
+  }
+
+  /** Whether the embed, or an `!inner` join below it, is a computed relationship that is not known to read the snapshot */
+  private takesOwnSnapshot(embed: ShapeEmbed, parent: QualifiedName): boolean {
+    if (
+      embed.relationship?.kind === 'computed' &&
+      (parent.schema !== this.requestSchema ||
+        computedRowsOf(this.context, embed, parent)?.snapshot !== true)
+    )
+      return true
+    return embed.shape.embeds.some(
+      (e) => e.join === 'inner' && this.takesOwnSnapshot(e, embed.shape.relation)
+    )
   }
 
   /**
@@ -511,7 +772,9 @@ class ShapePrinter {
    * column is NOT NULL) proves the row of the table it targets. A view extends the foreign key of its base table
    * (the relationship carries the base constraint's name), so it holds when the trace proves the key column non-null
    * and a pass-through of a column of a base table, and that table's key is validated and held by every row a scan of
-   * the table returns (a table with children by ordinary inheritance returns rows its key never checked). The planner left out the
+   * the table returns (a table with children by ordinary inheritance returns rows its key never checked). The planner decides
+   * whether the request may restore a key at all (it answers `view-origin-traceable` only then: not under a `pg_catalog` in
+   * `db-extra-search-path` or a hoisted `search_path`), and left out the
    * cases the embed's own row can go away (a filter, `!inner`); a spread merges its fields into the parent, where
    * they are already widened. Anything the trace does not say stays nullable.
    */
@@ -531,18 +794,28 @@ class ShapePrinter {
     ) {
       return false
     }
-    const traced = this.context.traces
-      .get(relationKey(parent.schema, parent.name))
-      ?.get(relationship.columns[0]!.from)
+    const [pair] = relationship.columns
+    const traced = this.context.traces.get(relationKey(parent.schema, parent.name))?.get(pair!.from)
     const base = traced?.source
+    if (
+      traced === undefined ||
+      traced.nullable ||
+      base === undefined ||
+      this.context.inheritanceParents.has(relationKey(base.schema, base.relation))
+    ) {
+      return false
+    }
+    // the key of the base table that proves a match (`provesMatch`), for the base column the view column is, and the
+    // column of the target the relationship pairs it with (the view column's own name may be another)
+    const key = this.context.provenForeignKeys.get(
+      foreignKeyKey(base.schema, base.relation, relationship.constraint)
+    )
     return (
-      traced !== undefined &&
-      !traced.nullable &&
-      base !== undefined &&
-      !this.context.inheritanceParents.has(relationKey(base.schema, base.relation)) &&
-      this.context.validatedForeignKeys.has(
-        foreignKeyKey(base.schema, base.relation, relationship.constraint)
-      )
+      key !== undefined &&
+      key.columns?.length === 1 &&
+      key.columns[0] === base.column &&
+      key.referencedColumns?.length === 1 &&
+      key.referencedColumns[0] === pair!.to
     )
   }
 
@@ -584,12 +857,22 @@ class ShapePrinter {
     field: ShapeField,
     rows: FunctionRows | undefined,
     valueOnly = false,
-    triggered = false
+    triggered = false,
+    last = false
   ): string {
     const prov = field.provenance
     if (prov.kind === 'unresolved') {
-      // Without a catalog the planner cannot tell a computed field from a missing column: stay honest, not wrong
-      if (this.degraded.some((d) => d.startsWith('computed-field:'))) return 'unknown'
+      // A user aggregate of the search path can answer the call instead of the builtin: the select is valid and the
+      // value is opaque (precision loss: not the bigint the builtin returns)
+      if (AGGREGATE_REASON.test(prov.reason)) return 'unknown'
+      // Without a catalog the planner cannot tell a computed field from a missing column: stay honest, not wrong. An
+      // item known to return a set is not one of them: another item's note does not make it unknown (the enclosing
+      // embed's row removal is the planner's to report)
+      if (
+        !SET_FUNCTION_REASON.test(prov.reason) &&
+        this.degraded.some((d) => d.startsWith('computed-field:'))
+      )
+        return 'unknown'
       throw new EntryError(`\`${field.name}\`: ${prov.reason}`)
     }
     this.learnDomain(field)
@@ -605,7 +888,7 @@ class ShapePrinter {
       )
     }
     if (prov.kind === 'plain' || prov.kind === 'outColumn' || prov.kind === 'compositeAttribute') {
-      const value = this.functionColumn(prov, field.pgType, field.nullable, rows, valueOnly)
+      const value = this.functionColumn(prov, field.pgType, field.nullable, rows, valueOnly, last)
       if (value !== undefined) return value
     }
     if (prov.kind === 'computed') {
@@ -718,18 +1001,17 @@ class ShapePrinter {
     pgType: string | null,
     nullable: boolean,
     rows: FunctionRows | undefined,
-    valueOnly = false
+    valueOnly = false,
+    last = false
   ): string | undefined {
-    const name =
-      prov.kind === 'plain'
-        ? prov.source.column
-        : prov.kind === 'outColumn'
-          ? prov.column
-          : prov.attribute
+    const name = rowColumnName(prov)!
     // the rows of a function are not the table's: a declaration about the table's column reaches them only where the
     // trace of the body found the column is the stored one unchanged
-    const routine = this.routineColumn(name, rows)
-    const traced = this.traced(name, rows)
+    // a name that several columns of the rows have reaches a proof or a declaration only as the column the response
+    // presents: any other is what the planner says of it
+    const presented = presents(rows, name, pgType, last)
+    const routine = presented ? this.routineColumn(name, rows) : undefined
+    const traced = presented ? this.traced(name, rows) : undefined
     const origin = traced?.source
     if (prov.kind === 'plain') {
       // a function can return rows its table's constraints would refuse: no JSON Schema type, always nullable,
@@ -882,6 +1164,8 @@ class ShapePrinter {
           : base.kind === 'outColumn'
             ? base.column
             : base.attribute
+      // the type of a column is not known here to tell the column the response presents from another of its name
+      if (rows?.shared.has(name)) return undefined
       const source = base.kind === 'plain' ? base.source : this.traced(name, rows)?.source
       let pgType: string | null = null
       if (source) {
@@ -955,10 +1239,13 @@ export function printSources(sources: readonly { name: string; type: string }[])
     : `{ ${sources.map((s) => `${memberName(s.name)}: ${s.type}`).join('; ')} }`
 }
 
-/** `rels: [...]; ` for an embed that a relation name differing from its key reaches, else nothing. */
+/**
+ * `rels: [...]; ` for an embed that a relation name differing from its key reaches, else nothing. A `shadow` always
+ * has them: its key is no name, so the consumer finds it by its segments only.
+ */
 function printRels(embed: EmbedInfo): string {
   const differs = embed.rels.some((names, i) => names.length !== 1 || names[0] !== embed.path[i])
-  if (!differs) return ''
+  if (!differs && !embed.shadow) return ''
   return `rels: [${embed.rels.map((names) => names.map(quote).join(' | ')).join(', ')}]; `
 }
 
@@ -967,7 +1254,7 @@ export function printEmbeds(embeds: readonly EmbedInfo[], indent: string): strin
   if (embeds.length === 0) return '{}'
   const lines = embeds.map(
     (e) =>
-      `${indent}  ${memberName(embedKey(e))}: { path: ${tuple(e.path)}; ${printRels(e)}outputs: [${e.outputs.map(tuple).join(', ')}]; join: ${quote(e.join)}; cardinality: ${quote(e.cardinality)} }`
+      `${indent}  ${memberName(embedKey(e))}: { path: ${tuple(e.path)}; ${printRels(e)}outputs: [${e.outputs.map(tuple).join(', ')}]; ${e.spread || e.contested ? 'spread: true; ' : ''}join: ${quote(e.join)}; cardinality: ${quote(e.cardinality)} }`
   )
   return `{\n${lines.join('\n')}\n${indent}}`
 }

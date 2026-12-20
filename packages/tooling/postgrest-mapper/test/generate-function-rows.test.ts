@@ -50,14 +50,12 @@ describe('the rows of a function the tracer proves', () => {
       'f|public|get_messages_by_username|id, username, channel_id, message, data'
     )
     // NOT NULL columns pass through `SELECT * FROM messages` untouched, nullable ones stay nullable
-    expect(row).toContain("id: number;")
-    expect(row).toContain("username: string;")
-    expect(row).toContain("channel_id: number;")
-    expect(row).toContain("message: string | null;")
-    expect(row).toContain("data: Json | null")
-    expect(rowOf(text, 'f|public|get_messages_by_username|*')).toContain(
-      "username: string;"
-    )
+    expect(row).toContain('id: number;')
+    expect(row).toContain('username: string;')
+    expect(row).toContain('channel_id: number;')
+    expect(row).toContain('message: string | null;')
+    expect(row).toContain('data: Json | null')
+    expect(rowOf(text, 'f|public|get_messages_by_username|*')).toContain('username: string;')
     const checked = typecheckConsumer({ files: { 'db.d.ts': text } })
     expect(checked.byFile.get('db.d.ts') ?? []).toEqual([])
   }, 180_000)
@@ -97,13 +95,13 @@ describe('the rows of a function the tracer proves', () => {
   it('keeps every field of a single composite nullable', async () => {
     const text = await declarationsOf(`supabase.rpc('function_returning_row')`)
     const row = rowOf(text, 'f|public|function_returning_row|*')
-    expect(row).toContain("username: string | null;")
+    expect(row).toContain('username: string | null;')
   }, 180_000)
 
   it('keeps the columns of a function the tracer cannot read nullable', async () => {
     const text = await declarationsOf(`supabase.rpc('set_users_offline', { name_param: 'x' })`)
     const row = rowOf(text, 'f|public|set_users_offline|*')
-    expect(row).toContain("username: string | null;")
+    expect(row).toContain('username: string | null;')
   }, 180_000)
 })
 
@@ -126,7 +124,7 @@ describe('the to-one embeds of the rows of a function', () => {
     expect(row).toMatch(/users: PgrstObject<\{[^}]*\}> \| null/)
     expect(row).toMatch(/channels: PgrstObject<\{[^}]*\}> \| null/)
     // the columns it passes through are still the table's
-    expect(row).toContain("id: number;")
+    expect(row).toContain('id: number;')
   }, 180_000)
 })
 
@@ -188,7 +186,7 @@ describe('a JSON path or an aggregate over a column of the rows of a function', 
     expect(row).toContain(
       "PgrstJsonText<{ theme: 'light' | 'dark' } | null, [{ op: '->>'; key: 'kind' }]>"
     )
-    expect(row).toContain("max: string | null")
+    expect(row).toContain('max: string | null')
     expect(typecheckConsumer({ files: { 'db.d.ts': text } }).byFile.get('db.d.ts') ?? []).toEqual(
       []
     )
@@ -214,7 +212,7 @@ describe('an overload set of a function only partly traced', () => {
           ...acquired.supplementary.functions.map((f) =>
             isProfile(f) ? { ...f, language: 'plpgsql', source: null } : f
           ),
-          ...(twin ? [{ ...original, argTypes: ['text'] }] : []),
+          ...(twin ? [{ ...original, argTypes: ['text'], signature: `public.${NAME}(text)` }] : []),
         ],
       },
     }
@@ -253,11 +251,11 @@ describe('the rows of a computed relationship', () => {
     const text = await declarationsOf(`supabase.from('users').select('${select}')`)
     const row = embeddedRow(text, select)
     // NOT NULL columns pass through `SELECT * FROM messages` untouched, nullable ones stay nullable
-    expect(row).toContain("id: number;")
-    expect(row).toContain("username: string;")
-    expect(row).toContain("channel_id: number")
-    expect(row).toContain("message: string | null;")
-    expect(row).toContain("data: Json | null;")
+    expect(row).toContain('id: number;')
+    expect(row).toContain('username: string;')
+    expect(row).toContain('channel_id: number')
+    expect(row).toContain('message: string | null;')
+    expect(row).toContain('data: Json | null;')
     expect(row).toMatch(/\}>\[\] \}>$/)
     expect(typecheckConsumer({ files: { 'db.d.ts': text } }).byFile.get('db.d.ts') ?? []).toEqual(
       []
@@ -271,7 +269,7 @@ describe('the rows of a computed relationship', () => {
       supabase.from('users').select('${forUsers}')
       supabase.from('channels').select('${forChannels}')
     `
-    const stored = "id: number"
+    const stored = 'id: number'
     const traced = await declarationsOf(source)
     expect(embeddedRow(traced, forUsers)).toContain(`${stored} }`)
     expect(embeddedRow(traced, forChannels, 'channels')).toContain(`${stored} }`)
@@ -286,7 +284,7 @@ describe('the rows of a computed relationship', () => {
     const text = await declarationsOf(`supabase.from('users').select('${select}')`)
     const row = embeddedRow(text, select)
     // Postgres expands a null composite to a row of nulls, so even the NOT NULL `id` can be null; the embed is never null
-    expect(row).toContain("id: number | null;")
+    expect(row).toContain('id: number | null;')
     expect(row).toMatch(/profile: PgrstObject<\{[^}]*\}> \}>$/)
   }, 180_000)
 
@@ -294,29 +292,23 @@ describe('the rows of a computed relationship', () => {
     const select = 'username, user_messages:get_messages(id, channel:message_channel(id, slug))'
     const source = `supabase.from('users').select('${select}')`
     const row = embeddedRow(await declarationsOf(source), select)
-    expect(row).toContain("id: number;")
+    expect(row).toContain('id: number;')
     // the inner function is traced for the channel's own columns; no key proves its row, so the embed is nullable
-    expect(row).toContain(
-      "channel: PgrstObject<{ id: number; slug: string | null }> | null"
-    )
+    expect(row).toContain('channel: PgrstObject<{ id: number; slug: string | null }> | null')
     // each function is traced for its own rows: without the inner trace only the channel's columns widen
     const inner = embeddedRow(
       await declarationsOf(source, withUntraced('message_channel', 'message_row')),
       select
     )
-    expect(inner).toContain("id: number;")
-    expect(inner).toContain(
-      "channel: PgrstObject<{ id: number | null;"
-    )
+    expect(inner).toContain('id: number;')
+    expect(inner).toContain('channel: PgrstObject<{ id: number | null;')
     // and without the outer one, the message's columns widen but the channel's stay
     const outer = embeddedRow(
       await declarationsOf(source, withUntraced('get_messages', 'user_row')),
       select
     )
-    expect(outer).toContain("id: number | null;")
-    expect(outer).toContain(
-      "channel: PgrstObject<{ id: number;"
-    )
+    expect(outer).toContain('id: number | null;')
+    expect(outer).toContain('channel: PgrstObject<{ id: number;')
   }, 180_000)
 
   describe('the to-one embeds of the rows', () => {
@@ -330,9 +322,7 @@ describe('the rows of a computed relationship', () => {
       expect(match).not.toBeNull()
       expect(match!.groups!['nullable']).toBeUndefined()
       // the columns of a plain embed are those of its table, not of the rows of the function around it
-      expect(match!.groups!['fields']).toContain(
-        "id: number"
-      )
+      expect(match!.groups!['fields']).toContain('id: number')
     }, 180_000)
 
     it('stay nullable for a VOLATILE function, and for one that is not traced', async () => {
@@ -344,9 +334,7 @@ describe('the rows of a computed relationship', () => {
           embeddedRow(await declarationsOf(source, schema), select, 'channels')
         )
         expect(match!.groups!['nullable']).toBe(' | null')
-        expect(match!.groups!['fields']).toContain(
-          "id: number"
-        )
+        expect(match!.groups!['fields']).toContain('id: number')
       }
     }, 180_000)
 
@@ -377,7 +365,7 @@ describe('the rows of a computed relationship', () => {
     const select = 'username, recent_messages:get_user_recent_messages(id, channels(id))'
     const text = await declarationsOf(`supabase.from('users').select('${select}')`)
     const row = embeddedRow(text, select)
-    expect(row).toContain("id: number;")
+    expect(row).toContain('id: number;')
     // there is no table for the trace to find the key column in
     expect(row).toMatch(/channels: PgrstObject<\{[^}]*\}> \| null/)
   }, 180_000)

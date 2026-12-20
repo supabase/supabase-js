@@ -1,10 +1,11 @@
 import type {
+  AmbiguousRpcMessage,
   DynamicRpcMessage,
   Strict,
   UnplannedOperandMessage,
   UnplannedSelectMessage,
 } from './globals'
-import type { HasRef, HitsRoot, OutMap, RefTables } from './facts'
+import type { HasRef, HitsRoot, IsPathSpelled, OutMap, RefTables } from './facts'
 import type { ComputedOf, FallbackRow } from './fallback'
 import type { InferFns, KeySetsOf, RelDefs, SchemaOf } from './rpc'
 
@@ -153,42 +154,92 @@ export type StoredOp<T extends string> = T extends keyof SupabaseOperands
   ? SupabaseOperands[T]
   : Unplanned
 
+// A lookup tests every call of the entry on its own (`Cs[number]` is the union of the tuple's elements, which a
+// conditional type distributes over) instead of walking the tuple one element at a time: a walk stops at TypeScript's
+// thousand steps (TS2589), and one entry lists the calls of every site that selects it, so no bound on the key sets of
+// one argument limits its length. The printer lists one call per (key set, method) and one signature per method, so at
+// most one call matches and the order of the tuple decides nothing.
+type OrUnplanned<C> = [C] extends [never] ? Unplanned : C
+type NamedCall<H, K extends string, Mth extends string> = H extends {
+  keys: infer HK extends string
+  method: infer HM
+}
+  ? [K] extends [HK]
+    ? [HK] extends [K]
+      ? [HM] extends [Mth]
+        ? H
+        : never
+      : never
+    : never
+  : never
+type SigCall<H, S extends string, P extends string, Mth extends string> = H extends {
+  allowed: infer L extends string
+  method: infer HM
+}
+  ? [S | P] extends [L]
+    ? [HM] extends [Mth]
+      ? H
+      : never
+    : never
+  : never
+
 // The call whose `keys` equals the key set `K` exactly (mutual extends, no sorting) and whose method is `Mth`: what the
 // planner answered for that key set of a function with several overloads, or one no overload takes
 export type PickCall<
   Cs extends readonly unknown[],
   K extends string,
   Mth extends string,
-> = Cs extends readonly [infer H, ...infer T]
-  ? H extends { keys: infer HK extends string; method: infer HM }
-    ? [K] extends [HK]
-      ? [HK] extends [K]
-        ? [HM] extends [Mth]
-          ? H
-          : PickCall<T, K, Mth>
-        : PickCall<T, K, Mth>
-      : PickCall<T, K, Mth>
-    : PickCall<T, K, Mth>
-  : Unplanned
+> = OrUnplanned<NamedCall<Cs[number], K, Mth>>
 
-// The call of a signature (`required`, `allowed`: the keys of the function's only overload) that every request the
-// member can send fits: the keys it may send are all allowed, so the planner answered the same for each of them. A call
-// that allows `string` takes the whole POST body. A request that lacks a required key is refused by the value check
-// (`ArgsMismatch`), whatever call this picks.
+// The call of a signature (`allowed`, `method`: the keys of the function's only overload and the method it takes) that
+// every request the member can send fits: the keys it may send are all allowed, so the planner answered the same for
+// each of them. A call that allows `string` takes the whole POST body. A request that lacks a required key is refused by
+// the value check (`ArgsMismatch`), whatever call this picks.
 export type PickSig<
   Cs extends readonly unknown[],
   S extends string,
   P extends string,
   Mth extends string,
-> = Cs extends readonly [infer H, ...infer T]
-  ? H extends { allowed: infer L extends string; method: infer HM }
-    ? [S | P] extends [L]
-      ? [HM] extends [Mth]
-        ? H
-        : PickSig<T, S, P, Mth>
-      : PickSig<T, S, P, Mth>
-    : PickSig<T, S, P, Mth>
+> = SigCall<Cs[number], S, P, Mth>
+
+// The ranges (`range: [Lo, Hi]`, the key sets from `Lo` to `Hi` one overload takes, past the bound the generator lists
+// key sets to) that the key set `K` lies in (non-distributive: `K` is one key set, not each of its keys) by the method
+// `Mth`: the overloads that take it by its names (`F` false), or the body fallback of a POST (`F` true)
+type RangeCall<H, K extends string, Mth extends string, F extends boolean> = H extends {
+  range: [infer Lo extends string, infer Hi extends string]
+  method: infer HM
+}
+  ? [H extends { bodyFallback: true } ? true : false] extends [F]
+    ? [Lo] extends [K]
+      ? [K] extends [Hi]
+        ? [HM] extends [Mth]
+          ? H
+          : never
+        : never
+      : never
+    : never
   : never
+type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never
+// the ranges a key set lies in answer for it when they name one overload (several of its ranges answer as their union);
+// ranges of two overloads are a call PostgREST rejects as ambiguous (`PGRST203`)
+type FromRanges<R> = [R] extends [never]
+  ? never
+  : true extends IsUnion<R extends { overload: infer O } ? O : never>
+    ? { error: AmbiguousRpcMessage }
+    : R
+// The answer for the key set `K` of a function with several overloads, as PostgREST dispatches it (`REST/Plan.hs`
+// `findProc`): the call of `K` itself (its error too: the planner said so for that key set), else the ranges of the
+// overloads that take it by its names, else the body fallback's, else unplanned
+type PickKeySet<Cs extends readonly unknown[], K extends string, Mth extends string> =
+  NamedCall<Cs[number], K, Mth> extends infer N
+    ? [N] extends [never]
+      ? FromRanges<RangeCall<Cs[number], K, Mth, false>> extends infer O
+        ? [O] extends [never]
+          ? OrUnplanned<FromRanges<RangeCall<Cs[number], K, Mth, true>>>
+          : O
+        : never
+      : N
+    : never
 
 // one call per possible request: the signature's, or else the one of each key set the member can serialize to. A member
 // whose key sets can't be listed (an index signature, or too many maybe-keys) is dynamic: lenient, or an error when
@@ -204,7 +255,7 @@ export type PickAll<Cs extends readonly unknown[], KM, Sx extends boolean> = KM 
           ? { error: DynamicRpcMessage }
           : Dynamic
         : KS extends [infer K extends string]
-          ? PickCall<Cs, K, Mth>
+          ? PickKeySet<Cs, K, Mth>
           : never
       : never
     : PickSig<Cs, S, P, Mth>
@@ -244,6 +295,77 @@ export type Desc<R, S = {}, E = {}, Bs extends 'many' | 'one' | 'inherit' = 'inh
   embeds: E
   base: Bs
 }
+// The descriptor of a row type the caller states (`cast<T>()`, the type argument of `single<T>()`): the row is theirs,
+// the cardinality of the call is not, and a descriptor that lost it (`inherit`) would be taken for a possible single
+// row by the gate of an rpc (`DropsOf`), so a set-returning call would not accept its own builder back under a filter.
+// One descriptor per call (a union keeps each base).
+// A set of scalars (`scalar: true`) keeps its marker whatever is replaced, because it says what the wire does, not what
+// the caller sees: `T` is the type of one element and `single()` still answers the wrapped row. The data a replacement
+// shows and the form of the response are two things:
+// - a response that is one object already (`Card` is 'one', the builder after `single()`) is replaced as it is: `T`
+//   is that object, which takes no second wrapper (`one`, taken as is by `OutScalarOne`), and the element it holds
+//   (`{ pgrst_scalar: V }` is one of `V`) is what a later `maybeSingle()` takes. An object that is not the wrapped row
+//   says nothing of the element: precision loss, it is `unknown`.
+// - otherwise `T` is the element, and a row stated for `single()` (`one`, from a projection that is unproven) stays.
+// One value that may be an array (`Bs` is 'one', a scalar array or a `jsonb` document) replaced after `maybeSingle()`:
+// the request fetched the list and took the one element out of the value, so `T` is that element and the value itself,
+// which a later `single()` answers whole, is not `T`. It is `unknown` (`ScalarOne`). Precision loss: the array is not
+// rebuilt from its element. The row the descriptor keeps is the list that holds `T` (`Listed`), because `Card` takes
+// the element out of a one-cardinality row again: an element that is an array (a document `[[1]]`) must not lose a level.
+// A descriptor that inherits its base (a dynamic projection) takes the base of the call (`Base`, `M['base']`).
+// That descriptor is marked (`listed`), so a second replacement states the element again instead of reading the list as a
+// set of scalars (`cast<number[]>().cast<number[]>()` stays `number[] | null`). A replacement of a call whose forms differ
+// in cardinality (`Base` is not 'one') gives `unknown` to a member that is one value that may be an array: the element the
+// declaration states is not the document that member answers with. Precision loss.
+// Precision loss: a row that proves nothing (`unknown`, an opaque projection) may be an array, so a dynamic projection of
+// one value that is no scalar (a composite row) answers `unknown` after the same replacement.
+// An untyped call (an `any` row, as `rpc()` on an untyped client) is that same one value that may be an array, but it
+// proves nothing: the declaration is the value as written (`number[] | null` stays `number[] | null`, no element taken
+// out), and a later `single()` still answers `any`, as the call before the replacement did.
+export type Recast<E, T, Card = 'default', Base = 'many'> = E extends {
+  base: infer Bs extends 'many' | 'one' | 'inherit'
+}
+  ? E extends Scalars
+    ? [Card] extends ['one']
+      ? E extends { listed: true }
+        ? // the listed descriptor of `maybeSingle()` is one value, not a set of scalars: a singular replacement states
+          // that value as the plain single-value descriptor does (its `drops` apply, `null` on a zero limit)
+          Desc<T, {}, {}, Bs>
+        : Desc<WrappedOf<T>, {}, {}, Bs> & ScalarOne<T>
+      : E extends { listed: true }
+        ? // the listed descriptor made after `maybeSingle()` is no set of scalars: replacing it again states the element again
+          Desc<Listed<T>, {}, {}, Bs> &
+            (E extends { one: infer W } ? ScalarOne<W> : Scalars) & { listed: true }
+        : Desc<T, {}, {}, Bs> & (E extends { one: infer W } ? ScalarOne<W> : Scalars)
+    : [Card, Bs extends 'inherit' ? Base : Bs] extends ['maybe', 'one']
+      ? MayBeArray<E> extends true
+        ? Desc<Listed<T>, {}, {}, Bs> & ScalarOne<unknown> & { listed: true }
+        : AnyRow<E> extends true
+          ? Desc<Listed<T>, {}, {}, Bs> & ScalarOne<any> & { listed: true }
+          : Desc<T, {}, {}, Bs>
+      : [Card, Bs, [Base] extends ['one'] ? true : false] extends ['default', 'one', false]
+        ? // a call whose forms differ in cardinality (`Base` is not 'one') states the element of an array, which is not
+          // the document a member that is one value answers with: an array may be that document
+          MayBeArray<E> extends true
+          ? Desc<unknown, {}, {}, Bs>
+          : Desc<T, {}, {}, Bs>
+        : Desc<T, {}, {}, Bs>
+  : Desc<T>
+// an `any` row (an untyped client) is no array: `MayBeArray` stays false for it (a `single()` there says `any`)
+type AnyRow<E> = E extends { row: infer W } ? IsAny<W> : false
+// a row that proves nothing (`unknown`) may be an array
+type MayBeArray<E> = E extends { row: infer W }
+  ? IsAny<W> extends true
+    ? false
+    : [Extract<NonNullable<W>, readonly unknown[]>] extends [never]
+      ? [unknown] extends [W]
+        ? true
+        : false
+      : true
+  : false
+type Listed<T> = [Extract<NonNullable<T>, readonly unknown[]>] extends [never] ? T : T[]
+// the element a wrapped row holds; a row that is not one says nothing of it
+type WrappedOf<T> = IsAny<T> extends true ? any : T extends { pgrst_scalar: infer V } ? V : unknown
 // A planned row as the plain object: the row, and the embedded rows below it (an embed key is its own output, a
 // spread's output is a field of its parent), with every property remapped (see `Plain`). The walk only enters a
 // value whose path is an embed's own, so column values (a `Json`) pass through as written.
@@ -332,9 +454,19 @@ export type CallSources<Call, Star extends boolean> = Call extends { sources: in
           : {}
       : {}
     : {}
-// An array that is one value: what a function returns as a scalar array (`int[]`), the Database says so with
-// `SetofOptions.isSetofReturn: false` (`ReturnsOf`). A plain array is rows, as a set is.
-export type ValueArray<R> = { readonly '~valueArray': R }
+// One value: what a function returns as one scalar, an array (`int[]`) or a `jsonb` document of any shape included. The
+// Database says so with `SetofOptions.isSetofReturn: false` (`ReturnsOf`), and `isScalar: true` for whatever the type of
+// the value is. A plain array is rows, as a set is.
+export type ScalarValue<R> = { readonly '~scalarValue': R }
+// The elements of a set of scalars, which `SetofOptions.to: ''` says (`ReturnsOf`), and the member `scalar: true` that
+// marks the descriptor of one (a planned call carries it, `ReturnsDesc` adds it): `single()` answers its one row, whose
+// column PostgREST names `pgrst_scalar` and unwraps for one scalar only (`OutGroup`).
+export type ScalarSet<U> = { readonly '~scalarSet': U }
+export type Scalars = { scalar: true }
+// A set of scalars that states the row `single()` answers: the object itself, not the wrapper of an element. A call
+// that is not one proves (`pgrst_scalar:pgrst_scalar->>missing`, whose one row is `unknown`) and a response replaced
+// after `single()` carry it; every other set of scalars wraps its element (`OutScalarOne`).
+export type ScalarOne<W> = { scalar: true; one: W }
 // the data of an rpc no planned call matches: the function's `Returns` from the Database. An array is rows (the
 // setof / table form), anything else the one value; without a known `Returns` the call form is unknown, so is the data
 export type ReturnsBase<Ret, Sx extends boolean = Strict> = Sx extends true
@@ -343,18 +475,23 @@ export type ReturnsBase<Ret, Sx extends boolean = Strict> = Sx extends true
     ? 'one'
     : [unknown] extends [Ret]
       ? 'one'
-      : Ret extends readonly unknown[]
+      : Ret extends ScalarSet<unknown> | readonly unknown[]
         ? 'many'
         : 'one'
-// a re-select that names columns reads the `Returns` rows as a relation's Row is read (`UnplannedRows`); a scalar, or a
-// call's own rows (`Star`), stay as written
+// a re-select that names columns reads the `Returns` rows as a relation's Row is read (`UnplannedRows`); a call's own
+// rows (`Star`) stay as written. A value that is no row (a scalar, an array) has no column to name: its select can
+// change its value and its name (`pgrst_scalar:pgrst_scalar->>0` of `[1]` is the text `"1"`), so it is unknown, as the
+// generator prints it. Precision loss.
 type ReturnsRow<R, Star extends boolean, Q extends string, Sx extends boolean> = Star extends true
   ? R
   : R extends readonly unknown[]
-    ? R
+    ? unknown
     : R extends object
       ? UnplannedRows<R, R, Q, R, Sx>
-      : R
+      : // the NULL alternative of a row stays one (`Row | null`). A scalar that can be NULL absorbs it: `unknown | null`
+        R extends null
+        ? R
+        : unknown
 // A function that returns nothing (`void`, which the Database spells `undefined` or `void`) answers with a null body.
 export type ReturnsDesc<
   Ret,
@@ -367,13 +504,20 @@ export type ReturnsDesc<
     ? Desc<any, {}, {}, 'one'>
     : [unknown] extends [Ret]
       ? Desc<unknown, {}, {}, 'one'>
-      : Ret extends ValueArray<infer V>
-        ? Desc<V, {}, {}, 'one'>
-        : Ret extends readonly (infer U)[]
-          ? Desc<ReturnsRow<U, Star, Q, Sx>, {}, {}, 'many'>
-          : Ret extends undefined | void
-            ? Desc<null, {}, {}, 'one'>
-            : Desc<ReturnsRow<Ret, Star, Q, Sx>, {}, {}, 'one'>
+      : Ret extends ScalarValue<infer V>
+        ? // one scalar: a projection of it is unknown (`ReturnsRow`)
+          Star extends true
+          ? Desc<V, {}, {}, 'one'>
+          : Desc<unknown, {}, {}, 'one'>
+        : Ret extends ScalarSet<infer U>
+          ? Star extends true
+            ? Desc<U, {}, {}, 'many'> & Scalars
+            : Desc<unknown, {}, {}, 'many'> & ScalarOne<unknown>
+          : Ret extends readonly (infer U)[]
+            ? Desc<ReturnsRow<U, Star, Q, Sx>, {}, {}, 'many'>
+            : Ret extends undefined | void
+              ? Desc<null, {}, {}, 'one'>
+              : Desc<ReturnsRow<Ret, Star, Q, Sx>, {}, {}, 'one'>
 export type RpcDesc<
   En,
   Star extends boolean = false,
@@ -388,9 +532,12 @@ export type RpcDesc<
       : En extends Dynamic
         ? Desc<unknown>
         : En extends { row: infer R }
-          ? Desc<R, CallSources<En, Star>, En extends { embeds: infer E } ? E : {}, CallBase<En>>
+          ? Desc<R, CallSources<En, Star>, En extends { embeds: infer E } ? E : {}, CallBase<En>> &
+              (En extends Scalars ? (En extends { one: infer W } ? ScalarOne<W> : Scalars) : {})
           : never
 
+// the marker of a set of scalars whose projection proves nothing: its one row is `unknown` (`ScalarOne`), not an element
+type UnprovenScalars<En> = En extends Scalars ? ScalarOne<unknown> : {}
 export type Descs<B extends BState, Q extends string> =
   IsUntyped<B> extends true
     ? B['k'] extends 'f'
@@ -399,9 +546,10 @@ export type Descs<B extends BState, Q extends string> =
     : true extends IsDynamic<Q>
       ? B['k'] extends 'f'
         ? // a dynamic re-select of an rpc has no entry to look up: in loose mode it reads the carried `Returns` as an
-          // unplanned select does (the rows of an object are unknown), in strict mode it is unknown
+          // unplanned select does (the rows of an object are unknown), in strict mode it is unknown, and still a set of
+          // scalars where the entry of the call's `*` says so: the projection is unproven, not what the call is
           StrictB<B> extends true
-          ? Desc<unknown>
+          ? Desc<unknown> & UnprovenScalars<Entry<B, '*'>>
           : ReturnsDesc<B['st'], false, Q, false>
         : Desc<unknown>
       : Q extends unknown
@@ -427,8 +575,12 @@ export type OperandEntry<B extends BState, C extends string> =
           : never
         : never
 
+// A physical column spelled like the operand of an embed (`IsPathSpelled`) is not the one a filter on that name tests: the
+// request filters the embed, whose value type the physical column does not give. Precision loss: its value is unknown.
 export type ValueOf<B extends BState, C extends string> = C extends keyof B['opRow']
-  ? B['opRow'][C]
+  ? true extends IsPathSpelled<C>
+    ? unknown
+    : B['opRow'][C]
   : true extends IsDynamic<C>
     ? unknown
     : OperandEntry<B, C> extends infer En
@@ -494,15 +646,17 @@ export type IsNullTest<Op, V, Ops extends string = 'is'> = string extends Op
 // ---------------------------------------------------------------- order columns
 // an `.order()` column has the grammar of an order (`channels(id)` is a to-one embed's column, not a filter), so it is
 // planned as an order and read from its own entries; an entry only says whether the planner accepts the column
+// `unchecked` marks an entry that no planner entry stands behind: the order is accepted, and nothing is known of what it
+// removes (a dynamic select, the `*` of a builder whose `.select()` is to come, an untyped database)
 export type OrderEntry<B extends BState, C extends string, T extends string = ''> =
   IsUntyped<B> extends true
-    ? { ok: true }
+    ? { ok: true; unchecked: true }
     : true extends IsDynamic<B['q']>
-      ? { ok: true }
+      ? { ok: true; unchecked: true }
       : B['q'] extends infer Q extends string
         ? Q extends unknown
           ? EmbedOnStar<B, Q, T> extends true
-            ? { ok: true }
+            ? { ok: true; unchecked: true }
             : Resolve<B, StoredOpFor<B, OrdKey<B, Q, C, T>>>
           : never
         : never
@@ -536,7 +690,7 @@ export type OrderArg<B extends BState, C extends string> =
 // the server)
 type RefOrderArg<B extends BState, C extends string, T extends string> =
   true extends IsDynamic<C> ? C : [OrderReject<B, C, T>] extends [never] ? C : OrderReject<B, C, T>
-type IsOne<T extends string, U extends string = T> = T extends unknown
+export type IsOne<T extends string, U extends string = T> = T extends unknown
   ? [U] extends [T]
     ? true
     : false

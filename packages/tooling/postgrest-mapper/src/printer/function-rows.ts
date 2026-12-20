@@ -1,7 +1,8 @@
 import type { QualifiedName, ShapeEmbed } from '@supabase/postgrest-planner'
 import type { CallPlan } from './rpc'
 import { columnKey, relationKey, type ColumnRef } from '../keys'
-import type { TracedColumn, TracedFunction } from '../tracer'
+import { wireFieldsOf, type WireField } from '../schema'
+import type { BodyAdaptation, TracedColumn, TracedFunction } from '../tracer'
 import { normalizeType, sameType } from './pg-types'
 import { NO_FLOOR, type NullFloor } from './overrides'
 import { routineOfCall, routinesOf, type RoutineDescriptor } from './routines'
@@ -21,8 +22,24 @@ export interface FunctionRows {
    * `columns` is then empty and says nothing, `setof` and `snapshot` are not the trace's
    */
   traced: boolean
-  /** The verdict per output column name */
+  /**
+   * How the trace read the body against the declared result (`TracedFunction.adaptation`): only a `positional` reading
+   * proves anything of a column, a whole datum proves none. `unknown` when the body was not traced
+   */
+  adaptation: BodyAdaptation
+  /**
+   * The verdict per output column name: a column of the overload's wire the trace has a verdict for, bound by its
+   * ordinal (`verdictOf`). A column whose name another has (`WireField.ambiguous`) is not here
+   */
   columns: ReadonlyMap<string, TracedColumn>
+  /**
+   * The names that more than one column of the overload's wire has (`WireField.ambiguous`), each with the type of the
+   * column the response presents (the later one). A reference by that name alone is refused (PostgreSQL finds it
+   * ambiguous), so the columns of that name are reached only by the star, which lists them in order: the field that is
+   * the last of its name in the star is the presented column, and nothing is proven of, or declared for, any other
+   * (`presents`)
+   */
+  shared: ReadonlyMap<string, string>
   /** The overload by its signature (`RoutineDescriptor.signature.id`), where the file's declarations of its columns are found */
   routine?: string
   /** The table the rows are those of (`SETOF table`), where the planner hangs the embeds of the rows from */
@@ -30,47 +47,23 @@ export interface FunctionRows {
 }
 
 /**
- * The traced function behind a call: the overload the planner chose (`routine.params`), found among the traced
- * functions of its name by argument names, then by types as `SupabaseDatabase` matches the dump's overloads. `undefined`
- * when the body was not traced or the overload cannot be told, unless the file declares columns of the overload.
+ * The rows of the function a call invokes: the overload the planner chose (`routineOfCall`) with the trace of its body.
+ * `undefined` when the overload cannot be told, or its body was not traced and the file declares no column of it.
  */
 export function functionRowsOf(
   context: SelectsContext,
   plan: Pick<CallPlan, 'rpc' | 'routine'>
 ): FunctionRows | undefined {
-  const { rpc, routine } = plan
-  if (!rpc || !routine) return undefined
+  const { rpc } = plan
+  if (!rpc) return undefined
   const source = rpc.source
   return rowsOf(
     context,
-    tracedFunction(context, rpc.function, routine.params),
+    routineOfCall(context.routines, plan),
     source?.kind === 'relation' && !source.view
       ? { schema: source.schema, name: source.name }
-      : null,
-    routineOfCall(context.routines, plan)
+      : null
   )
-}
-
-/**
- * The traced function of an overload by its arguments (`params`: names and types), found among the traced functions of
- * its name by argument names, then by types as `SupabaseDatabase` matches the dump's overloads.
- */
-function tracedFunction(
-  context: SelectsContext,
-  fn: { schema: string; name: string },
-  params: readonly { name: string; type: string }[]
-): TracedFunction | undefined {
-  const overloads = context.functions.get(relationKey(fn.schema, fn.name)) ?? []
-  const named = overloads.filter(
-    (f) => f.argNames.length === params.length && f.argNames.every((n, i) => n === params[i]!.name)
-  )
-  // compared by type even when one overload has the names: an untraced overload of other types may be the one called
-  const typed = named.filter(
-    (f) =>
-      f.argTypes.length === params.length &&
-      f.argTypes.every((t, i) => sameType(t, params[i]!.type))
-  )
-  return typed.length === 1 ? typed[0] : undefined
 }
 
 /**
@@ -81,13 +74,30 @@ export function routineRowsOf(
   context: SelectsContext,
   descriptor: RoutineDescriptor
 ): FunctionRows | undefined {
-  const { schema, name } = descriptor.signature
-  return rowsOf(
-    context,
-    tracedFunction(context, { schema, name }, descriptor.args),
-    null,
-    descriptor
-  )
+  return rowsOf(context, descriptor, null)
+}
+
+/**
+ * What the trace of a body found of a column of the rows, by the column's ordinal and checked to be the column it was
+ * traced as (`undefined` if it is not): bound to the verified wire field, never to a name another column can have.
+ */
+export function evidenceOf(
+  traced: TracedFunction | undefined,
+  field: WireField
+): TracedColumn | undefined {
+  const found = traced?.columns[field.ordinal - 1]
+  return found?.ordinal === field.ordinal && found.name === field.name ? found.column : undefined
+}
+
+/**
+ * What the trace of a body proved of a column of the rows. A column that is `ambiguous` has no proof: nothing proven under
+ * a name two columns share is proven of either (what the query makes NULL stays evidence, `evidenceOf`).
+ */
+export function verdictOf(
+  traced: TracedFunction | undefined,
+  field: WireField
+): TracedColumn | undefined {
+  return field.ambiguous ? undefined : evidenceOf(traced, field)
 }
 
 /**
@@ -129,7 +139,8 @@ export function rowNulls(
     winner !== undefined && traced.via !== undefined && columnKey(winner) === columnKey(traced.via)
       ? traced.viewNull
       : traced.storedNull
-  const nullable = !rows?.setof || traced.nullable
+  // a whole datum proves no attribute, and a body not read positionally proves none either
+  const nullable = !rows?.setof || traced.nullable || rows.adaptation !== 'positional'
   return {
     nullable,
     floor: {
@@ -140,10 +151,10 @@ export function rowNulls(
 }
 
 /**
- * The traced function behind a computed relationship embed: the overload of the relationship's function whose only
+ * The rows of the function behind a computed relationship embed: the overload of the relationship's function whose only
  * argument is the row type of `parent`, the relation the embed hangs from (upstream's computed relationships take
- * exactly one argument). `undefined` when the body was not traced, so its rows stay all nullable, unless the file
- * declares columns of the function.
+ * exactly one argument), with the trace of its body. `undefined` when the overload cannot be told, or its body was not
+ * traced, so its rows stay all nullable, unless the file declares columns of the function.
  */
 export function computedRowsOf(
   context: SelectsContext,
@@ -152,16 +163,12 @@ export function computedRowsOf(
 ): FunctionRows | undefined {
   const fn = embed.relationship?.kind === 'computed' ? embed.relationship.function : null
   if (!fn) return undefined
-  const found = (context.functions.get(relationKey(fn.schema, fn.name)) ?? []).filter(
-    (f) => f.argTypes.length === 1 && takesRow(f.argTypes[0]!, parent)
-  )
   // the rows are those of the relation the embed reads, a table or a view
   const returned = embed.shape.relation
   return rowsOf(
     context,
-    found.length === 1 ? found[0] : undefined,
-    context.tables.has(relationKey(returned.schema, returned.name)) ? returned : null,
-    computedRoutine(context, fn, parent)
+    computedRoutine(context, fn, parent, true),
+    context.tables.has(relationKey(returned.schema, returned.name)) ? returned : null
   )
 }
 
@@ -174,48 +181,87 @@ function takesRow(type: string, relation: QualifiedName): boolean {
 /**
  * The overload of a function that PostgREST reads as a computed field or relationship of `parent`: the one whose first
  * argument is the row type of `parent`, named or not, and no other is required (`computed`). A computed field may
- * have defaulted arguments after the row; a computed relationship takes the row alone.
+ * have defaulted arguments after the row; a computed relationship takes the row alone (`relationship`).
  */
 export function computedRoutine(
   context: SelectsContext,
   fn: { schema: string; name: string },
-  parent: QualifiedName
+  parent: QualifiedName,
+  relationship = false
 ): RoutineDescriptor | undefined {
   const found = routinesOf(context.routines, fn.schema, fn.name).filter(
-    (r) => r.computed && takesRow(r.args[0]!.type, parent)
+    (r) => r.computed && takesRow(r.args[0]!.type, parent) && (!relationship || r.args.length === 1)
   )
   return found.length === 1 ? found[0] : undefined
 }
 
 /**
- * The rows of a function: what the trace of its body proved, with the overload that has it. Without a trace there are
- * rows only where the file declares columns of the function, for those declarations to find the overload by.
+ * The rows of a function: what the trace of its body proved, with the overload that has it, bound to the columns of the
+ * overload's wire. Without a trace there are rows only where the file declares columns of the function, for those
+ * declarations to find the overload by.
  */
 function rowsOf(
   context: SelectsContext,
-  found: TracedFunction | undefined,
-  table: FunctionRows['table'],
-  descriptor: RoutineDescriptor | undefined
+  descriptor: RoutineDescriptor | undefined,
+  table: FunctionRows['table']
 ): FunctionRows | undefined {
-  const routine = descriptor?.signature.id
+  if (!descriptor) return undefined
+  const routine = descriptor.signature.id
+  const found = context.functions.get(routine)
+  const wire = wireFieldsOf(descriptor.output) ?? []
+  const shared = sharedNames(wire)
   if (!found) {
-    return routine !== undefined && context.overrides.hasFields(routine)
+    return context.overrides.hasFields(routine)
       ? {
           traced: false,
-          setof: descriptor!.result.setof,
+          setof: descriptor.result.setof,
           snapshot: false,
+          adaptation: 'unknown',
           columns: new Map(),
+          shared,
           table: null,
           routine,
         }
       : undefined
   }
+  const columns = new Map<string, TracedColumn>()
+  for (const field of wire) {
+    const verdict = verdictOf(found, field)
+    if (verdict) columns.set(field.name, verdict)
+  }
   return {
     traced: true,
     setof: found.setof,
     snapshot: found.snapshot,
-    columns: new Map(found.columns),
+    adaptation: found.adaptation,
+    columns,
+    shared,
     table: table && { schema: table.schema, name: table.name },
-    ...(routine === undefined ? {} : { routine }),
+    routine,
   }
+}
+
+/** `FunctionRows.shared` of the columns of a wire */
+function sharedNames(wire: readonly WireField[]): Map<string, string> {
+  const shared = new Map<string, string>()
+  // the later column of a name is the one the response presents (`presentedFields`)
+  for (const field of wire) if (field.ambiguous) shared.set(field.name, field.type)
+  return shared
+}
+
+/**
+ * Whether the field the planner reports as `column` of the rows, with the type `pgType`, is the column the response
+ * presents under that name. A name only one column has is that column. Of a name several have, it is the field that is
+ * the last of its name among those the star lists (`last`, by position: the type cannot tell columns of one type apart),
+ * and has the presented column's type. A field met any other way (`last` false) is none of them.
+ */
+export function presents(
+  rows: Pick<FunctionRows, 'shared'> | undefined,
+  column: string,
+  pgType: string | null,
+  last = false
+): boolean {
+  const presented = rows?.shared.get(column)
+  if (presented === undefined) return true
+  return last && pgType !== null && sameType(pgType, presented)
 }

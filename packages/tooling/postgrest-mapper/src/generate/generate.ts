@@ -29,6 +29,7 @@ import {
   printRpcEntry,
   printSelects,
   printedRelations,
+  routineOfCall,
   routineSignatures,
   triggerViewsOf,
 } from '../printer'
@@ -41,7 +42,14 @@ import {
 import type { OverridesOutput, OverridesSource } from '../overrides'
 import { findObsoleteSidecars } from '../overrides/obsolete'
 import { relationKey } from '../keys'
-import type { CallOutcome, OperandInput, RpcCall, SelectsEntry } from '../printer'
+import type {
+  CallOutcome,
+  CallRange,
+  OperandInput,
+  RpcCall,
+  RpcRange,
+  SelectsEntry,
+} from '../printer'
 import { FALLBACK_PAIR_LIMIT } from '../methods'
 import { ModuleGraph } from '../modules'
 import { scanFiles } from '../scanner'
@@ -52,12 +60,19 @@ import {
   exposedSchemas,
   schemaInputFingerprint,
 } from '../schema'
-import { computedVias, readRelationships } from '../schema/relationships'
+import { computedVias, readRelationships, readTables } from '../schema/relationships'
 import { defaultFs } from '../schema/snapshot'
 import type { AcquiredSchema, SchemaDeps, SchemaFs, SchemaSource } from '../schema'
 import { createTracer } from '../tracer'
 import type { Tracer } from '../tracer'
-import { FAILING_COVERAGE, type CoverageEntry, type CoverageKind } from '../types'
+import { WarnedRequests } from '../warned'
+import {
+  FAILING_COVERAGE,
+  type CoverageEntry,
+  type CoverageKind,
+  type FunctionTarget,
+  type RpcMethod,
+} from '../types'
 import {
   CACHE_FORMAT,
   cacheDirectoryOf,
@@ -76,12 +91,14 @@ import { displayPath, findSupabaseConfigDir, nodeProjectFs, resolveProjectFiles 
 import type { ProjectFs } from './project'
 import {
   callIdOf,
+  canEnumerate,
   operandRequestOf,
   planKeysOf,
   planOperandsOf,
   planRequestOf,
   planRpcOf,
   rpcRequestOf,
+  variantsOf,
 } from './requests'
 import type { RpcPlanKey } from './requests'
 
@@ -89,7 +106,7 @@ import type { RpcPlanKey } from './requests'
  * Bump when what the cache stores, or what the printer prints from it, changes. It is part of the identity and of
  * the cache validity, so the TypeScript server and the disk cache both see a new generator as a new input.
  */
-export const GENERATOR_REVISION = 54
+export const GENERATOR_REVISION = 55
 
 export interface GeneratorLogger {
   debug(message: string): void
@@ -208,19 +225,71 @@ export interface CoverageFinding {
 }
 
 /**
+ * What a call of an rpc root answers with, over every key set it may send: `rows` when each answers with a set, `other`
+ * when one does not (or the call is not known to), `mixed` when its maybe-keys (the ones whose value the scanner does not
+ * see) decide between a set and something else.
+ */
+export type RpcAnswer = 'rows' | 'other' | 'mixed'
+
+/**
  * Sorts what the scan classified into what fails the run and what is only reported. A finding of a failing kind that
  * the `unresolved` option accepts (same file, same kind) is reported as accepted. An acceptance that matches nothing is
  * reported too: it outlived the code it was for.
+ *
+ * A finding that names the calls of its rpc root (`CoverageEntry.rpc`) is dropped when `answerOf` says each of them is
+ * planned and answers with a set: a root filter, `limit`, `range` or `order` keeps its array and its row type. It is a
+ * warning, not a finding, when no call is known to answer with anything else but some answer with a set for the key sets
+ * they may send (`mixed`), or the finding is one that only some key sets give (`CoverageEntry.partial`): which one the
+ * request takes depends on a key whose value the scanner does not see, so only a finding that every key set gives is a
+ * failure. That warning is a warning of the request like any the scanner
+ * gives (`WarnedRequests`): a finding of the same request (`CoverageEntry.request`) that takes effect after it is no
+ * finding, and one that takes effect before it stands.
  */
 export function judgeCoverage(
   entries: readonly CoverageEntry[],
   dispositions: NonNullable<PostgrestMapperOptions['unresolved']>,
-  projectDir: string
+  projectDir: string,
+  answerOf: (call: FunctionTarget) => RpcAnswer
 ): { failures: CoverageFinding[]; warnings: string[] } {
   const failures: CoverageFinding[] = []
   const warnings: string[] = []
   const used = new Set<number>()
-  for (const entry of entries) {
+  // a call sent with HEAD alone has no body: its consumer's data is `null` and the SDK reads none, so no row a filter
+  // removes can contradict a type (the scanner maps a head that is a proven literal, written in the options of `rpc` or
+  // of a select on a call that sends GET, to HEAD, and every planned method of a call whose proven method is GET;
+  // precision loss: a head or a method that is not a literal is not known); a call of
+  // another method is graded as before, and the plan of the call itself stays its own
+  const answered = entries.map((entry) =>
+    entry.rpc?.map((call) => (call.method === 'HEAD' ? 'rows' : answerOf(call)))
+  )
+  // a finding that only some key sets give is a warning of its request, which is not traced further: what takes effect
+  // on it after the warning is no finding (`WarnedRequests`, as the scanner reads its own warnings)
+  const mixed = entries.map((entry, i) => {
+    const answers = answered[i]
+    return (
+      FAILING_COVERAGE.has(entry.kind) &&
+      answers !== undefined &&
+      !answers.every((a) => a === 'rows') &&
+      (entry.partial || !answers.includes('other'))
+    )
+  })
+  const warned = new WarnedRequests<string>()
+  entries.forEach((entry, i) => {
+    if (mixed[i] && entry.request) warned.warn(entry.request.id, entry.request.at)
+  })
+  entries.forEach((entry, i) => {
+    const answers = answered[i]
+    if (answers?.every((a) => a === 'rows')) return
+    if (entry.request && FAILING_COVERAGE.has(entry.kind)) {
+      // the entry that warns is the first warning of its request, or one that comes later and is not reported twice
+      const first = warned.first(entry.request.id)
+      if (
+        first !== undefined &&
+        (mixed[i] ? entry.request.at > first : entry.request.at >= first)
+      ) {
+        return
+      }
+    }
     const { fileName, line, column } = entry.location
     const where = `${displayPath(projectDir, fileName)}:${line}:${column}`
     const text = `${entry.kind}: ${entry.reason}`
@@ -229,6 +298,10 @@ export function judgeCoverage(
     )
     if (!FAILING_COVERAGE.has(entry.kind)) {
       warnings.push(`${where} ${text}`)
+    } else if (mixed[i]) {
+      warnings.push(
+        `${where} escaped-builder: ${entry.reason}, unless the call is sent with a key set that answers with a set${entry.partial ? ' or sends nothing' : ''}: the key sets it may send depend on a value the scanner does not see`
+      )
     } else if (accepted >= 0) {
       used.add(accepted)
       warnings.push(`${where} ${text} (accepted: ${dispositions[accepted]!.reason})`)
@@ -245,7 +318,7 @@ export function judgeCoverage(
         message: text,
       })
     }
-  }
+  })
   dispositions.forEach((d, index) => {
     if (!used.has(index)) {
       warnings.push(`the unresolved option accepts ${d.kind} in ${d.file}, which has none`)
@@ -812,7 +885,6 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       ...(options.defaultSchema ? { defaultSchema: options.defaultSchema } : {}),
       modules: graph,
     })
-    const judged = judgeCoverage(scan.coverage, options.unresolved ?? [], projectDir)
     for (const file of scan.files) {
       if (file.parseErrors > 0) {
         report(
@@ -924,7 +996,11 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
 
     // ---- print
     const importFrom = options.importFrom
-    const routines = buildRoutineDescriptors(acquired.supplementary, planned.context.routineProofs)
+    const routines = buildRoutineDescriptors(
+      acquired.supplementary,
+      planned.context.routineProofs,
+      readTables(acquired.dump)
+    )
     const contextInput = {
       supplementary: acquired.supplementary,
       plans: planned.context.plans,
@@ -961,22 +1037,152 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       const stored = planned.entries.get(id)
       return stored && 'error' in stored ? stored.code : null
     }
-    /** A failure the call has no entry for: a guessed key set, or a function of another schema of the candidates */
+    /**
+     * A failure the call has no entry for: a guessed key set, or a function of another schema of the candidates. `exact`
+     * is true too for a key set of a range (`RpcPlanKey.ranged`), whose failure the consumer takes over the range's answer
+     */
     const dropped = (id: string, exact: boolean, schemaCount: number): boolean =>
       !exact || (codeOf(id) === 'PGRST202' && schemaCount > 1)
-    const rpcEntries = new Map<string, { select: string; calls: RpcCall[] }>()
+    /** No function takes the key set (`PGRST202`) or several do (`PGRST203`): the request is an error, never a row */
+    const dispatchError = (id: string): boolean =>
+      codeOf(id) === 'PGRST202' || codeOf(id) === 'PGRST203'
+    const rpcKeyById = new Map(rpcKeys.map((k) => [k.id, k]))
+    /**
+     * What a call of an rpc root answers with (`RpcAnswer`): the calls planned for its own schemas, every key set the
+     * request can serialize (`variantsOf`, as `planRpcOf` planned them: a key whose value is `undefined` is not sent, so
+     * the call can dispatch to the overload without it) and method, each with the root's default select. A plan that
+     * failed, none for a key set, a call whose key sets cannot all be listed (`canEnumerate`), or no function of that name
+     * in any of the schemas does not say it answers with a set: another overload, method or schema of the same name is
+     * another call, and says nothing about this one. A key set that no overload takes or that several do (a dispatch
+     * error) answers with an error, not a row, so it is left out of the grading, provided another key set has a plan;
+     * any other failure to plan is `other`. Precision loss: a call whose only successful plans are a set while it can also
+     * dispatch to nothing is taken as a set.
+     */
+    const answerOf = (target: FunctionTarget): RpcAnswer => {
+      if (target.schemas === 'exposed') return 'other'
+      let rows = 0
+      let other = 0
+      for (const schema of target.schemas) {
+        const overloads = signatures.get(relationKey(schema, target.function))
+        if (!overloads) continue
+        if (!canEnumerate(target.keys, target.maybe ?? [], overloads)) {
+          return target.maybe?.length ? 'mixed' : 'other'
+        }
+        for (const variant of variantsOf(target.keys, overloads, target.maybe)) {
+          const k = rpcKeyById.get(
+            callIdOf(
+              { schema, function: target.function, keys: variant.keys, method: target.method },
+              '*'
+            )
+          )
+          if (!k) return 'other'
+          const outcome = outcomeOf(k.id)
+          if (
+            outcome &&
+            'error' in outcome &&
+            (dropped(k.id, k.exact, k.schemaCount) || dispatchError(k.id))
+          )
+            continue
+          const form = outcome && 'plan' in outcome ? outcome.plan.form : null
+          if (form === 'rowset' || form === 'setof-scalar') rows++
+          else other++
+        }
+      }
+      if (other === 0) return rows > 0 ? 'rows' : 'other'
+      return rows > 0 && target.maybe?.length ? 'mixed' : 'other'
+    }
+    const judged = judgeCoverage(scan.coverage, options.unresolved ?? [], projectDir, answerOf)
+    /**
+     * The ranges of the calls of each entry (`rangesOf`), once per range and method whichever call planned them, with the
+     * end the planner dispatched to the range's overload (`routineOfCall`): its plan answers for every key set of the
+     * range. When neither end did, the range answers opaquely (`RpcRange.call`) and a warning says so: the planner never
+     * said what it answers, and no key set of it is taken to be absent.
+     *
+     * Invariant of the ranges: every range the consumer may need survives generation and printing, and the uncertainty
+     * of a range is never turned into an absence verdict downstream. An opaque range is printed (`dynamic: true`, and the
+     * transport restrictions it knows), the operand entries keep their ranges whatever became of the plans of their own
+     * key sets, and a declaration is not refused for what a select with such a range might have (`EmbedFacts.unverified`).
+     */
+    const rangeWarnings: string[] = []
+    const rangesByEntry = <K extends { id: string; entry: string; method: RpcMethod }>(
+      keys: readonly (K & { ranges?: CallRange[] })[]
+    ): Map<string, { range: CallRange; method: RpcMethod; end: K | undefined }[]> => {
+      const grouped = new Map<
+        string,
+        Map<string, { range: CallRange; method: RpcMethod; ends: K[] }>
+      >()
+      for (const k of keys) {
+        for (const range of k.ranges ?? []) {
+          const byRange = grouped.get(k.entry) ?? new Map()
+          grouped.set(k.entry, byRange)
+          const id = JSON.stringify([range, k.method])
+          const known = byRange.get(id) ?? { range, method: k.method, ends: [] }
+          byRange.set(id, known)
+          known.ends.push(k)
+        }
+      }
+      const out = new Map<string, { range: CallRange; method: RpcMethod; end: K | undefined }[]>()
+      for (const [entry, byRange] of grouped) {
+        out.set(
+          entry,
+          [...byRange.values()].map(({ range, method, ends }) => {
+            const end = ends.find((k) => {
+              const outcome = outcomeOf(k.id)
+              return (
+                outcome !== undefined &&
+                'plan' in outcome &&
+                routineOfCall(routines, outcome.plan)?.signature.id === range.overload
+              )
+            })
+            if (!end) {
+              rangeWarnings.push(
+                `${entry}: no planned key set from ${JSON.stringify(range.lo)} to ${JSON.stringify(range.hi)} (${method}) reached ${range.overload}, so their result is unknown`
+              )
+            }
+            return { range, method, end }
+          })
+        )
+      }
+      return out
+    }
+    const rpcRanges = rangesByEntry(rpcKeys)
+    // the selects with a range no planned key set reached (the invariant above): validation does not read their shapes
+    const unverified = new Set(
+      [...rpcRanges].flatMap(([entry, ranges]) => (ranges.some((r) => !r.end) ? [entry] : []))
+    )
+    const rpcEntries = new Map<string, { select: string; calls: RpcCall[]; ranges: RpcRange[] }>()
+    const callOf = (k: RpcPlanKey, outcome: CallOutcome): RpcCall => ({
+      keys: k.keys,
+      method: k.method,
+      outcome,
+      ...(k.signature ? { signature: k.signature } : {}),
+      ...(k.select === '*' ? {} : { star: outcomeOf(callIdOf(k, '*')) }),
+    })
+    // the group of an entry with ranges exists whatever became of its key sets' plans (a host failure leaves no outcome):
+    // its ranges are printed from it, opaque when no end was verified
+    for (const k of rpcKeys) {
+      if (rpcRanges.has(k.entry) && !rpcEntries.has(k.entry))
+        rpcEntries.set(k.entry, { select: k.select, calls: [], ranges: [] })
+    }
     for (const k of rpcKeys) {
       const outcome = outcomeOf(k.id)
-      if (!outcome || ('error' in outcome && dropped(k.id, k.exact, k.schemaCount))) continue
-      const group = rpcEntries.get(k.entry) ?? { select: k.select, calls: [] }
+      if (
+        !outcome ||
+        ('error' in outcome && dropped(k.id, k.exact || k.ranged === true, k.schemaCount))
+      )
+        continue
+      const group = rpcEntries.get(k.entry) ?? { select: k.select, calls: [], ranges: [] }
       rpcEntries.set(k.entry, group)
-      group.calls.push({
-        keys: k.keys,
-        method: k.method,
-        outcome,
-        ...(k.signature ? { signature: k.signature } : {}),
-        ...(k.select === '*' ? {} : { star: outcomeOf(callIdOf(k, '*')) }),
-      })
+      group.calls.push(callOf(k, outcome))
+    }
+    for (const [entry, ranges] of rpcRanges) {
+      const group = rpcEntries.get(entry)
+      if (!group) continue
+      group.ranges = ranges.map(({ range, method, end }) => ({
+        range,
+        method,
+        call: end && callOf(end, outcomeOf(end.id)!),
+      }))
     }
     // the declarations are checked against the same facts the types print from, then applied by the printer
     const printed = printedRelations(contextInput)
@@ -993,7 +1199,6 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
           jsonSchemas: planned.context.jsonSchemas,
           traced: factsContext.functions,
           routines,
-          composites: acquired.supplementary.composites,
           relationships: readRelationships(acquired.dump, computedVia),
           computedVia,
           selects: [
@@ -1005,6 +1210,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
               )
             ),
           ],
+          unverified,
         },
         moduleFile
       )
@@ -1035,25 +1241,50 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         : undefined
     }
 
-    for (const [key, { select, calls }] of rpcEntries) {
-      const printed = printRpcEntry(context, key, select, calls)
+    for (const [key, { select, calls, ranges }] of rpcEntries) {
+      const printed = printRpcEntry(context, key, select, calls, ranges)
       if (printed) entries.push(printed)
     }
 
     const operands: OperandInput[] = []
+    // the planner read the operand as the existence test of an embed (`Plan.hs` `addNullEmbedFilters`)
+    const embedTest = (outcome: CallOutcome): boolean =>
+      'plan' in outcome && outcome.plan.filters[0]?.kind === 'embed'
     const orderOf = (k: { via: 'column' | 'order' }): { order?: true } =>
       k.via === 'order' ? { order: true } : {}
     const rpcOperands = new Map<
       string,
       { operand: string; calls: RpcCall[]; plain: boolean; order: { order?: true } }
     >()
+    const operandRanges = rangesByEntry(operandKeys.flatMap((k) => (k.kind === 'f' ? [k] : [])))
+    // what the consumer reads of the operand in the row, as `OperandPlanKey` has it
+    const plainOf = (
+      k: Extract<(typeof operandKeys)[number], { kind: 'f' }>,
+      outcome: CallOutcome | undefined
+    ): boolean =>
+      outcome !== undefined &&
+      k.table === undefined &&
+      !embedTest(outcome) &&
+      rootFieldsOf(callIdOf(k, '*'))?.has(k.operand) === true
+    // the group of an entry exists whatever became of its key sets' own plans (below, a failed plan the select reports
+    // is not kept): its ranges are printed from it, and an operand a range answers for is not found in the row
+    for (const k of operandKeys) {
+      if (k.kind === 'f' && !rpcOperands.has(k.entry))
+        rpcOperands.set(k.entry, { operand: k.operand, calls: [], plain: true, order: orderOf(k) })
+    }
     for (const k of operandKeys) {
       const outcome = outcomeOf(k.id)
       if (!outcome) continue
       if (k.kind !== 'f') {
         const columns = planned.context.plans.get(relationKey(k.schema, k.relation))
-        // a column of the row: the consumer reads the row (not that of an embed's order)
-        if (k.table === undefined && columns?.some((f) => f.name === k.operand)) continue
+        // a column of the row: the consumer reads the row (not that of an embed's order). Unless an embed of this
+        // select takes the name: PostgREST then reads the null test as that embed's existence test
+        if (
+          k.table === undefined &&
+          !embedTest(outcome) &&
+          columns?.some((f) => f.name === k.operand)
+        )
+          continue
         if ('error' in outcome) {
           if (k.select !== '*' && 'error' in (outcomeOf(k.selectEntry) ?? {})) continue // the select reports it
           if (codeOf(k.id) === 'PGRST205' && k.schemaCount > 1) continue
@@ -1062,28 +1293,29 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         continue
       }
       if ('error' in outcome) {
-        if (dropped(k.id, k.exact, k.schemaCount)) continue
+        if (dropped(k.id, k.exact || k.ranged === true, k.schemaCount)) continue
         if (k.select !== '*' && 'error' in (outcomeOf(callIdOf(k, k.select)) ?? {})) continue
       }
-      const group = rpcOperands.get(k.entry) ?? {
-        operand: k.operand,
-        calls: [],
-        plain: true,
-        order: orderOf(k),
-      }
-      rpcOperands.set(k.entry, group)
+      const group = rpcOperands.get(k.entry)!
       group.calls.push({
         keys: k.keys,
         method: k.method,
         outcome,
         ...(k.signature ? { signature: k.signature } : {}),
       })
-      if (k.table !== undefined || !rootFieldsOf(callIdOf(k, '*'))?.has(k.operand))
-        group.plain = false
+      if (!plainOf(k, outcome)) group.plain = false
     }
     for (const [key, group] of rpcOperands) {
-      if (group.plain) continue // a column of every call's row: the consumer reads the row
-      operands.push({ key, operand: group.operand, calls: group.calls, ...group.order })
+      const found = operandRanges.get(key) ?? []
+      // a column of every call's row: the consumer reads the row. The ranges must say so too: a range with no
+      // verified end, or whose end does not have the column in its row, is not read from the row (precision loss)
+      if (group.plain && found.every((r) => r.end && plainOf(r.end, outcomeOf(r.end.id)))) continue
+      const ranges = found.map(({ range, method, end }) => ({
+        range,
+        method,
+        outcome: end && outcomeOf(end.id),
+      }))
+      operands.push({ key, operand: group.operand, calls: group.calls, ranges, ...group.order })
     }
 
     const text = printModule({
@@ -1162,6 +1394,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         ...(prepared?.warnings ?? []),
         ...(overrides?.warnings ?? []),
         ...judged.warnings,
+        ...rangeWarnings,
         ...scan.files
           .filter((file) => file.fallbackTruncated)
           .map(

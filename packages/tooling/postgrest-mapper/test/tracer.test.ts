@@ -78,7 +78,12 @@ const VIEWS: CatalogRelation[] = Object.entries(OUTPUT_COLUMNS).map(([name, colu
   definition: defs[name],
 }))
 
-const catalog: TraceCatalog = { relations: [...TABLES, ...VIEWS], searchPath: ['public'] }
+// `casts: []`: a database without a cast of its own (an unacquired inventory proves nothing of a conversion)
+const catalog: TraceCatalog = {
+  relations: [...TABLES, ...VIEWS],
+  searchPath: ['public'],
+  casts: [],
+}
 
 let tracer: Tracer
 beforeAll(async () => {
@@ -525,7 +530,7 @@ describe('views in the catalog', () => {
         base,
         {
           ...cat.relations[1],
-          traced: { columns: cat.relations[1].traced as never[] },
+          traced: { columns: cat.relations[1].traced as never[], adaptation: 'positional' },
         },
       ],
     }

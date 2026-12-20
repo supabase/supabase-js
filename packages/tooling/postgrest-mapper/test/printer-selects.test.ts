@@ -132,8 +132,7 @@ describe('the rows of a planned entry', () => {
   it('wraps the row, a nested embed, an array embed and a nullable embed, and not the value of a column', () => {
     const text = printSelects(context, [{ key: 'r|public|books|*', shape: books }])
     const row = /row: (.*)\n/.exec(text)?.[1]
-    const settings =
-      "settings: { theme: string } | null"
+    const settings = 'settings: { theme: string } | null'
     const author = `PgrstObject<{ id: number; ${settings} }>`
     expect(row).toBe(
       `PgrstObject<{ id: number; author: ${author}; editor: ${author} | null; chapters: ${author}[] }>`
@@ -241,10 +240,33 @@ describe('a computed relationship that returns a table of another schema than th
     ...over,
   })
 
+  /** `public.<name>(<argType>) returns setof <returns>`, a SQL function */
+  const routine = (name: string, argType: string, returns: string) => ({
+    schema: 'public',
+    name,
+    signature: `public.${name}(${argType})`,
+    argTypes: [argType],
+    volatility: 's',
+    returns: { kind: 'composite' as const, setof: true, type: returns },
+    outColumns: null,
+    language: 'sql',
+    source: null,
+    argNames: ['a'],
+    argModes: ['in' as const],
+    nullDefaults: [false],
+    strict: false,
+    defaults: 0,
+    searchPath: null,
+  })
+
   function printedRow(returned: string): string {
     const messages = (name: string): ShapeField => field(returned, name)
     const context = createSelectsContext({
       supplementary: supplementary({
+        functions: [
+          routine('related', 'public.users', `${returned}.messages`),
+          routine('message_channel', `${returned}.messages`, 'public.channels'),
+        ],
         relations: [
           table('public', 'users', [column('id', 'integer', 1)]),
           table(returned, 'messages', [
@@ -259,52 +281,51 @@ describe('a computed relationship that returns a table of another schema than th
       jsonSchemas: new Map(),
       functions: new Map([
         [
-          'public.related',
-          [
-            {
-              argNames: ['u'],
-              argTypes: ['public.users'],
-              setof: true,
-              snapshot: true,
-              columns: [
-                [
-                  'id',
-                  {
-                    nullable: false,
-                    source: { schema: returned, relation: 'messages', column: 'id' },
-                  },
-                ],
-                [
-                  'channel_id',
-                  {
-                    nullable: false,
-                    source: { schema: returned, relation: 'messages', column: 'channel_id' },
-                  },
-                ],
-              ],
-            },
-          ],
+          'public.related(public.users)',
+          {
+            signature: 'public.related(public.users)',
+            setof: true,
+            snapshot: true,
+            adaptation: 'positional',
+            columns: [
+              {
+                ordinal: 1,
+                name: 'id',
+                column: {
+                  nullable: false,
+                  source: { schema: returned, relation: 'messages', column: 'id' },
+                },
+              },
+              {
+                ordinal: 2,
+                name: 'channel_id',
+                column: {
+                  nullable: false,
+                  source: { schema: returned, relation: 'messages', column: 'channel_id' },
+                },
+              },
+            ],
+          },
         ],
         [
           // the one the trace would take for a parent of the returned table, were it matched by its schema
-          'public.message_channel',
-          [
-            {
-              argNames: ['m'],
-              argTypes: [`${returned}.messages`],
-              setof: true,
-              snapshot: true,
-              columns: [
-                [
-                  'id',
-                  {
-                    nullable: false,
-                    source: { schema: 'public', relation: 'channels', column: 'id' },
-                  },
-                ],
-              ],
-            },
-          ],
+          `public.message_channel(${returned}.messages)`,
+          {
+            signature: `public.message_channel(${returned}.messages)`,
+            setof: true,
+            snapshot: true,
+            adaptation: 'positional',
+            columns: [
+              {
+                ordinal: 1,
+                name: 'id',
+                column: {
+                  nullable: false,
+                  source: { schema: 'public', relation: 'channels', column: 'id' },
+                },
+              },
+            ],
+          },
         ],
       ]),
     })
@@ -410,20 +431,14 @@ describe('a computed relationship that returns a table of another schema than th
   it('restores the key and traces the function of a table of the request schema', () => {
     const row = printedRow('public')
     // the key is on a stored column of `public.messages`, and so is the overload the parent row selects
-    expect(row).toContain(
-      "channels: PgrstObject<{ id: number }>;"
-    )
-    expect(row).toContain(
-      "message_channel: PgrstObject<{ id: number }>[]"
-    )
+    expect(row).toContain('channels: PgrstObject<{ id: number }>;')
+    expect(row).toContain('message_channel: PgrstObject<{ id: number }>[]')
   })
 
   it('leaves the embed nullable and the nested function untraced for a table of another schema', () => {
     const row = printedRow('archive')
     expect(row).toMatch(/channels: PgrstObject<\{[^}]*\}> \| null/)
-    expect(row).toContain(
-      "message_channel: PgrstObject<{ id: number | null }>[]"
-    )
+    expect(row).toContain('message_channel: PgrstObject<{ id: number | null }>[]')
   })
 })
 

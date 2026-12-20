@@ -5,12 +5,20 @@ import type { InvalidMethodError } from './PostgrestFilterBuilder'
 import { serializeColumns } from './selectColumns'
 import type { ColumnName, ListArg, ListDesc } from './types/planner/columns'
 import type { ColumnsArg, Selected } from './types/planner/distribute'
-import type { Gate, RefFacts } from './types/planner/facts'
+import type {
+  Gate,
+  NoDrops,
+  OrderFacts,
+  ProjectionDrops,
+  RefFacts,
+  ReselectFacts,
+} from './types/planner/facts'
 import type { PgrstFeature } from './types/planner/globals'
 import type {
   BState,
   Desc,
   Descs,
+  Recast,
   IsAny,
   MState,
   OrderColumn,
@@ -67,16 +75,20 @@ type ExplainBody<O, M extends MState> =
     : never
 
 // the builder `overrideTypes` returns: the override over the result, or the mismatch as the type to hit
+// (the card tells `Recast` whether the response replaced is one object already: a set of scalars takes no second wrapper)
 type Overridden<B extends BState, E, F, M extends MState, New, Options> =
   Out<E, F, M> extends infer R
     ? IsAny<New> extends true
-      ? PostgrestFilterBuilder<B, Desc<any>, F, M>
+      ? PostgrestFilterBuilder<B, Recast<E, any, M['card'], M['base']>, F, M>
       : // an untyped result has no shape to validate: the override applies as is (an untyped rpc is a 'one' base: its array stays whole)
         IsAny<R> extends true
         ? PostgrestFilterBuilder<
             B,
-            Desc<
-              [M['card'], M['base']] extends ['default', 'one'] ? New : OverrideRow<New, New, M>
+            Recast<
+              E,
+              [M['card'], M['base']] extends ['default', 'one'] ? New : OverrideRow<New, New, M>,
+              M['card'],
+              M['base']
             >,
             F,
             M
@@ -84,7 +96,12 @@ type Overridden<B extends BState, E, F, M extends MState, New, Options> =
         : OverrideValid<R, New> extends true
           ? PostgrestFilterBuilder<
               B,
-              Desc<OverrideRow<OverrideData<R, New, Options>, New, M>>,
+              Recast<
+                E,
+                OverrideRow<OverrideData<R, New, Options>, New, M, R, E>,
+                M['card'],
+                M['base']
+              >,
               F,
               M
             >
@@ -149,7 +166,7 @@ export default class PostgrestTransformBuilder<
   ): PostgrestFilterBuilder<
     Reselect<B, Selected<Q>>,
     Descs<B, Selected<Q>>,
-    F,
+    ReselectFacts<F> & ProjectionDrops<B, Descs<B, Selected<Q>>, Selected<Q>>,
     SetM<M, { op: SelOp<B, M, O>; ret: true; count: OrCount<M['count'], SelCount<O>> }>
   >
   /**
@@ -167,7 +184,7 @@ export default class PostgrestTransformBuilder<
   ): PostgrestFilterBuilder<
     Reselect<B, Q0>,
     ListDesc<B, Cols>,
-    F,
+    ReselectFacts<F>,
     SetM<M, { op: SelOp<B, M, O>; ret: true; count: OrCount<M['count'], SelCount<O>> }>
   >
   // declared last so that a rejected select string reports its own error (TypeScript shows the last overload's)
@@ -179,7 +196,7 @@ export default class PostgrestTransformBuilder<
   ): PostgrestFilterBuilder<
     Reselect<B, Selected<Q>>,
     Descs<B, Selected<Q>>,
-    F,
+    ReselectFacts<F> & ProjectionDrops<B, Descs<B, Selected<Q>>, Selected<Q>>,
     SetM<M, { op: SelOp<B, M, O>; ret: true; count: OrCount<M['count'], SelCount<O>> }>
   >
   select(columns?: string | readonly string[], options?: SelectOptions): any {
@@ -395,7 +412,7 @@ export default class PostgrestTransformBuilder<
     // a rest tuple: an optional parameter would drop `undefined` from the inferred `O`, and an option bag that may be
     // absent orders the root
     ...options: [] | [options: O]
-  ): PostgrestFilterBuilder<B, E, F, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, OrderFacts<B, E, C, O>>, M>
   order(
     column: string,
     {
@@ -524,7 +541,7 @@ export default class PostgrestTransformBuilder<
   limit<const O extends RefOpts = {}>(
     rows: number,
     options?: O
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, RefFacts<O>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, RefFacts<O>>, M>
   limit(rows: number, { foreignTable, referencedTable = foreignTable }: RefOpts = {}): any {
     const key = typeof referencedTable === 'undefined' ? 'limit' : `${referencedTable}.limit`
     this.url.searchParams.set(key, `${rows}`)
@@ -589,7 +606,7 @@ export default class PostgrestTransformBuilder<
     from: number,
     to: number,
     options?: O
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, RefFacts<O>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, RefFacts<O>>, M>
   range(
     from: number,
     to: number,
@@ -719,7 +736,12 @@ export default class PostgrestTransformBuilder<
    */
   single(): PostgrestFilterBuilder<B, E, F, SetM<M, { card: 'one'; fmt: 'json' }>>
   /** @deprecated Use `.cast<T>().single()` */
-  single<T>(): PostgrestFilterBuilder<B, Desc<T>, F, SetM<M, { card: 'one'; fmt: 'json' }>>
+  single<T>(): PostgrestFilterBuilder<
+    B,
+    Recast<E, T, M['card'], M['base']>,
+    F,
+    SetM<M, { card: 'one'; fmt: 'json' }>
+  >
   single(): PostgrestFilterBuilder<B, any, F, SetM<M, { card: 'one'; fmt: 'json' }>> {
     this.headers.set('Accept', 'application/vnd.pgrst.object+json')
     // the last of single() and maybeSingle() wins: the server answers with the object, nothing is left to unwrap
@@ -768,7 +790,12 @@ export default class PostgrestTransformBuilder<
    */
   maybeSingle(): PostgrestFilterBuilder<B, E, F, SetM<M, { card: 'maybe' }>>
   /** @deprecated Use `.cast<T>().maybeSingle()` */
-  maybeSingle<T>(): PostgrestFilterBuilder<B, Desc<T>, F, SetM<M, { card: 'maybe' }>>
+  maybeSingle<T>(): PostgrestFilterBuilder<
+    B,
+    Recast<E, T, M['card'], M['base']>,
+    F,
+    SetM<M, { card: 'maybe' }>
+  >
   maybeSingle(): PostgrestFilterBuilder<B, any, F, SetM<M, { card: 'maybe' }>> {
     // No Accept header override — we fetch as a list and enforce cardinality client-side.
     // Fixes https://github.com/supabase/postgrest-js/issues/361 for all request methods.
@@ -833,7 +860,7 @@ export default class PostgrestTransformBuilder<
   geojson(): PostgrestBuilder<
     B,
     Desc<Record<string, unknown>, {}, {}, 'one'>,
-    F,
+    NoDrops<F>,
     SetM<
       M,
       { op: KeepHead<M['op']>; ret: true; base: 'one'; card: 'default'; fmt: 'json'; strip: false }
@@ -944,10 +971,19 @@ export default class PostgrestTransformBuilder<
   ): PostgrestBuilder<
     B,
     Desc<ExplainBody<O, M>, {}, {}, 'one'>,
-    F,
+    NoDrops<F>,
+    // a plan response has no Content-Range (REST/Response.hs), so the count the request asked for comes back null
     SetM<
       M,
-      { op: KeepHead<M['op']>; ret: true; base: 'one'; card: 'default'; fmt: 'json'; strip: false }
+      {
+        op: KeepHead<M['op']>
+        ret: true
+        base: 'one'
+        card: 'default'
+        fmt: 'json'
+        strip: false
+        count: false
+      }
     >
   >
   explain({
@@ -1028,7 +1064,9 @@ export default class PostgrestTransformBuilder<
    * Replace the type of the returned `data` with `T`.
    *
    * The new type is taken as is: it is not checked against the selected columns, and filter facts do not
-   * narrow it. `.single()` and `.maybeSingle()` still decide the cardinality, so `T` is the type of one row.
+   * narrow it. `.single()` and `.maybeSingle()` still decide the cardinality, so `T` is the type of one row. For a
+   * function that returns a set of scalars, `T` is one scalar and `.single()` answers `{ pgrst_scalar: T }`, as
+   * PostgREST does; after `.single()` the response is the object itself, which `T` replaces as it is.
    *
    * @typeParam T - The type of one row
    *
@@ -1044,7 +1082,7 @@ export default class PostgrestTransformBuilder<
    * // data: { id: number; name: string }[]
    * ```
    */
-  cast<T>(): PostgrestFilterBuilder<B, Desc<T>, F, M> {
+  cast<T>(): PostgrestFilterBuilder<B, Recast<E, T, M['card'], M['base']>, F, M> {
     return this as any
   }
 

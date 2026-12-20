@@ -21,6 +21,13 @@ declare global {
             extensions?: JsonIn
           }
           Returns: Json | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
       }
       Enums: { [_ in never]: never }
@@ -193,6 +200,13 @@ declare global {
             name_param: string | null
           }
           Returns: SupabaseDatabase['public']['Enums']['user_status'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         message_ids: {
           Args: Record<string, never>
@@ -204,17 +218,32 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         underscore_mood: {
           Args: Record<string, never>
           Returns: SupabasePrivateTypes['und_a']['_mood']
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         username_label: {
           Args: {
             user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null } | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
       }
       Enums: {
@@ -2820,6 +2849,135 @@ declare global {
             k?: SupabaseDatabase['public']['Enums']['s70_dst'] | null
           }
           FactColumns: 'k'
+          Relationships: []
+        }
+        s73_children: {
+          Row: {
+            id: number
+            parent_id: number | null
+          }
+          Insert: {
+            id: number
+            parent_id?: number | null
+          }
+          Update: {
+            id?: number
+            parent_id?: number | null
+          }
+          FactColumns: 'id' | 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's73_children_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's73_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s73_parent: {
+          Row: {
+            id: number
+            label: string | null
+          }
+          Insert: {
+            id: number
+            label?: string | null
+          }
+          Update: {
+            id?: number
+            label?: string | null
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s73_required_children: {
+          Row: {
+            id: number
+            parent_id: number
+          }
+          Insert: {
+            id: number
+            parent_id: number
+          }
+          Update: {
+            id?: number
+            parent_id?: number
+          }
+          FactColumns: 'id' | 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's73_required_children_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's73_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s74_deep: {
+          Row: {
+            id: number
+            far: string
+            near: string
+            short: string
+          }
+          Insert: {
+            id: number
+            far: string
+            near: string
+            short: string
+          }
+          Update: {
+            id?: number
+            far?: string
+            near?: string
+            short?: string
+          }
+          FactColumns: 'far' | 'id' | 'near' | 'short'
+          Relationships: []
+        }
+        s74_item: {
+          Row: {
+            id: number
+            owner_id: number
+            tag: string | null
+          }
+          Insert: {
+            id: number
+            owner_id: number
+            tag?: string | null
+          }
+          Update: {
+            id?: number
+            owner_id?: number
+            tag?: string | null
+          }
+          FactColumns: 'id' | 'owner_id' | 'tag'
+          Relationships: [
+            {
+              foreignKeyName: 's74_item_owner_id_fkey'
+              columns: ['owner_id']
+              isOneToOne: false
+              referencedRelation: 's74_owner'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s74_owner: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
           Relationships: []
         }
         shops: {
@@ -6469,6 +6627,13 @@ declare global {
             item: { id: number | null; qty: number | null } | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         arity_child: {
           Args: {
@@ -6487,6 +6652,7 @@ declare global {
             to: 'messages'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         claim_untraced_messages: {
@@ -6499,6 +6665,7 @@ declare global {
             to: 'messages'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         computed_child: {
@@ -6517,6 +6684,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         count_mood_shadowed: {
@@ -6529,6 +6697,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         da_default_first: {
@@ -6537,6 +6706,13 @@ declare global {
             n?: number | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         da_partial: {
           Args: {
@@ -6545,6 +6721,13 @@ declare global {
             m?: number | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         da_required: {
           Args: {
@@ -6552,6 +6735,13 @@ declare global {
             n: number | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         da_same_schema: {
           Args: {
@@ -6559,18 +6749,39 @@ declare global {
             n?: number | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         describe_remote_user: {
           Args: {
             remote_row: { username: string | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null } | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         describe_status_count: {
           Args: {
             count_row: { status: SupabaseDatabase['public']['Enums']['user_status'] | null; total: number | null } | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         echo_address: {
           Args: {
@@ -6583,12 +6794,26 @@ declare global {
             bigint_param: number | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         extract_jsonb_bigint_as_text: {
           Args: {
             payload: JsonIn
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         fc_addresses: {
           Args: Record<string, never>
@@ -6598,6 +6823,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         fc_billing_subscriptions: {
@@ -6614,6 +6840,7 @@ declare global {
             to: 'fc_billing_subscriptions'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         fc_computed_subscriptions: {
@@ -6630,6 +6857,7 @@ declare global {
             to: 'fc_billing_subscriptions'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         fc_find_messages: {
@@ -6650,6 +6878,7 @@ declare global {
             to: 'messages'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         fc_org_label: {
@@ -6657,18 +6886,39 @@ declare global {
             org: { id: number | null; name: string | null } | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         fc_org_profile: {
           Args: {
             org: { id: number | null; name: string | null } | null
           }
           Returns: Json | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         fc_settings: {
           Args: {
             owner_name: string | null
           }
           Returns: Json | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         function_returning_row: {
           Args: Record<string, never>
@@ -6694,6 +6944,7 @@ declare global {
             to: 'users'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         function_returning_single_row: {
@@ -6721,6 +6972,7 @@ declare global {
             to: 'user_profiles'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         function_using_table_returns: {
@@ -6740,6 +6992,13 @@ declare global {
             param?: string | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         get_active_user_messages: {
           Args: {
@@ -6757,6 +7016,7 @@ declare global {
             to: 'messages'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         get_messages: 
@@ -6776,6 +7036,7 @@ declare global {
               to: 'messages'
               isOneToOne: false
               isSetofReturn: true
+              isScalar: false
             }
           }
           | {
@@ -6794,6 +7055,7 @@ declare global {
               to: 'messages'
               isOneToOne: false
               isSetofReturn: true
+              isScalar: false
             }
           }
         get_messages_by_username: {
@@ -6812,6 +7074,7 @@ declare global {
             to: 'messages'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         get_personal_users: {
@@ -6827,6 +7090,7 @@ declare global {
             to: 'users'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         get_recent_messages_by_username: {
@@ -6845,6 +7109,7 @@ declare global {
             to: 'recent_messages'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         get_remote_users: {
@@ -6855,6 +7120,7 @@ declare global {
             to: 'remote_users'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         get_status: {
@@ -6862,6 +7128,13 @@ declare global {
             name_param: string | null
           }
           Returns: SupabaseDatabase['public']['Enums']['user_status'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         get_user_first_message: {
           Args: {
@@ -6879,6 +7152,7 @@ declare global {
             to: 'recent_messages'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         get_user_messages: {
@@ -6897,6 +7171,7 @@ declare global {
             to: 'messages'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         get_user_profile: {
@@ -6918,6 +7193,7 @@ declare global {
             to: 'user_profiles'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         get_user_recent_messages: 
@@ -6937,6 +7213,7 @@ declare global {
               to: 'recent_messages'
               isOneToOne: false
               isSetofReturn: true
+              isScalar: false
             }
           }
           | {
@@ -6955,6 +7232,7 @@ declare global {
               to: 'recent_messages'
               isOneToOne: false
               isSetofReturn: true
+              isScalar: false
             }
           }
         get_user_status_counts: {
@@ -6965,6 +7243,7 @@ declare global {
             to: 'user_status_counts'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         get_username_and_status: {
@@ -6980,6 +7259,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         inference_case_label: {
@@ -6987,6 +7267,13 @@ declare global {
             inference_row: { id: number | null; sequence_id: number | null; price: number | null; quantity: number | null; total: number | null; note: string | null; required_payload: JsonIn | null; optional_payload: JsonIn | null; tags: string[] | null; scores: number[] | null; shipping_address: SupabaseDatabase['public']['CompositeTypes']['address'] | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null } | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         int_array_upto: {
           Args: {
@@ -6998,6 +7285,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: false
+            isScalar: true
           }
         }
         message_channel: {
@@ -7014,17 +7302,32 @@ declare global {
             to: 'channels'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         note: {
           Args: Record<string, never>
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         offline_user: {
           Args: {
             name_param: string | null
           }
           Returns: SupabaseDatabase['public']['Enums']['user_status'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         out_composite: {
           Args: Record<string, never>
@@ -7062,6 +7365,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         output_base_type_of_domain: {
@@ -7074,6 +7378,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         output_same_domain: {
@@ -7086,6 +7391,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         output_text_and_bigint_from_varchar_and_integer: {
@@ -7099,6 +7405,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         output_text_from_jsonb: {
@@ -7111,6 +7418,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         output_time_from_timestamptz: {
@@ -7124,6 +7432,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         polymorphic_function_with_different_return: {
@@ -7131,6 +7440,13 @@ declare global {
             '': string
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         polymorphic_function_with_named_and_unnamed_jsonb: 
           | {
@@ -7138,57 +7454,127 @@ declare global {
               n: number | null
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               '': JsonIn
             }
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         polymorphic_function_with_no_params_or_unnamed: 
           | {
             Args: Record<string, never>
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               '': string
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         polymorphic_function_with_unnamed_default: 
           | {
             Args: Record<string, never>
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               ''?: string
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         polymorphic_function_with_unnamed_default_overload: 
           | {
             Args: Record<string, never>
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               ''?: string
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         polymorphic_function_with_unnamed_json: {
           Args: {
             '': JsonIn
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         polymorphic_function_with_unnamed_jsonb: {
           Args: {
             '': JsonIn
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         polymorphic_function_with_unnamed_jsonb_and_text_default: 
           | {
@@ -7196,30 +7582,65 @@ declare global {
               '': JsonIn
             }
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               ''?: string
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         polymorphic_function_with_unnamed_jsonb_default: {
           Args: {
             ''?: JsonIn
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         polymorphic_function_with_unnamed_text: {
           Args: {
             '': string
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         polymorphic_function_with_unnamed_xml: {
           Args: {
             '': unknown
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         postgrest_resolvable_with_override_function: 
           | {
@@ -7239,6 +7660,7 @@ declare global {
               to: 'user_profiles'
               isOneToOne: false
               isSetofReturn: true
+              isScalar: false
             }
           }
           | {
@@ -7258,6 +7680,7 @@ declare global {
               to: 'messages'
               isOneToOne: false
               isSetofReturn: true
+              isScalar: false
             }
           }
           | {
@@ -7265,6 +7688,13 @@ declare global {
               b: number | null
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
@@ -7282,6 +7712,7 @@ declare global {
               to: 'messages'
               isOneToOne: false
               isSetofReturn: true
+              isScalar: false
             }
           }
           | {
@@ -7289,6 +7720,13 @@ declare global {
               a: string | null
             }
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         postgrest_unresolvable_function: 
           | {
@@ -7300,52 +7738,122 @@ declare global {
               a: number | null
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               a: string | null
             }
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         proof_coalesce_default: {
           Args: {
             n: number | null
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_count_messages: {
           Args: {
             search_username: string | null
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_exists_and_flag: {
           Args: {
             flag: boolean | null
           }
           Returns: boolean | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_grouped_count: {
           Args: Record<string, never>
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_has_messages: {
           Args: Record<string, never>
           Returns: boolean
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_having_count: {
           Args: Record<string, never>
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_is_not_three: {
           Args: {
             n: number | null
           }
           Returns: boolean
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_limited_count: {
           Args: Record<string, never>
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_message_ids: {
           Args: Record<string, never>
@@ -7355,6 +7863,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: true
           }
         }
         proof_message_texts: {
@@ -7365,23 +7874,45 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: true
           }
         }
         proof_plpgsql_count: {
           Args: Record<string, never>
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_size_label: {
           Args: {
             n: number | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_strict_count: {
           Args: {
             n: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         result_form_ints: {
           Args: Record<string, never>
@@ -7391,11 +7922,19 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: true
           }
         }
         result_form_record: {
           Args: Record<string, never>
           Returns: Record<string, unknown> | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         result_form_records: {
           Args: Record<string, never>
@@ -7405,6 +7944,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: true
           }
         }
         return_only: {
@@ -7412,10 +7952,24 @@ declare global {
             item: { id: number | null; qty: number | null } | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         return_only_amount_of_one: {
           Args: Record<string, never>
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         return_only_amounts: {
           Args: Record<string, never>
@@ -7425,6 +7979,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: false
+            isScalar: true
           }
         }
         s14_active_bypassing_view: {
@@ -7441,6 +7996,7 @@ declare global {
             to: 'active_users'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s14_active_through_view: {
@@ -7457,6 +8013,7 @@ declare global {
             to: 'active_users'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s14_bypassing_view: {
@@ -7473,6 +8030,7 @@ declare global {
             to: 's14_subscriptions'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s14_thing_bypassing_view: {
@@ -7489,6 +8047,7 @@ declare global {
             to: 's14_things_view'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s14_thing_via_view: {
@@ -7505,6 +8064,7 @@ declare global {
             to: 's14_things_view'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s14_thing_via_view_coalesced: {
@@ -7521,6 +8081,7 @@ declare global {
             to: 's14_things_view'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s14_through_and_bypassing_view: {
@@ -7537,6 +8098,7 @@ declare global {
             to: 's14_subscriptions'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s14_untraced_messages: {
@@ -7549,6 +8111,7 @@ declare global {
             to: 'messages'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s14_via_view: {
@@ -7565,6 +8128,7 @@ declare global {
             to: 's14_subscriptions'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s15_OrgPlans: {
@@ -7579,6 +8143,13 @@ declare global {
             prefix?: string | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s18_all_subscriptions: {
           Args: Record<string, never>
@@ -7593,6 +8164,7 @@ declare global {
             to: 's18_subscriptions'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s18_orgs_bypassing_view: {
@@ -7610,6 +8182,7 @@ declare global {
             to: 's18_subscriptions'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s18_orgs_latest: {
@@ -7627,6 +8200,7 @@ declare global {
             to: 's18_subscriptions'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s18_orgs_subscriptions: {
@@ -7644,6 +8218,7 @@ declare global {
             to: 's18_subscriptions'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s18_orgs_unmatched: {
@@ -7656,6 +8231,7 @@ declare global {
             to: 's18_subscriptions'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s19_first_message: {
@@ -7676,6 +8252,7 @@ declare global {
               to: 'messages'
               isOneToOne: false
               isSetofReturn: true
+              isScalar: false
             }
           }
           | {
@@ -7694,6 +8271,7 @@ declare global {
               to: 'messages'
               isOneToOne: false
               isSetofReturn: true
+              isScalar: false
             }
           }
         s21_account_rows: {
@@ -7709,11 +8287,19 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s21_first_account_name: {
           Args: Record<string, never>
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s23_owner: {
           Args: {
@@ -7738,6 +8324,7 @@ declare global {
               to: 'messages'
               isOneToOne: false
               isSetofReturn: true
+              isScalar: false
             }
           }
           | {
@@ -7756,6 +8343,7 @@ declare global {
               to: 'messages'
               isOneToOne: false
               isSetofReturn: true
+              isScalar: false
             }
           }
         s24_base_arg: {
@@ -7763,6 +8351,13 @@ declare global {
             t: string | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s24_default_arg: {
           Args: {
@@ -7770,24 +8365,52 @@ declare global {
             b?: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s24_domain_arg: {
           Args: {
             d: string
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s24_domain_chain_arg: {
           Args: {
             d: string
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s24_strict_double: {
           Args: {
             n: number
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s24_strict_rows: {
           Args: {
@@ -7799,6 +8422,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: true
           }
         }
         s24_strict_triple: {
@@ -7806,12 +8430,26 @@ declare global {
             n: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s26_checked_label: {
           Args: {
             n: number | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s26_flag_rows: {
           Args: Record<string, never>
@@ -7824,6 +8462,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s26_identity_rows: {
@@ -7837,6 +8476,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s26_label_rows: {
@@ -7851,6 +8491,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s26_marker_rows: {
@@ -7864,6 +8505,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s26_noted_rows: {
@@ -7878,6 +8520,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s26_plain_label: {
@@ -7885,6 +8528,13 @@ declare global {
             n: number | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s27_f: {
           Args: {
@@ -7896,6 +8546,7 @@ declare global {
             to: 's27_items'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s27_g: {
@@ -7912,6 +8563,7 @@ declare global {
             to: 's27_items'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s27_last_id: {
@@ -7924,6 +8576,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s27_notes: {
@@ -7937,6 +8590,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s27_one: {
@@ -7954,6 +8608,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s28_matched_bio_rows: {
@@ -7967,6 +8622,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_after_inner_join: {
@@ -7979,6 +8635,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_after_outer_join: {
@@ -7991,6 +8648,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_aliased_columns: {
@@ -8003,6 +8661,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_deferrable_key: {
@@ -8015,6 +8674,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_extra_conjunct: {
@@ -8027,6 +8687,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_guarded_key: {
@@ -8039,6 +8700,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_nullable_key: {
@@ -8051,6 +8713,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_one_of_two: {
@@ -8063,6 +8726,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_other_column: {
@@ -8075,6 +8739,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_pair_names: {
@@ -8087,6 +8752,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_repo_names: {
@@ -8101,6 +8767,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_repo_names_right: {
@@ -8113,6 +8780,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_subquery_side: {
@@ -8125,6 +8793,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_unvalidated_key: {
@@ -8137,6 +8806,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s29_view_side: {
@@ -8149,6 +8819,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s30_cross_join_one_alias: {
@@ -8161,6 +8832,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s30_self_join_subquery: {
@@ -8173,6 +8845,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s30_split_aliases: {
@@ -8185,6 +8858,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s31_bio_matched_rows: {
@@ -8198,6 +8872,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s31_case_rows: {
@@ -8214,6 +8889,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s31_one_row_twice: {
@@ -8226,6 +8902,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s31_only_parent: {
@@ -8238,6 +8915,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s31_partition_child: {
@@ -8250,6 +8928,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s31_partitioned_parent: {
@@ -8262,6 +8941,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s31_star_kept: {
@@ -8276,6 +8956,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s31_star_ordinal: {
@@ -8291,6 +8972,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s31_star_rollup: {
@@ -8305,6 +8987,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s31_two_rows_one_column: {
@@ -8317,6 +9000,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s33_domain_ip: {
@@ -8324,48 +9008,104 @@ declare global {
             p: NonNullable<unknown>
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s33_domain_json: {
           Args: {
             j: NonNullable<JsonIn>
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s33_plain_ip: {
           Args: {
             p: unknown | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s33_plain_json: {
           Args: {
             j: JsonIn
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s33_strict_ip: {
           Args: {
             p: NonNullable<unknown>
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s33_strict_json: {
           Args: {
             j: NonNullable<JsonIn>
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s34_domain_amount: {
           Args: {
             a: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s34_plain_null_default: {
           Args: {
             n?: number | null
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s34_strict_mixed: {
           Args: {
@@ -8375,24 +9115,52 @@ declare global {
             d: SupabaseDatabase['public']['Enums']['s34_color']
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s34_strict_null_default: {
           Args: {
             n: number
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s34_strict_open_default: {
           Args: {
             n?: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s34_strict_value_default: {
           Args: {
             n?: number
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s35_case_mixed_types: {
           Args: Record<string, never>
@@ -8405,6 +9173,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s35_star_kept_matched: {
@@ -8418,6 +9187,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s35_star_rollup_matched: {
@@ -8431,6 +9201,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s36_org_plain: {
@@ -8439,6 +9210,13 @@ declare global {
             prefix?: string | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s36_org_tag: {
           Args: {
@@ -8446,6 +9224,13 @@ declare global {
             prefix: string
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s36_org_value: {
           Args: {
@@ -8453,6 +9238,13 @@ declare global {
             prefix?: string
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s36_strict_body: 
           | {
@@ -8460,12 +9252,26 @@ declare global {
               n: number
             }
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               '': JsonIn
             }
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         s37_class_row: {
           Args: Record<string, never>
@@ -8479,6 +9285,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s39_case_mixed_family: {
@@ -8494,6 +9301,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s39_count_bigint_literal: {
@@ -8508,6 +9316,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s39_count_numeric_literal: {
@@ -8522,6 +9331,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s39_star_matched_by_omitted: {
@@ -8535,6 +9345,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s42_case_numeric_vs_bigint: {
@@ -8548,6 +9359,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s42_count_spelled_bigint: {
@@ -8566,6 +9378,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s42_count_spelled_numeric: {
@@ -8582,6 +9395,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s42_grouped_identity_cast: {
@@ -8595,6 +9409,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s42_grouped_other_arithmetic: {
@@ -8608,6 +9423,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s42_grouped_same_spelling: {
@@ -8621,6 +9437,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s42_where_numeric_vs_bigint: {
@@ -8633,6 +9450,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s44_grouped_integer_spelling: {
@@ -8646,6 +9464,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s44_grouped_meaningful_cast: {
@@ -8659,6 +9478,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s44_grouped_other_integer: {
@@ -8672,6 +9492,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s44_star_rollup_identity_cast: {
@@ -8686,6 +9507,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s44_star_rollup_meaningful_cast: {
@@ -8703,6 +9525,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s46_cast_selected_other_item: {
@@ -8717,6 +9540,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s46_cast_selected_over_item: {
@@ -8730,6 +9554,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s46_enum_explicit_identity: {
@@ -8743,6 +9568,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s46_enum_text_of_item: {
@@ -8756,6 +9582,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s46_explicit_scale_change: {
@@ -8770,6 +9597,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s46_grouped_inner_identity_cast: {
@@ -8783,6 +9611,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s46_grouped_inner_meaningful_cast: {
@@ -8796,6 +9625,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s46_identity_selected_over_item: {
@@ -8809,6 +9639,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s46_star_enum_identity: {
@@ -8822,6 +9653,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s46_star_scale_change: {
@@ -8838,6 +9670,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_bare_target_builtin_first: {
@@ -8851,6 +9684,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_bare_target_implicit_builtin: {
@@ -8864,6 +9698,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_bare_target_keyword: {
@@ -8877,6 +9712,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_bare_target_qualified: {
@@ -8890,6 +9726,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_bare_target_shadowed: {
@@ -8903,6 +9740,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_case_every_branch: {
@@ -8916,6 +9754,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_case_one_branch: {
@@ -8929,6 +9768,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_coalesce_disjoint_sets: {
@@ -8942,6 +9782,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_coalesce_grand_total: {
@@ -8955,6 +9796,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_computed_enum_explicit: {
@@ -8968,6 +9810,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_cte_typmod_kept: {
@@ -8981,6 +9824,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_cte_typmod_repeated: {
@@ -8994,6 +9838,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_enum_text_of_item: {
@@ -9007,6 +9852,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_matview_enum_explicit: {
@@ -9020,6 +9866,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_matview_enum_star: {
@@ -9033,6 +9880,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_status_is_online: {
@@ -9040,6 +9888,13 @@ declare global {
             s: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
           Returns: boolean
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s48_typmod_dropped: {
           Args: Record<string, never>
@@ -9053,6 +9908,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_typmod_repeated: {
@@ -9066,6 +9922,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s48_user_cast_of_item: {
@@ -9079,6 +9936,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s50_coalesce_case_over_omitted: {
@@ -9092,6 +9950,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s50_coalesce_conditional_case: {
@@ -9105,6 +9964,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s50_count_kept_by_item: {
@@ -9118,6 +9978,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s50_count_rollup_cast: {
@@ -9131,6 +9992,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s50_dotted_other_domain: {
@@ -9144,6 +10006,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s50_dotted_own_domain: {
@@ -9157,6 +10020,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s50_enum_text_case_without_else: {
@@ -9170,6 +10034,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s50_enum_text_redundant_cast: {
@@ -9183,6 +10048,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s50_private_domain_cast: {
@@ -9196,6 +10062,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s50_private_domain_text: {
@@ -9209,6 +10076,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s50_unknown_target_identity: {
@@ -9222,6 +10090,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s50_values_kept_by_item: {
@@ -9235,6 +10104,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s50_values_rollup_cast: {
@@ -9248,6 +10118,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_array_rank_item: {
@@ -9261,6 +10132,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_array_rank_rollup: {
@@ -9274,6 +10146,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_bare_builtin_target: {
@@ -9287,6 +10160,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_bare_builtin_target_implicit: {
@@ -9300,6 +10174,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_bare_domain_target: {
@@ -9313,6 +10188,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_bare_domain_target_catalog_first: {
@@ -9326,6 +10202,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_bare_domain_target_implicit: {
@@ -9339,6 +10216,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_body_domain_cast: {
@@ -9352,6 +10230,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_coalesce_domain_literal: {
@@ -9365,6 +10244,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_coalesce_join_and_case: {
@@ -9377,6 +10257,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_coalesce_null_and_case: {
@@ -9390,6 +10271,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_coalesce_text_kept: {
@@ -9403,6 +10285,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_coalesce_two_cases: {
@@ -9416,6 +10299,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_coalesce_two_joins: {
@@ -9428,6 +10312,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_null_column_fallback: {
@@ -9441,6 +10326,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_string_agg_bytea: {
@@ -9454,6 +10340,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_string_agg_text: {
@@ -9467,6 +10354,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_typed_literal_other_item: {
@@ -9480,6 +10368,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_typed_literal_same_item: {
@@ -9493,6 +10382,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_value_column_fallback: {
@@ -9506,6 +10396,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_values_domain_all: {
@@ -9519,6 +10410,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_values_domain_literal: {
@@ -9532,6 +10424,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_values_numeric_kept: {
@@ -9545,6 +10438,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_values_numeric_rollup: {
@@ -9558,6 +10452,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_values_text_kept: {
@@ -9571,6 +10466,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s52_values_text_rollup: {
@@ -9584,6 +10480,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_case_else_text: {
@@ -9597,6 +10494,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_case_else_varchar: {
@@ -9610,6 +10508,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_casts_other_type: {
@@ -9623,6 +10522,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_casts_same_type: {
@@ -9636,6 +10536,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_coalesce_nested_cases: {
@@ -9648,6 +10549,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_coalesce_one_case: {
@@ -9660,6 +10562,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_coalesce_text_first: {
@@ -9673,6 +10576,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_coalesce_varchar_first: {
@@ -9686,6 +10590,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_grouped_conditional_kept: {
@@ -9698,6 +10603,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_grouped_conditional_omitted: {
@@ -9710,6 +10616,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_grouped_conditional_star: {
@@ -9722,6 +10629,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_grouped_conditional_star_kept: {
@@ -9734,6 +10642,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_intersect_null_fallback: {
@@ -9747,6 +10656,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_intersect_value_fallback: {
@@ -9760,6 +10670,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_operand_cast_implicit: {
@@ -9773,6 +10684,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_operand_cast_other_type: {
@@ -9786,6 +10698,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_owned_name_after_schema: {
@@ -9799,6 +10712,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_owned_name_catalog_first: {
@@ -9812,6 +10726,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_owned_name_implicit: {
@@ -9825,6 +10740,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_string_agg_domain_delimiter: {
@@ -9838,6 +10754,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_string_agg_domain_kept: {
@@ -9851,6 +10768,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_union_conditional_cases: {
@@ -9863,6 +10781,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_union_null_arm: {
@@ -9875,6 +10794,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_values_conditional_cases: {
@@ -9887,6 +10807,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_values_null_row: {
@@ -9899,6 +10820,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_values_text_first: {
@@ -9912,6 +10834,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s54_values_varchar_first: {
@@ -9925,6 +10848,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_arith_other_result: {
@@ -9938,6 +10862,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_arith_same_result: {
@@ -9951,6 +10876,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_array_agg_domain: {
@@ -9964,6 +10890,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_array_agg_domain_base: {
@@ -9977,6 +10904,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_array_name_of_void: {
@@ -9990,6 +10918,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_array_name_owned: {
@@ -10003,6 +10932,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_array_other_type: {
@@ -10016,6 +10946,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_array_two_spellings: {
@@ -10029,6 +10960,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_function_other_hop: {
@@ -10042,6 +10974,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_function_stacked_cast: {
@@ -10055,6 +10988,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_case: {
@@ -10067,6 +11001,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_cast: {
@@ -10079,6 +11014,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_cast_empty_set: {
@@ -10091,6 +11027,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_complementary_third: {
@@ -10103,6 +11040,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_complementary_third_star: {
@@ -10115,6 +11053,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_disjoint_sets: {
@@ -10127,6 +11066,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_empty_set: {
@@ -10139,6 +11079,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_left_join_matched: {
@@ -10151,6 +11092,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_left_join_matched_count: {
@@ -10163,6 +11105,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_left_join_matched_lone: {
@@ -10175,6 +11118,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_nested_coalesce: {
@@ -10187,6 +11131,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_operator: {
@@ -10199,6 +11144,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_self_join: {
@@ -10211,6 +11157,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_grouped_union: {
@@ -10223,6 +11170,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_intersect_always_null: {
@@ -10235,6 +11183,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_intersect_conditional_arms: {
@@ -10247,6 +11196,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_pg_prefixed_domain: {
@@ -10260,6 +11210,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_pg_prefixed_domain_rollup: {
@@ -10273,6 +11224,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_string_agg_builtin_bytea: {
@@ -10286,6 +11238,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_string_agg_text: {
@@ -10299,6 +11252,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s57_string_agg_user_bytea: {
@@ -10312,6 +11266,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_array_agg_domain_array_name: {
@@ -10325,6 +11280,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_array_agg_other_domain_array: {
@@ -10338,6 +11294,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_case_disjoint_sets: {
@@ -10350,6 +11307,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_case_other_result: {
@@ -10363,6 +11321,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_case_over_rollup: {
@@ -10375,6 +11334,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_case_over_rollup_covered: {
@@ -10387,6 +11347,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_coalesce_case_fallback: {
@@ -10399,6 +11360,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_coalesce_null_fallback: {
@@ -10411,6 +11373,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_coalesce_other_result: {
@@ -10424,6 +11387,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_coalesce_same_result: {
@@ -10437,6 +11401,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_flat_coalesce_lone: {
@@ -10449,6 +11414,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_intersect_converting_null: {
@@ -10461,6 +11427,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_intersect_text_null: {
@@ -10473,6 +11440,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_lateral_values_disjoint_sets: {
@@ -10485,6 +11453,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_named_projection_lone: {
@@ -10497,6 +11466,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_named_projection_matched: {
@@ -10509,6 +11479,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_named_projection_unmatched: {
@@ -10521,6 +11492,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_nested_coalesce_covered: {
@@ -10533,6 +11505,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_nested_coalesce_lone: {
@@ -10545,6 +11518,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_union_disjoint_sets: {
@@ -10557,6 +11531,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s59_view_projection_matched: {
@@ -10569,6 +11544,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s61_array_identity_cast: {
@@ -10581,6 +11557,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s61_array_identity_cast_covered: {
@@ -10593,6 +11570,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s61_except_converting_marker: {
@@ -10605,6 +11583,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s61_except_grand_total: {
@@ -10617,6 +11596,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s61_except_grand_total_case: {
@@ -10629,6 +11609,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s61_except_grand_total_remains: {
@@ -10641,6 +11622,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s61_except_matching_marker: {
@@ -10653,6 +11635,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s61_function_cast_path_differs: {
@@ -10666,6 +11649,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s61_function_cast_path_supplied: {
@@ -10679,6 +11663,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s61_intersect_untyped_null: {
@@ -10691,6 +11676,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s61_intersect_untyped_value: {
@@ -10703,6 +11689,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s61_unlisted_array_name: {
@@ -10716,6 +11703,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_case_converted_arm: {
@@ -10728,6 +11716,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_case_key_fallback: {
@@ -10740,6 +11729,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_case_key_kept: {
@@ -10752,6 +11742,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_case_key_kept_star: {
@@ -10764,6 +11755,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_case_key_stored: {
@@ -10776,6 +11768,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_case_same_type_arm: {
@@ -10788,6 +11781,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_coalesce_converted_arm: {
@@ -10800,6 +11794,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_coalesce_same_type_arm: {
@@ -10812,6 +11807,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_join_after_sets_null: {
@@ -10824,6 +11820,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_join_after_sets_value: {
@@ -10836,6 +11833,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_named_keys_kept: {
@@ -10848,6 +11846,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_named_keys_unmatched: {
@@ -10860,6 +11859,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_named_rollup_kept: {
@@ -10872,6 +11872,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_named_rollup_omitted: {
@@ -10884,6 +11885,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_where_none: {
@@ -10896,6 +11898,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_where_status_case: {
@@ -10908,6 +11911,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_where_status_coalesce: {
@@ -10920,6 +11924,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s62_where_status_null: {
@@ -10932,6 +11937,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_case_else_after_filter: {
@@ -10944,6 +11950,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_case_null_converted: {
@@ -10956,6 +11963,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_coalesce_null_converted: {
@@ -10968,6 +11976,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_coalesce_over_omitted: {
@@ -10980,6 +11989,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_except_removes_total: {
@@ -10992,6 +12002,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_filter_on_grouping: {
@@ -11004,6 +12015,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_having_over_sets: {
@@ -11016,6 +12028,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_join_over_sets_filter: {
@@ -11028,6 +12041,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_named_rollup_set_filter: {
@@ -11040,6 +12054,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_omitted_item: {
@@ -11052,6 +12067,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_omitted_item_cast: {
@@ -11064,6 +12080,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_omitted_item_operator: {
@@ -11076,6 +12093,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_typmod_identity_double: {
@@ -11089,6 +12107,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_typmod_identity_single: {
@@ -11102,6 +12121,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_union_three_arms: {
@@ -11114,6 +12134,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s64_using_mixed_type: {
@@ -11126,6 +12147,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_coalesce_array_elements: {
@@ -11138,6 +12160,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_exists_filter_over_sets: {
@@ -11150,6 +12173,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_having_above_grouping: {
@@ -11162,6 +12186,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_int_to_bit_same_tree: {
@@ -11175,6 +12200,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_int_to_bit_typmod: {
@@ -11188,6 +12214,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_join_null_in_operator: {
@@ -11200,6 +12227,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_lateral_projection: {
@@ -11212,6 +12240,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_order_by_over_sets: {
@@ -11224,6 +12253,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_outer_join_on_grouping: {
@@ -11236,6 +12266,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_output_converted_null: {
@@ -11248,6 +12279,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_projection_two_origins: {
@@ -11260,6 +12292,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_textual_three_arms: {
@@ -11272,6 +12305,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_union_arm_over_sets: {
@@ -11284,6 +12318,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_union_literal_domain: {
@@ -11297,6 +12332,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_union_literal_domain_same_tree: {
@@ -11310,6 +12346,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_using_converted_filter: {
@@ -11322,6 +12359,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_using_join_on_grouping: {
@@ -11334,6 +12372,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_using_unchanged_side: {
@@ -11346,6 +12385,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s66_values_converted_null: {
@@ -11358,6 +12398,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s67_srf_projection_over_sets: {
@@ -11371,6 +12412,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_call_case_to_marker: {
@@ -11383,6 +12425,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_call_case_to_status: {
@@ -11395,6 +12438,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_case_param_to_status: {
@@ -11409,6 +12453,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_case_under_rollup: {
@@ -11422,6 +12467,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_plain_case_without_else: {
@@ -11435,6 +12481,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_plain_group_by: {
@@ -11448,6 +12495,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_rollup_not_null: {
@@ -11461,6 +12509,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_single_set: {
@@ -11474,6 +12523,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_union_array_widening: {
@@ -11486,6 +12536,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_union_settled_literal: {
@@ -11498,6 +12549,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_using_converted_marker: {
@@ -11510,6 +12562,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_using_same_type_marker: {
@@ -11522,6 +12575,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_values_null_and_int_param: {
@@ -11536,6 +12590,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s68_values_null_and_user_params: {
@@ -11550,6 +12605,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s69_case_to_statuses: {
@@ -11562,6 +12618,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s69_case_to_varbits: {
@@ -11574,6 +12631,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s69_except_array_marker: {
@@ -11586,6 +12644,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s69_except_array_marker_same_type: {
@@ -11598,6 +12657,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s69_except_real_param: {
@@ -11614,6 +12674,7 @@ declare global {
             to: 's69_notes'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s69_except_same_type: {
@@ -11628,6 +12689,7 @@ declare global {
             to: 's69_notes'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s69_except_unread_arm: {
@@ -11642,6 +12704,7 @@ declare global {
             to: 's69_notes'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s69_union_array_widening_non_null: {
@@ -11654,6 +12717,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s69_union_user_types: {
@@ -11666,6 +12730,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s69_using_converted_rid: {
@@ -11678,6 +12743,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s69_values_user_types: {
@@ -11690,6 +12756,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_boxed_name: {
@@ -11700,6 +12767,7 @@ declare global {
             to: 'out_domain_users'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_boxed_row: {
@@ -11710,6 +12778,7 @@ declare global {
             to: 'out_domain_users'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_boxed_status: {
@@ -11720,6 +12789,7 @@ declare global {
             to: 's70_box'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_count_for: {
@@ -11727,12 +12797,26 @@ declare global {
             n: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_count_ordered: {
           Args: {
             n: number | null
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_except_recovered_marker: {
           Args: Record<string, never>
@@ -11744,6 +12828,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_except_recovered_rid: {
@@ -11756,6 +12841,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_except_user_cast_marker: {
@@ -11768,6 +12854,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_int_for: {
@@ -11775,6 +12862,13 @@ declare global {
             n: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_plain_boxed_status: {
           Args: Record<string, never>
@@ -11786,6 +12880,7 @@ declare global {
             to: 's70_plain_box'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_read_case: {
@@ -11799,6 +12894,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_read_coalesce: {
@@ -11812,6 +12908,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_read_except: {
@@ -11824,6 +12921,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_read_except_same: {
@@ -11836,6 +12934,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_read_intersect: {
@@ -11848,6 +12947,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_read_intersect_same: {
@@ -11860,6 +12960,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_read_statuses: {
@@ -11872,6 +12973,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_read_statuses_same: {
@@ -11884,6 +12986,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_read_using: {
@@ -11896,6 +12999,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_read_using_same: {
@@ -11908,6 +13012,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_read_values: {
@@ -11921,6 +13026,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_rows_of_composite: {
@@ -11934,6 +13040,7 @@ declare global {
             to: 'out_domain_users'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s70_status_for: {
@@ -11941,30 +13048,65 @@ declare global {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_status_for_distinct: {
           Args: {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_status_ordered: {
           Args: {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_status_windowed: {
           Args: {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_status_windowed_plain: {
           Args: {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_table_of_composite: {
           Args: Record<string, never>
@@ -11977,6 +13119,7 @@ declare global {
             to: 'out_domain_users'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_bool_and_converted: {
@@ -11990,6 +13133,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_bool_and_plain: {
@@ -12003,6 +13147,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_case_box: {
@@ -12013,6 +13158,7 @@ declare global {
             to: 'out_domain_users'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_case_implicit: {
@@ -12020,12 +13166,26 @@ declare global {
             flag: boolean | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s71_case_same: {
           Args: {
             flag: boolean | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s71_cast_after_join: {
           Args: Record<string, never>
@@ -12038,6 +13198,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_cast_after_join_all: {
@@ -12051,6 +13212,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_cast_after_join_subquery: {
@@ -12064,6 +13226,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_cast_may_null: {
@@ -12077,6 +13240,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_cast_may_null_finite: {
@@ -12090,6 +13254,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_coalesce_implicit: {
@@ -12097,12 +13262,26 @@ declare global {
             p: SupabaseDatabase['public']['Enums']['s70_dst'] | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s71_coalesce_same: {
           Args: {
             p: SupabaseDatabase['public']['Enums']['s70_dst'] | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s71_except_then_join: {
           Args: Record<string, never>
@@ -12114,6 +13293,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_except_then_join_matched: {
@@ -12126,6 +13306,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_exists_distinct_on_srf: {
@@ -12139,6 +13320,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_exists_plain: {
@@ -12152,6 +13334,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_exists_sorted: {
@@ -12165,6 +13348,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_exists_sorted_by_srf: {
@@ -12178,6 +13362,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_exists_windowed_by_srf: {
@@ -12191,6 +13376,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_label: {
@@ -12201,6 +13387,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_label_of_composite: {
@@ -12214,6 +13401,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_null_box: {
@@ -12224,6 +13412,7 @@ declare global {
             to: 'out_domain_users'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_null_domain_box: {
@@ -12234,6 +13423,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_string_agg_converted: {
@@ -12247,6 +13437,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_string_agg_plain: {
@@ -12260,6 +13451,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_using_both_non_null: {
@@ -12273,6 +13465,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_using_left_null: {
@@ -12286,6 +13479,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s71_using_right_null: {
@@ -12299,6 +13493,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_coalesce_complementary: {
@@ -12309,6 +13504,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_coalesce_complementary_arms: {
@@ -12319,6 +13515,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_coalesce_same_arm: {
@@ -12329,6 +13526,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_coalesce_same_row: {
@@ -12339,6 +13537,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_except_then_join_all: {
@@ -12351,6 +13550,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_except_then_join_filtered: {
@@ -12363,6 +13563,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_exists_sorted_by_builtin: {
@@ -12376,6 +13577,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_exists_sorted_by_operator: {
@@ -12389,6 +13591,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_lateral_whole_row: {
@@ -12399,6 +13602,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_name: {
@@ -12409,6 +13613,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_near: {
@@ -12419,6 +13624,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_null_users: {
@@ -12432,6 +13638,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_plain_whole_row_all: {
@@ -12442,6 +13649,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_plain_whole_row_matched: {
@@ -12452,6 +13660,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         s72_status_for_builtin: {
@@ -12459,12 +13668,26 @@ declare global {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s72_status_for_operator: {
           Args: {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s72_value_users: {
           Args: Record<string, never>
@@ -12477,6 +13700,284 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s73_child_labels: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s73_distinct_builtin: {
+          Args: Record<string, never>
+          Returns: {
+            differs: boolean
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s73_distinct_user_equality: {
+          Args: Record<string, never>
+          Returns: {
+            differs: boolean
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s73_required_child_labels: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s73_scalar_first_null: {
+          Args: Record<string, never>
+          Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s73_scalar_first_row: {
+          Args: Record<string, never>
+          Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s73_table_all_rows: {
+          Args: Record<string, never>
+          Returns: {
+            x: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s74_boxed_item_null: {
+          Args: Record<string, never>
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }
+        }
+        s74_boxed_item_value: {
+          Args: Record<string, never>
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }
+        }
+        s74_boxed_items: {
+          Args: Record<string, never>
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's74_item'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s74_chain_near: {
+          Args: Record<string, never>
+          Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s74_chain_null: {
+          Args: Record<string, never>
+          Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s74_chain_set: {
+          Args: Record<string, never>
+          Returns: (string | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s74_chain_table: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+            tag: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s74_chain_table_near: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+            tag: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s74_chain_value: {
+          Args: Record<string, never>
+          Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s74_deep_far: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s74_deep_near: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s74_deep_null: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s74_deep_set: {
+          Args: Record<string, never>
+          Returns: string[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s74_deep_short: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s74_owner_first_item: {
+          Args: {
+            o: { id: number | null; label: string | null } | null
+          }
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }
+        }
+        s74_owner_items: {
+          Args: {
+            o: { id: number | null; label: string | null } | null
+          }
+          Returns: {
+            id: number
+            owner_id: number
+            tag: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's74_item'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s74_owner_nulls: {
+          Args: {
+            o: { id: number | null; label: string | null } | null
+          }
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's74_item'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
           }
         }
         set_users_offline: {
@@ -12489,6 +13990,7 @@ declare global {
             to: 'users'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         single_unnamed_out: {
@@ -12503,6 +14005,13 @@ declare global {
             offset_by?: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         ten_default_args: {
           Args: {
@@ -12519,6 +14028,13 @@ declare global {
             d9?: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         unnamed_out: {
           Args: {
@@ -12537,6 +14053,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: false
+            isScalar: true
           }
         }
         user_statuses_online_set: {
@@ -12547,6 +14064,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: true
           }
         }
         users_payload_and_name: {
@@ -12560,6 +14078,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         void_func: {

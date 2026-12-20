@@ -14,6 +14,19 @@ type _22a = Expect<
   >
 >
 
+// ... also when the filter names the embeds by their relations and the select aliases the enclosing one: the enclosing
+// embed is found from the operand's resolved path, not from the string the filter wrote
+const nnAliased = supabase
+  .from('messages')
+  .select('id, c:channels(id, channel_details(id))')
+  .not('channels.channel_details', 'is', null)
+type _22aa = Expect<
+  Equal<
+    Data<typeof nnAliased>,
+    { id: number; c: { id: number; channel_details: { id: number } } | null }[]
+  >
+>
+
 // a column of the nested embed widens the nested embed (nearest left-joined to-one)
 const col = supabase
   .from('messages')
@@ -108,3 +121,33 @@ type _22i = Expect<
     }[]
   >
 >
+
+// a select that follows a filter on an embed replaces the embeds the filter was made under: the filter still applies to
+// the one the final select has under that name, which the facts of the first cannot say, so every embed it could remove
+// stays nullable
+const reselected = supabase
+  .from('messages')
+  .select('id, a:channels(id)')
+  .eq('channels.id', -1)
+  .select('id, b:channels(id)')
+type _22j = Expect<Equal<Data<typeof reselected>, { id: number; b: { id: number } | null }[]>>
+// ... as does a `referencedTable` option, and a filter that widens through an embed
+const reselectedRef = supabase
+  .from('messages')
+  .select('id, a:channels(id)')
+  .limit(0, { referencedTable: 'channels' })
+  .select('id, b:channels(id)')
+type _22k = Expect<Equal<Data<typeof reselectedRef>, { id: number; b: { id: number } | null }[]>>
+// the facts of root columns do not name an embed, and survive it
+const reselectedRoot = supabase
+  .from('messages')
+  .select('id, a:channels(id)')
+  .eq('id', 1)
+  .select('id, b:channels(id)')
+type _22l = Expect<Equal<Data<typeof reselectedRoot>, { id: number; b: { id: number } }[]>>
+// a plain select after a select changes nothing
+const reselectedPlain = supabase
+  .from('messages')
+  .select('id, a:channels(id)')
+  .select('id, b:channels(id)')
+type _22m = Expect<Equal<Data<typeof reselectedPlain>, { id: number; b: { id: number } }[]>>

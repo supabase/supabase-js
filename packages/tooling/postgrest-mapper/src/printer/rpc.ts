@@ -8,6 +8,7 @@ import {
   leavesOutNullDefault,
   resultRowType,
   routineOfCall,
+  type CallRange,
   type CallSignature,
   type RoutineDescriptor,
   type ValueResult,
@@ -15,6 +16,7 @@ import {
 import type { SelectsContext } from './selects-context'
 import {
   EntryError,
+  SET_FUNCTION_REASON,
   columnKeyOf,
   derivedType,
   operandValueOf,
@@ -61,6 +63,17 @@ export interface RpcCall {
   signature?: CallSignature
   /** The plan of the same call with select `*`, where `source` comes from. Not needed for a `*` entry */
   star?: CallOutcome | undefined
+}
+
+/**
+ * A range of the key sets of an entry's calls (`CallRange`) by one method, and the call of a key set of it the planner
+ * dispatched to its overload, which answers for every key set of the range. `undefined`: none did, so the range answers
+ * opaquely (`dynamic: true`, an unknown result that is never rejected).
+ */
+export interface RpcRange {
+  range: CallRange
+  method: RpcMethod
+  call: RpcCall | undefined
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -111,11 +124,13 @@ interface DispatchedCall {
 }
 
 /**
- * The calls in the order the consumer's dispatch reads them (`PickCall`, then `PickSig`): the named key sets, then the
- * calls of a signature, which answer for every key set between their required and allowed keys. Those are the ends of
- * a function's only overload, planned alone: they stand as one call per method when their answers agree (an unnamed
- * json or jsonb parameter of a POST takes any key set, so it allows `string`), and stay the key sets they are when not.
- * Each is the members that tell the call apart (`allowed`, or `keys`, and `method`), then the answer.
+ * The calls in a stable order: the named key sets, then the calls of a signature, which answer for every key set
+ * between their required and allowed keys. The consumer tests each call on its own (`PickCall`, `PickSig`; at most one
+ * matches, as there is one call per key set and method and one signature per method), so the order decides nothing and
+ * the number of calls is no limit. Those are the ends of a function's only overload, planned alone: they stand as one
+ * call per method when their answers agree (an unnamed json or jsonb parameter of a POST takes any key set, so it allows
+ * `string`), and stay the key sets they are when not. Each is the members that tell the call apart (`allowed`, or
+ * `keys`, and `method`), then the answer.
  */
 function dispatchOrder(calls: readonly PrintedCall[]): DispatchedCall[] {
   const named: PrintedCall[] = []
@@ -219,9 +234,26 @@ function callMembers(
     if (!routine || routine.result.kind === 'table') {
       throw new CallError('the planner did not say which function overload the call is')
     }
+    const form = plan.form === 'single-scalar' ? "'single-scalar'" : "'rows'"
+    // Only `*` is the scalar the function returns. Any other select item (the planner has no columns to resolve it
+    // against) may change its value (`pgrst_scalar:pgrst_scalar->>missing` is NULL), its name, and so the wire shape
+    // of `single()`: it is printed `unknown`, which also drops the declared result and the proven non-null. Precision
+    // loss, as for a dynamic select. A set of scalars keeps its marker with `one: unknown`: the row `single()` answers is
+    // unproven too, which a cast of the element (`cast<number>().single()`) does not prove.
+    if (select !== '*') {
+      return [
+        `form: ${form}`,
+        'row: unknown',
+        ...(plan.form === 'setof-scalar' ? ['scalar: true', 'one: unknown'] : []),
+        'source: never',
+      ]
+    }
+    // `scalar`: a set of scalars. The singular handler of PostgREST unwraps its `pgrst_scalar` column for one scalar
+    // only, so `single()` answers the set's one row as `{ pgrst_scalar: value }`
     return [
-      `form: ${plan.form === 'single-scalar' ? "'single-scalar'" : "'rows'"}`,
+      `form: ${form}`,
       `row: ${scalarRow(context, routine, routine.result, keys)}`,
+      ...(plan.form === 'setof-scalar' ? ['scalar: true'] : []),
       'source: never',
     ]
   }
@@ -272,6 +304,26 @@ function callMembers(
   return members
 }
 
+/**
+ * Why the SDK cannot call `routine` with the method of `call`, when it cannot: a VARIADIC argument or a body is POST
+ * only, whatever the volatility (`RoutineDescriptor.methods`). It holds whatever the planner said of the result, so a
+ * range no plan reached keeps it (`opaqueTail`).
+ */
+function methodRefusal(
+  routine: RoutineDescriptor | undefined,
+  call: Pick<RpcCall, 'keys' | 'method'>
+): string | undefined {
+  // except that a GET or HEAD without a key matches PostgREST's empty key set before its POST-only body fallback, and
+  // calls an unnamed body parameter that has a default value with an empty JSONB argument (`REST/Plan.hs`)
+  const emptyRead =
+    call.keys.length === 0 &&
+    routine?.transport.body != null &&
+    routine.args[0]?.hasDefault === true
+  return routine && !emptyRead && !routine.methods.includes(call.method)
+    ? `${routine.signature.id} cannot be called with ${call.method}`
+    : undefined
+}
+
 /** The members after the key set of a call: its answer, or why it has none. */
 function tailOf(
   context: SelectsContext,
@@ -280,6 +332,8 @@ function tailOf(
 ): { tail: string[]; applied: Application[] } {
   const outcome = call.outcome
   if ('error' in outcome) return { tail: [`error: ${quoteDouble(outcome.error)}`], applied: [] }
+  const refused = methodRefusal(routineOfCall(context.routines, outcome.plan), call)
+  if (refused) return { tail: [`error: ${quoteDouble(refused)}`], applied: [] }
   try {
     const { value, applied } = context.overrides.capture(() =>
       callMembers(context, select, outcome.plan, call.star, call.signature ? undefined : call.keys)
@@ -299,12 +353,46 @@ function tailOf(
 }
 
 /**
+ * The answer of a range no planned key set reached: opaque (`dynamic: true`, an unknown result that is never rejected),
+ * but for the method its overload cannot be called with, which does not depend on the result.
+ */
+function opaqueTail(
+  { range, method }: RpcRange,
+  context: SelectsContext
+): ReturnType<typeof tailOf> {
+  const routine = [...context.routines.values()]
+    .flat()
+    .find((r) => r.signature.id === range.overload)
+  const refused = methodRefusal(routine, { keys: range.lo, method })
+  return { tail: [refused ? `error: ${quoteDouble(refused)}` : 'dynamic: true'], applied: [] }
+}
+
+/**
  * Records what the declarations changed in the calls the dispatch lists, each in the call it is in: the calls it drops
  * (the key sets a body call answers for, the signature calls that collapse into one) are not in the output.
  */
 function recordCalls(context: SelectsContext, calls: readonly DispatchedCall[]): void {
   for (const call of calls)
     context.overrides.record(call.applied, [], `calls[${call.head.join('; ')}]`)
+}
+
+/**
+ * The members that tell a range apart: the ends of its key sets, the method, the overload (two ranges a key set lies in
+ * that name different overloads are an ambiguous call) and whether it is the body fallback, which the consumer tries
+ * after the overloads that take a key set by its names (`PickAll`). The answer follows
+ */
+const rangeHead = ({ range, method }: Pick<RpcRange, 'range' | 'method'>): string[] => [
+  `range: [${keysType(range.lo)}, ${keysType(range.hi)}]`,
+  `method: ${quote(method)}`,
+  `overload: ${quote(range.overload)}`,
+  ...(range.bodyFallback ? ['bodyFallback: true'] : []),
+]
+
+/** Ranges in a stable order, after the calls of key sets (the consumer tries a key set's own call first) */
+const byHead = (a: { head: string[] }, b: { head: string[] }): number => {
+  const x = a.head.join('; ')
+  const y = b.head.join('; ')
+  return x < y ? -1 : x > y ? 1 : 0
 }
 
 function printBlock(call: { head: string[]; tail: string[] }): string {
@@ -315,21 +403,32 @@ function printBlock(call: { head: string[]; tail: string[] }): string {
 /**
  * The `SupabaseSelects` entry of an RPC chain with select `select` (`{ calls }`, design v5 §5.2): one call per
  * (key set, method) the project sends, or per method for a function with one overload, in a stable order. For a `*` select the call carries `source`; for a projected
- * one also its own `sources` and `embeds`. `undefined` without calls.
+ * one also its own `sources` and `embeds`. Then one per range (`RpcRange`), answered as its call is for the range's
+ * smallest key set: a STRICT function that a call leaving out an argument that defaults to NULL may answer NULL for is
+ * typed so when any key set of the range leaves it out (`scalarRow`). `undefined` without calls.
  */
 export function printRpcEntry(
   context: SelectsContext,
   key: string,
   select: string,
-  calls: readonly RpcCall[]
+  calls: readonly RpcCall[],
+  ranges: readonly RpcRange[] = []
 ): RawEntry | undefined {
-  if (calls.length === 0) return undefined
+  if (calls.length === 0 && ranges.length === 0) return undefined
   const blocks = context.overrides.within(
     `select ${key}`,
     () => {
-      const listed = dispatchOrder(
-        calls.map((call) => ({ ...call, ...tailOf(context, select, call) }))
-      )
+      const listed = [
+        ...dispatchOrder(calls.map((call) => ({ ...call, ...tailOf(context, select, call) }))),
+        ...ranges
+          .map((r) => ({
+            head: rangeHead(r),
+            ...(r.call
+              ? tailOf(context, select, { ...r.call, keys: r.range.lo })
+              : opaqueTail(r, context)),
+          }))
+          .sort(byHead),
+      ]
       recordCalls(context, listed)
       return listed.map(printBlock)
     },
@@ -357,12 +456,21 @@ export type OperandInput =
         outcome: CallOutcome
         signature?: CallSignature
       }[]
+      /** The ranges of the calls (`RpcRange`), each with the outcome of its call; `undefined` answers opaquely */
+      ranges?: readonly { range: CallRange; method: RpcMethod; outcome: CallOutcome | undefined }[]
       order?: true
     }
 
 type OperandType =
-  | { type: string; embed?: string[]; kind?: 'embed'; expr?: string; jnull?: string }
-  | { ok: true }
+  | {
+      type: string
+      embed?: string[]
+      kind?: 'embed'
+      expr?: string
+      jnull?: string
+      removes?: true
+    }
+  | { ok: true; removes?: true }
   | { error: string }
 
 /** The columns every table has and PostgREST's catalog doesn't list. */
@@ -374,12 +482,6 @@ const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
   'cmax',
   'tableoid',
 ])
-/**
- * The planner's reason for a computed field that is a set-returning function (`baseExpr` in `ResultShape.hs`):
- * `function <schema>.<name> returns a set`, the name as stored, so it may hold spaces.
- */
-const SET_FUNCTION_REASON = /^function .+ returns a set$/s
-
 /**
  * The type a filter on `operand` compares against, from the planner's `filters` of the `is.null` request. `what` names
  * the use of the column in a failure.
@@ -404,7 +506,16 @@ function operandTypeOf(
       prov.reason === 'the function returns a scalar' ||
       SYSTEM_COLUMNS.has(filter.column) ||
       (what === 'order column' && SET_FUNCTION_REASON.test(prov.reason))
-    if (unknowable) return { type: 'unknown', ...embed }
+    // an order by a computed field that returns a set (or may: the catalog does not tell) removes the row of the embed it
+    // orders when the set is empty, which a consumer has to know to keep that embed nullable (the order of the root
+    // removes no embed)
+    const removes =
+      what === 'order column' &&
+      filter.embed.length > 0 &&
+      (SET_FUNCTION_REASON.test(prov.reason) ||
+        plan.degraded.some((d) => d.startsWith('computed-field:')))
+    if (unknowable)
+      return { type: 'unknown', ...embed, ...(removes ? { removes: true as const } : {}) }
     return { error: `unresolved ${what} \`${operand}\`: ${prov.reason}` }
   }
   // what a select of the column returns, without its NULL: through the traces and the declarations of the column or of
@@ -443,19 +554,42 @@ function operandTypeOf(
     : { type, ...expr, jnull: jsonNullType(context.importFrom, ofType, filter.jsonPath) }
 }
 
+/**
+ * Whether the `is.null` probe of an order operand resolved it to a column that removes no row: the one filter of the
+ * request is on a plain column (or a system column) and the operand is one term. The order of an embed is validated by
+ * that probe alone, and an order term that is a set-returning computed field removes the row of its embed when the
+ * set is empty. Where the probe is absent (an operand named like a query parameter, a related order), resolves an
+ * embed (a function that is also a computed relationship, `get_user_messages(id)` next to the order by it) or
+ * cannot establish every term (`a,b` is one filter on a name that is no column), the order may be that function.
+ * Precision loss, on purpose: a related order (`channels(id)`) and a system column it cannot tell are not told apart
+ * from a function here, and the embed they order stays nullable.
+ */
+function probeEstablishesOrder(plan: CallPlan, operand: string): boolean {
+  const filter = plan.filters[0]
+  if (!filter || filter.kind === 'embed' || operand.includes(',')) return false
+  return filter.provenance.kind !== 'unresolved'
+}
+
 function operandOutcome(
   context: SelectsContext,
   operand: string,
   outcome: CallOutcome,
-  order: boolean
+  order: boolean,
+  embedOrder: boolean
 ): OperandType {
   if ('error' in outcome) return { error: outcome.error }
   const { value: typed, applied } = context.overrides.capture(() =>
     operandTypeOf(context, outcome.plan, operand, order ? 'order column' : 'filter')
   )
   // an order column is accepted or not: the planner validated it as an order, the filter on it resolved the column.
-  // The type it resolved is not printed, so what a declaration did to it did not reach the output
-  if (order && !('error' in typed)) return { ok: true }
+  // The type it resolved is not printed, so what a declaration did to it did not reach the output. The order of an
+  // embed (`order@` key) removes rows unless the probe established that it orders by plain columns
+  if (order && !('error' in typed)) {
+    const removes =
+      ('removes' in typed && typed.removes === true) ||
+      (embedOrder && !probeEstablishesOrder(outcome.plan, operand))
+    return removes ? { ok: true, removes: true } : { ok: true }
+  }
   context.overrides.record(applied)
   return typed
 }
@@ -464,7 +598,7 @@ const operandMembers = (t: OperandType): string[] =>
   'error' in t
     ? [`error: ${quoteDouble(t.error)}`]
     : 'ok' in t
-      ? ['ok: true']
+      ? ['ok: true', ...(t.removes ? ['removes: true'] : [])]
       : [
           `type: ${t.type}`,
           ...(t.embed ? [`embed: ${tuple(t.embed)}`] : []),
@@ -475,8 +609,8 @@ const operandMembers = (t: OperandType): string[] =>
 
 /**
  * `interface SupabaseOperands { ... }`, indented for `declare global { ... }`, entries sorted by key (the first of a
- * key repeated wins). A relation's entry is `{ type, embed?, kind? }` (`kind: 'embed'` when the filter tests an embed itself) or `{ error }`, `{ ok: true }` or `{ error }` for an
- * `.order()` column (the key starts with `order|`); an RPC's is `{ calls }` matched by the same dispatch as the call.
+ * key repeated wins). A relation's entry is `{ type, embed?, kind? }` (`kind: 'embed'` when the filter tests an embed itself) or `{ error }`, `{ ok: true }` (`{ ok: true; removes: true }` for the order of an embed unless its probe resolved a plain column: a computed field that returns a set removes the row of the embed it orders when its set is empty) or `{ error }` for an
+ * `.order()` column (the key starts with `order|` or `order@`); an RPC's is `{ calls }` matched by the same dispatch as the call.
  * Empty without entries.
  */
 export function printOperands(context: SelectsContext, entries: readonly OperandInput[]): string {
@@ -486,7 +620,7 @@ export function printOperands(context: SelectsContext, entries: readonly Operand
   for (const entry of sorted) {
     if (seen.has(entry.key)) continue
     seen.add(entry.key)
-    if ('calls' in entry && entry.calls.length === 0) continue
+    if ('calls' in entry && entry.calls.length === 0 && !entry.ranges?.length) continue
     blocks.push(
       context.overrides.within(`operand ${entry.key}`, () => printOperand(context, entry))
     )
@@ -497,20 +631,46 @@ export function printOperands(context: SelectsContext, entries: readonly Operand
 
 function printOperand(context: SelectsContext, entry: OperandInput): string {
   if ('calls' in entry) {
-    const listed = dispatchOrder(
-      entry.calls.map((call) => {
-        const { value, applied } = context.overrides.capture(() =>
-          operandMembers(operandOutcome(context, entry.operand, call.outcome, entry.order === true))
+    const members = (outcome: CallOutcome) =>
+      context.overrides.capture(() =>
+        operandMembers(
+          operandOutcome(
+            context,
+            entry.operand,
+            outcome,
+            entry.order === true,
+            entry.key.startsWith('order@')
+          )
         )
-        return { ...call, tail: value, applied }
-      })
-    )
+      )
+    const listed = [
+      ...dispatchOrder(
+        entry.calls.map((call) => {
+          const { value, applied } = members(call.outcome)
+          return { ...call, tail: value, applied }
+        })
+      ),
+      ...(entry.ranges ?? [])
+        .map((r) => {
+          const { value, applied } = r.outcome
+            ? members(r.outcome)
+            : { value: ['dynamic: true'], applied: [] }
+          return { head: rangeHead(r), tail: value, applied }
+        })
+        .sort(byHead),
+    ]
     recordCalls(context, listed)
     const lines = listed.map((call) => `        { ${[...call.head, ...call.tail].join('; ')} },`)
     return `    ${quote(entry.key)}: {\n      calls: [\n${lines.join('\n')}\n      ]\n    }`
   }
   const members = operandMembers(
-    operandOutcome(context, entry.operand, entry.outcome, entry.order === true)
+    operandOutcome(
+      context,
+      entry.operand,
+      entry.outcome,
+      entry.order === true,
+      entry.key.startsWith('order@')
+    )
   )
   return `    ${quote(entry.key)}: { ${members.join('; ')} }`
 }

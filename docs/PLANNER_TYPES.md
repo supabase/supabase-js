@@ -525,8 +525,11 @@ The tracer proves a column non-null only where the database promises it, so some
   several attributes, or for a function of two or more declared columns (`OUT`, `RETURNS TABLE`: PostgreSQL accepts it
   only as a composite or a `record`), is one whole datum: it proves no attribute and gives none a provenance, but a NULL of the whole
   datum, a constant `NULL::row` or one the query makes (where the conversion to the row type keeps it), is the NULL of
-  every attribute, so a declaration that removes it is refused. A single expression in its body is first converted to
-  the whole row type, so a cast function of a user to that type makes every attribute nullable. An aggregate that skips
+  every attribute, so a declaration that removes it is refused where the NULL is established: a datum that is `NULL`
+  whatever the data holds, of a query that returns its row for any data (the guarantee above). Any other NULL of a
+  whole datum (a `CASE`, an outer join or a `VALUES` list that makes it in some rows, a `WHERE`, `LIMIT` or `OFFSET` that may
+  leave it out) is not
+  told, a conservative omission. A single expression in its body is first converted to the whole row type, so a cast function of a user to that type makes every attribute nullable. An aggregate that skips
   NULL inputs, an inner `USING` merge of two types and a `CASE` or `COALESCE` in a raw body read their operands after the
   implicit conversion PostgreSQL applies; an operand that a cast function of a user may convert proves nothing.
 
@@ -547,7 +550,9 @@ type Rows = { id: number; org: { slug: string } }[]
 ```
 
 It stays nullable when the key column comes from the nullable side of a `LEFT JOIN`, the foreign key is `NOT VALID` or
-composite with a nullable column, the view is a materialized view (its stored rows are not traced), or the embed targets
+composite with a nullable column, the key does not compare its columns by the equality of their exact types (it is
+checked by `pg_constraint.conpfeqop`: `varchar`, a domain, `citext` and a `text` column indexed with `bpchar_ops` do not
+qualify, since the join PostgREST writes is not the key's equality there), the view is a materialized view (its stored rows are not traced), or the embed targets
 a view. A write that embeds from a view keeps the `write` reason.
 
 Two limits of that proof hold on purpose:
@@ -639,9 +644,27 @@ that names the key. At runtime the same call returns the error `PGRSTJS01` inste
 
 For a client typed with a `Database` the planner did not describe, the call is read from that `Database`'s `Functions`.
 Generated function metadata carries `SetofOptions` (regenerate types made before it was added): `Returns` alone cannot say
-whether an array is a set of values or the one value of a function that returns an array. A set is an array with a value
-per element, which `.single()` takes one of. Without `SetofOptions` an array `Returns` is read as a set, as in v2. A
-function that returns `void` has `null` as its data. `rpc('fn')` and `rpc('fn', {})` are a type error when every overload
+whether an array is a set of values or the one value of a function that returns an array. `isSetofReturn: false` is one
+value, so an array is that value. A set is an array with an element per row, and its `to` names the table of a set of its
+rows and is `''` for every other set. The generated `SetofOptions` also says what the result is, from the routine's
+descriptor and not from the type of its elements: `isScalar: true` is a set of scalars (a primitive, an array, a `Json`
+value, a record) or, with `isSetofReturn: false`, one scalar (a function that returns `jsonb`, a primitive or an array),
+and `isScalar: false` a set of rows. A declaration of the function's result can give a set of `jsonb` an object type, which
+would read as a row, and a function that returns one `jsonb` document an array or an object type, which would read as rows
+or as a row to project; PostgREST still answers a set's one row as `{ pgrst_scalar: value }` and one scalar as the value
+itself (`null` when a limit removes it), so the marker decides, and the element type decides only for a Database without
+it (`supabase gen types`, or a generator that predates it). One scalar has `SetofOptions` only in the generated form: a
+function that returns one row (a composite type, `OUT` columns) or nothing has none, while a set of rows has it even
+when its type names no table (`RETURNS TABLE`: `isSetofReturn: true`, `isScalar: false`, `to: ''`). An object
+(`RETURNS TABLE`, a composite type) is a row, which `.single()` answers as the plain object. A primitive or an array is a
+scalar: PostgREST unwraps the `pgrst_scalar` column of the singular response for a function that returns one scalar
+only, so the one row of a set of scalars is `{ pgrst_scalar: value }`, which is the data of `.single()`, while `.maybeSingle()` takes the element of the
+list. Without `isScalar`, an element that could be either (`Json`, a record, `unknown`) stays rows: `.single()` is the element
+type, which holds the wrapped object without naming the wrapper. A select that names columns of a call known to answer a scalar (one
+value, one array, a set of scalars) has no column to resolve against and can change the value and its name
+(`pgrst_scalar:pgrst_scalar->>0` of `[1]` answers the text `"1"`), so its data is `unknown`. Without `SetofOptions` an
+array `Returns` is read as a set of rows, as in v2: a set of scalars is then typed as rows, an ambiguity regenerating the
+types removes. A function that returns `void` has `null` as its data. `rpc('fn')` and `rpc('fn', {})` are a type error when every overload
 of the function requires arguments, since PostgREST would pick an overload that takes none.
 
 ## Writes
@@ -666,10 +689,21 @@ row the interception returns: each column's own type, and `null`, except a value
 a to-one embed stays nullable. An `!inner` embed at the root keeps its type: the inner join drops a response row without a
 match. A view whose only `INSTEAD` rule for a statement is conditional refuses that statement (PostgreSQL needs an
 unconditional rule or an `INSTEAD OF` trigger), so the types offer no `Insert` or `Update` for it, and the triggers and rules of the views below it are not consulted for that statement. A view above such a view is not covered: it still gets the statement from PostgreSQL's `pg_relation_is_updatable`, which does not look at conditional rules, and the statement fails at the database (a known limit). `delete()` has no type-level gate: the statement stays callable and PostgreSQL refuses it at run time.
-PostgREST reads the embeds of a write from the physical tables under the snapshot of the write statement, so the one case
-it can miss is an embed of the written relation itself (a self-referential key, or a row the same statement inserts): that
-embed stays nullable (planner reason `write`). The same holds when the embed target or the written relation is a view,
-since the schema cache does not say which tables a view reads. A view that sits below an embed of the write is read like
+PostgREST reads the embeds of a write from the physical tables under the snapshot of the write statement, which cannot see the
+rows the statement writes. An embed of the written relation itself (a self-referential key, or a row the same statement
+inserts) stays nullable (planner reason `write`). So does a to-one embed above an `!inner` descendant that can miss the
+written row, through consecutive `!inner` joins: the inner join drops the row of every embed above the chain, and the
+descendant keeps its own reason (`inner-join`, `array`). A descendant can miss it when it reads the written relation,
+when it is a computed relationship (its function can read any table, whatever relation it returns; only a function that
+returns one composite yields a row whatever it reads, and then only as a leaf: the composite is all NULL when the
+function cannot see what the statement writes, so a computed embed that is not one, or one with an `!inner` child, is
+`write` itself), when it scans a table that has children by ordinary inheritance (a scan returns the rows of its
+children, and the statement may write one), or when it is a many-to-many embed whose junction table is the written one.
+A mutation directed at a table that has such children hides every embed (an update through the parent changes the key a
+child row joins by, which the physical scan of another relation still reads under the old one). These are conservative: an
+update can still find the old row of a relation it changes, and the embed stays nullable where it might be present. The
+same holds when the embed target or the written relation is a view, since the schema cache does not say which tables a
+view reads. A view that sits below an embed of the write is read like
 on a read, and its embeds are traced the same way. A filter or a `referencedTable` option on the embed widens it, as on a
 read. `limit` and `range` widen conservatively: PostgREST v16.8 applies no range to a mutation (`addRanges` skips them),
 but the type does not rely on that.
@@ -756,7 +790,27 @@ export type Overrides = {
 **`.cast<T>()`** replaces the row type of one call and keeps the response shape (array, single row, count). v2's
 `.returns<T>()` and `.overrideTypes<T>()` still work with their v2 meaning, applied on top of the planned result, and
 are deprecated in favour of `.cast<T>()` and `supabase.overrides.ts`. So is v2's type argument on `.single<T>()` and
-`.maybeSingle<T>()`, which now means `.cast<T>().single()`.
+`.maybeSingle<T>()`, which now mean `.cast<T>().single()` and `.cast<T>().maybeSingle()`. For a function that returns a set of scalars `T` is one
+scalar, so `.cast<number>().single()` is `{ pgrst_scalar: number }` as the response is, and `.returns<number[]>()` and
+`.overrideTypes<number[], { merge: false }>()` keep that wrapper until `.single()`. After `.single()` the data is the
+object itself: replacing it takes `T` as it is, with no second wrapper, and the response stays that of a set of scalars, so
+`.single().cast<{ pgrst_scalar: number }>().maybeSingle()` is `number | null`. An element that is an array stays whole
+for `.maybeSingle().returns<User[]>()`. A select of a set of scalars that names a column is unproven, and so is the row
+`.single()` answers: casting its element does not prove that row, which stays `unknown`. A strict select whose columns
+are not a literal (`select(cols: string)`) is the same: its data is `unknown`, and the call stays a set of scalars, so
+`.cast<number>().single()` is still `unknown` and not a bare number. `.maybeSingle()` takes `null` for no row off the
+element, and an element that can itself be `NULL` (a set of `int4` that holds one, a function that returns a nullable
+scalar) keeps it when the replacement admits `null`: `.maybeSingle().returns<number | null>().single()` is
+`{ pgrst_scalar: number | null }`. One value that may be an array (a scalar array, a `jsonb` document) replaced after
+`.maybeSingle()` has its element as the data, which cannot rebuild the value, so a later `.single()` is `unknown`.
+A result that admits arrays and other values (the generated `Json`, a dispatch between a set and one value) contradicts no
+declaration: it is taken as written, with its array alternative whole (`.returns<number[] | number | null>()` keeps
+`number[]`), and a readonly array or `null` is accepted wherever the mutable array is. A known array or one value still
+refuses the other shape. The default `overrideTypes` merge applies only to object rows: an element that is a primitive,
+`null`, an array or a union of those is the declaration's, whole, with its `null`. Replacing the same call twice after
+`.maybeSingle()` states the element again (`.maybeSingle().cast<number[]>().cast<number[]>()` stays `number[] | null`).
+Precision loss: a replacement over a call whose forms differ in cardinality gives `unknown` to a member that is one value
+that may be an array, because the element the declaration states is not the document that member answers with.
 
 ```ts
 const { data } = await supabase

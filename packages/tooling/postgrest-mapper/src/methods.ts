@@ -135,6 +135,8 @@ export const BUILDER_METHODS: ReadonlySet<string> = new Set([
   'abortSignal',
   'returns',
   'overrideTypes',
+  'cast',
+  'retry',
   'throwOnError',
   'setHeader',
   'stripNulls',

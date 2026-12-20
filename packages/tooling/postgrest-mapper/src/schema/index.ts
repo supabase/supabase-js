@@ -4,8 +4,24 @@ export { ExecTimeoutError, SchemaAcquisitionError } from './errors'
 export type { SchemaErrorCode } from './errors'
 export { nodeExec } from './exec'
 export { schemaFingerprint, schemaInputFingerprint } from './fingerprint'
-export { routineOverload, routineOverloads, routineShape } from './routines'
-export type { RoutineArg, RoutineOverload, RoutineShape } from './routines'
+export {
+  routineOutput,
+  routineOverload,
+  routineOverloads,
+  routineTypesOf,
+  UNDESCRIBED_TYPES,
+  presentedFields,
+  wireFieldsOf,
+} from './routines'
+export type {
+  RoutineArg,
+  RoutineBody,
+  RoutineOutput,
+  RoutineOverload,
+  RoutineTypes,
+  RoutineWire,
+  WireField,
+} from './routines'
 export {
   configEnvName,
   containerDbUrl,
@@ -69,6 +85,7 @@ export type {
   SupplementaryColumn,
   SupplementaryEnum,
   SupplementaryName,
+  SupplementaryOperator,
   SupplementarySearchPathFunction,
   SupplementaryCast,
   SupplementaryType,

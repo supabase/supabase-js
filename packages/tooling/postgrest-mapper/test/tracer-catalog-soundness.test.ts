@@ -526,7 +526,11 @@ describe('a cast of a type the tracer cannot read (F6)', () => {
     const traced = await tracer.trace(functionInput('xid8_moods'))
     expect(traced.error).toBeUndefined()
     // the cast is listed with an endpoint of no known type, which stands for the type the SQL spells `pg_catalog.xid8`
-    expect(catalog.functionCasts).toContainEqual({ source: 'xid8', target: 'soundness.mood' })
+    expect(catalog.casts).toContainEqual({
+      source: 'xid8',
+      target: 'soundness.mood',
+      method: 'f',
+    })
     // the value of NULL is `happy`: the column is nullable (the tracer cannot follow the cast), without the NULL the
     // query makes, which a declaration that says it is never NULL is no contradiction of
     expect(traced.columns[0]).toMatchObject({ nullable: true })
@@ -544,7 +548,7 @@ describe('an implicit cast function of a user in the raw body of a CASE and a CO
    */
   const expression = (name: string): TraceInput => ({
     ...functionInput(name),
-    outputTypes: undefined,
+    body: undefined,
   })
 
   it('reads a branch through the conversion to the type of the CASE: the cast function may return NULL', async () => {
@@ -577,7 +581,7 @@ describe('an aggregate that skips NULL inputs over an argument a cast function o
   // hides the verdict of the expression, which a change to the argument check alone would flip
   const expression = (name: string): TraceInput => ({
     ...functionInput(name),
-    outputTypes: undefined,
+    body: undefined,
   })
 
   it('leaves `string_agg` of the converted argument nullable: the cast makes NULL of `no`, and the group has no input', async () => {

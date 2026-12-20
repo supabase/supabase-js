@@ -25,9 +25,11 @@ module Planner.Supplementary
   , aggregateOverloaded
   , findRoutine
   , findFunction
+  , chainLink
   ) where
 
-import Control.Monad (unless)
+import Control.Applicative ((<|>))
+import Control.Monad (mfilter, unless)
 import Data.Aeson (FromJSON (..), withObject, (.!=), (.:), (.:?))
 import qualified Data.Aeson as JSON
 import Data.Aeson.Types (Parser)
@@ -36,6 +38,7 @@ import qualified Data.HashMap.Strict as HM
 import qualified Data.HashMap.Strict.InsOrd as HMI
 import qualified Data.HashSet as HS
 import Data.List (sortOn)
+import Data.Maybe (isNothing)
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -44,7 +47,7 @@ import PostgREST.SchemaCache.Identifiers (QualifiedIdentifier (..))
 import PostgREST.SchemaCache.Routine (Routine (..), RoutineParam (..))
 import PostgREST.SchemaCache.Table (Table (..))
 
-import Planner.PgType (normalizeType, parseTypeName, sameTypeRef)
+import Planner.PgType (domainBases, normalizeType, parseTypeName, sameTypeRef)
 
 data Supplementary = Supplementary
   { suppRelations :: HM.HashMap QualifiedIdentifier [(Text, Int)]
@@ -68,6 +71,13 @@ data Supplementary = Supplementary
   -- schema outside this list may hold a function or a type the catalog does not mention.
   , suppTypes :: HM.HashMap QualifiedIdentifier (Maybe Text)
   -- ^ The user types of those schemas (arrays excluded) with the base type of each domain.
+  , suppOpenDomains :: HS.HashSet QualifiedIdentifier
+  -- ^ The types of @types@ and @referencedTypes@ the dump marks as a domain (@kind@ @d@) without a usable base: a chain
+  -- through one cannot be followed, whatever the maps say of the name.
+  , suppReferenced :: HM.HashMap QualifiedIdentifier (Maybe Text)
+  -- ^ The domains and enums outside those schemas that the types of an exposed relation or function are made of
+  -- (@referencedTypes@, @referencedEnums@), with the base type of each domain. They are read to follow a domain chain
+  -- that leaves the covered schemas, and for nothing else: a type of this map is not on the search path for it.
   , suppArrays :: HM.HashMap QualifiedIdentifier Text
   -- ^ The array types of those schemas, by their own @pg_type@ name (@_name@, or what Postgres made of it when
   -- that name was taken): the 'normalizeType'd element type. A name is never read as an array by its spelling.
@@ -128,6 +138,8 @@ instance FromJSON Supplementary where
     pathFns <- o .:? "searchPathFunctions" .!= []
     schemas <- o .:? "schemas" .!= []
     types <- o .:? "types" .!= []
+    referencedTypes <- o .:? "referencedTypes" .!= []
+    referencedEnums <- o .:? "referencedEnums" .!= []
     casts <- o .:? "casts" :: Parser (Maybe [CastItem])
     aggregates <- o .:? "aggregates" .!= []
     implicitCasts <- o .:? "implicitCasts" :: Parser (Maybe [ImplicitCastItem])
@@ -140,8 +152,13 @@ instance FromJSON Supplementary where
         , suppInheritanceParents = HS.fromList [QualifiedIdentifier s n | NameItem s n <- parents]
         , suppFunctions = fns <> pathFns
         , suppSchemas = schemas
-        , suppTypes = HM.fromList [(QualifiedIdentifier s n, normalizeType <$> base) | TypeItem s n base Nothing <- types]
-        , suppArrays = HM.fromList [(QualifiedIdentifier s n, normalizeType el) | TypeItem s n _ (Just el) <- types]
+        , suppTypes = HM.fromList [(QualifiedIdentifier s n, normalizeType <$> base) | TypeItem s n _ base Nothing <- types]
+        , suppOpenDomains = HS.fromList [QualifiedIdentifier s n | TypeItem s n kind base Nothing <- types <> referencedTypes, kind == Just "d", isNothing base]
+        , suppReferenced =
+            HM.fromList $
+              [(QualifiedIdentifier s n, normalizeType <$> base) | TypeItem s n _ base Nothing <- referencedTypes]
+                <> [(QualifiedIdentifier s n, Nothing) | NameItem s n <- referencedEnums]
+        , suppArrays = HM.fromList [(QualifiedIdentifier s n, normalizeType el) | TypeItem s n _ _ (Just el) <- types]
         , suppAggregates = [Overload s n as d | AggregateItem s n as d <- aggregates]
         , suppImplicitCasts = fmap (\items -> [(normalizeType src, normalizeType tgt) | ImplicitCastItem src tgt <- items]) implicitCasts
         , suppCasts = fmap (\items -> [(normalizeType src, normalizeType tgt, m) | CastItem src tgt m <- items]) casts
@@ -164,10 +181,10 @@ instance FromJSON Composite where
     attrs <- o .: "attributes" >>= traverse (withObject "attribute" (\a -> (,,) <$> a .: "name" <*> a .: "type" <*> (a .: "attnum" :: Parser Int)))
     pure (Composite (QualifiedIdentifier s n) [(an, at) | (an, at, _) <- sortOn (\(_, _, i) -> i) attrs])
 
-data TypeItem = TypeItem Text Text (Maybe Text) (Maybe Text)
+data TypeItem = TypeItem Text Text (Maybe Text) (Maybe Text) (Maybe Text)
 
 instance FromJSON TypeItem where
-  parseJSON = withObject "type" $ \o -> TypeItem <$> o .: "schema" <*> o .: "name" <*> o .:? "base" <*> o .:? "element"
+  parseJSON = withObject "type" $ \o -> TypeItem <$> o .: "schema" <*> o .: "name" <*> o .:? "kind" <*> (mfilter (not . T.null) . fmap T.strip <$> o .:? "base") <*> o .:? "element"
 
 data CastItem = CastItem Text Text Text
 
@@ -281,6 +298,13 @@ covers supp schema = schema == "pg_catalog" || schema `elem` suppSchemas supp
 -- a candidate of an earlier schema beats a plain one of a later schema. The catalog does not carry which argument
 -- is variadic, so a function of one argument that is an array of the row type ('MaybeVariadic') leaves the answer
 -- open when no plain candidate of its schema decides (in one schema a plain candidate beats a variadic one).
+--
+-- Precision loss, on purpose: a function whose first argument is not the row type but one PostgreSQL may still
+-- accept for it leaves the answer open the same way, whatever it would really cost in the ranking of candidates
+-- (@parse_func.c@, @parse_coerce.c@). Those are a polymorphic or @record@ argument (@anyelement@, @anycompatible@,
+-- @record@, ...), and a table that has children by ordinary inheritance: the catalog lists the parents and not their
+-- children, so a function of such a parent may be called for the row of any relation (an array of either is a
+-- candidate when its argument is @VARIADIC@).
 findComputedField :: Supplementary -> [Text] -> QualifiedIdentifier -> Text -> Lookup SuppFunction
 findComputedField supp searchPath (QualifiedIdentifier schema rel) name = go searchPath
   where
@@ -288,16 +312,23 @@ findComputedField supp searchPath (QualifiedIdentifier schema rel) name = go sea
     candidate f = case sfArgTypes f of
       a : extra -> length extra <= sfDefaults f && parseTypeName a == Just relationType
       [] -> False
-    -- one argument, an array of the row type: a candidate when that argument is VARIADIC
+    -- an argument type that is the row type, or one PostgreSQL may call for it (see above)
+    mayTake a = polymorphicType a || maybe False (\t -> t == relationType || isInheritanceParent supp t) (parseTypeName a)
+    -- one argument that is an array of such a type: a candidate when that argument is VARIADIC
     arrayOfRelation f = case sfArgTypes f of
-      [a] -> maybe False ((== Just relationType) . parseTypeName) (T.stripSuffix "[]" a)
+      [a] -> maybe False mayTake (T.stripSuffix "[]" a)
       _ -> False
+    -- not the row type exactly, but a type PostgreSQL may accept for it: a polymorphic or record argument, or the parent
+    -- of an inheritance hierarchy (the other arguments, if any, have defaults)
+    broader f = case sfArgTypes f of
+      a : extra -> length extra <= sfDefaults f && mayTake a
+      [] -> False
     go [] = Absent
     go (s : rest) = case [f | f <- inSchema s, candidate f] of
       [f] -> Found f
       _ : _ -> Ambiguous
       []
-        | any arrayOfRelation (inSchema s) -> MaybeVariadic
+        | any (\f -> arrayOfRelation f || broader f) (inSchema s) -> MaybeVariadic
         | covers supp s -> go rest
         | otherwise -> Uncovered
     inSchema s = [f | f <- suppFunctions supp, sfSchema f == s, sfName f == name]
@@ -320,25 +351,38 @@ aggregateOverloaded supp searchPath name operand =
     candidates =
       [(sfSchema f, sfArgTypes f, sfDefaults f) | f <- suppFunctions supp, sfName f == name]
         <> [(ovSchema a, ovArgTypes a, ovDefaults a) | a <- suppAggregates supp, ovName a == name]
+    -- A type whose domain chain never ends is not resolved: the candidate may apply.
     applies arg = case operand of
       Nothing -> True
-      Just ops -> let ops' = concatMap (baseChain supp) ops in accepts ops' arg || maybe False (accepts ops') (T.stripSuffix "[]" arg)
+      Just ops -> case concat <$> traverse (baseChain supp) ops of
+        Nothing -> True
+        Just ops' -> accepts ops' arg || maybe False (accepts ops') (T.stripSuffix "[]" arg)
     accepts ops arg =
-      polymorphic arg
-        || or [sameTypeRef o t || implicit o t | o <- ops, t <- baseChain supp arg]
+      polymorphicType arg
+        || case baseChain supp arg of
+          Nothing -> True
+          Just ts -> or [sameTypeRef o t || implicit o t | o <- ops, t <- ts]
     implicit o t = case suppImplicitCasts supp of
       Nothing -> True
       Just casts -> or [True | (s, c) <- casts, sameTypeRef s o, sameTypeRef c t]
-    polymorphic t = let u = T.filter (/= '"') t in not (T.any (== '.') u) && ("any" `T.isPrefixOf` u || u == "record")
 
--- | A type and the base types of the domains it is a domain over, nearest first.
-baseChain :: Supplementary -> Text -> [Text]
-baseChain supp = go (8 :: Int)
-  where
-    go 0 t = [t]
-    go n t = t : case parseTypeName t >>= (`HM.lookup` suppTypes supp) of
-      Just (Just base) -> go (n - 1) base
-      _ -> []
+-- | A polymorphic or pseudo type that accepts a row of any relation: @anyelement@, @anycompatible@, @any@, @record@.
+polymorphicType :: Text -> Bool
+polymorphicType t = let u = T.filter (/= '"') t in not (T.any (== '.') u) && ("any" `T.isPrefixOf` u || u == "record")
+
+-- | What the catalog says a type is, to follow a domain chain: 'Nothing' for a type it does not describe, 'Just'
+-- 'Nothing' for one it confirms is no domain, else the type it is a domain over. The types of the covered schemas
+-- are all listed; of the others the catalog describes those an exposed relation or function is made of, which is the
+-- link a chain from a covered domain can leave through.
+chainLink :: Supplementary -> QualifiedIdentifier -> Maybe (Maybe Text)
+chainLink supp qi
+  | qi `HS.member` suppOpenDomains supp = Nothing
+  | otherwise = HM.lookup qi (suppTypes supp) <|> HM.lookup qi (suppReferenced supp)
+
+-- | A type and the base types of the domains it is a domain over, nearest first, however long the chain; 'Nothing'
+-- for a chain that cannot be followed to its end (see 'domainBases').
+baseChain :: Supplementary -> Text -> Maybe [Text]
+baseChain supp t = (t :) <$> domainBases (chainLink supp) t
 
 -- | The catalog entry of a routine of the schema cache: the overload of the same schema and name whose input
 -- argument types are the routine's. A name the catalog lists once matches whatever the spelling of its types.

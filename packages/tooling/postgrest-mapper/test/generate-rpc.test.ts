@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createGenerator, generateDeclarations, type AcquiredSchema } from '../src'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
@@ -122,10 +122,13 @@ declare const query: string | undefined
 
 const w1 = supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n: 1, extra: 2 })
 export type W1 = Expect<Equal<Data<typeof w1>, number>>
-// @ts-expect-error not planned: PostgREST picks the named overload for {n}, which this project never calls
+// the SDK drops the undefined key from the request: the call sends {n}, which the named overload takes, so that key set
+// is planned for it
 const w2 = supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n: 1, extra: undefined })
-// @ts-expect-error not planned: {n} is a key set of this call, whether or not extra is sent
+export type W2 = Expect<Equal<Data<typeof w2>, string>>
+// either key set may be sent: both are planned
 const w3 = supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n: 1, extra: maybe })
+export type W3 = Expect<Equal<Data<typeof w3>, string | number>>
 
 // a default value on the unnamed jsonb parameter does not stop it taking the body
 const w4 = supabase.rpc('polymorphic_function_with_unnamed_jsonb_default', { a: 1 })
@@ -138,9 +141,9 @@ export type W5 = Expect<Equal<Data<typeof w5>, number>>
 const w6 = supabase.rpc('polymorphic_function_with_unnamed_xml', { a: 1 })
 
 // an unnamed text overload with a default takes the empty key set before the jsonb body does: when query is left out
-// the call is not the body's, so it is refused, as the key set {} is not one this project plans
-// @ts-expect-error not planned: {} is a key set of this call, and the text overload takes it
+// the call is the text overload's, so that key set is planned for it as well
 const w7 = supabase.rpc('polymorphic_function_with_unnamed_jsonb_and_text_default', { query })
+export type W7 = Expect<Equal<Data<typeof w7>, string | number>>
 `
 
 // the options object is a mutable const: TypeScript widens its `get` to boolean, so the call is a GET or a POST
@@ -275,7 +278,7 @@ describe('rpc entries and operands of a project', () => {
 
     // the integer and boolean overloads, and a function whose only overload is unnamed non-body, are gone
     expect(text).toMatch(
-      /polymorphic_function_with_different_return: \{\n\s+Args: \{\n\s+'': string\n\s+\}\n\s+Returns: string\n\s+\}\n/
+      /polymorphic_function_with_different_return: \{\n\s+Args: \{\n\s+'': string\n\s+\}\n\s+Returns: string\n\s+SetofOptions: \{[^}]*isScalar: true\n\s+\}\n\s+\}\n/
     )
     expect(text).not.toContain('polymorphic_function_with_unnamed_integer')
     // the callable ones are still there
@@ -283,7 +286,7 @@ describe('rpc entries and operands of a project', () => {
     expect(text).toContain('polymorphic_function_with_unnamed_jsonb: {')
     expect(text).toContain('polymorphic_function_with_unnamed_text: {')
     expect(text).toMatch(
-      /polymorphic_function_with_no_params_or_unnamed: \n\s+\| \{\n\s+Args: Record<string, never>\n\s+Returns: number\n\s+\}\n\s+\| \{\n\s+Args: \{\n\s+'': string\n/
+      /polymorphic_function_with_no_params_or_unnamed: \n\s+\| \{\n\s+Args: Record<string, never>\n\s+Returns: number\n\s+SetofOptions: \{[^}]*\}\n\s+\}\n\s+\| \{\n\s+Args: \{\n\s+'': string\n/
     )
     // a computed field's function (one unnamed row parameter) is not an rpc target
     expect(text).not.toContain('blurb_message: {')
@@ -399,6 +402,47 @@ describe('rpc entries and operands of a project', () => {
     } finally {
       await g2.close()
     }
+  }, 180_000)
+
+  it('traces again an entry that an older generator revision stored, and stores it under the current one', async () => {
+    const p = await project({ 'src/app.ts': APP })
+    const options = { ...p.options, defaultSchema: 'public' }
+    const generate = async () => {
+      const counted = countingDeps()
+      const g = createGenerator(counted.deps)
+      try {
+        const result = await g.generate({
+          configFileName: p.configFileName,
+          options: options as never,
+        })
+        return { result, calls: counted.calls }
+      } finally {
+        await g.close()
+      }
+    }
+    const directory = join(p.dir, 'node_modules', '.cache', 'postgrest-mapper')
+    const read = () => {
+      const file = join(directory, readdirSync(directory)[0]!)
+      return { file, stored: JSON.parse(readFileSync(file, 'utf8')) as { generator: unknown } }
+    }
+
+    const miss = await generate()
+    expect(miss.result.cache).toBe('miss')
+    const current = read().stored.generator
+
+    // the control: the entry as stored is served
+    expect((await generate()).result.cache).toBe('hit')
+
+    // the revision that wrote an entry is part of its validity: another one finds it stale, whatever the number is
+    const { file, stored } = read()
+    const older = typeof current === 'number' ? current - 1 : `${String(current)}-older`
+    writeFileSync(file, JSON.stringify({ ...stored, generator: older }))
+    const retraced = await generate()
+    expect(retraced.result.cache).toBe('miss')
+    expect(retraced.calls.loads).toBeGreaterThan(0)
+    expect(retraced.result.text).toBe(miss.result.text)
+    expect(read().stored.generator).toBe(current)
+    expect((await generate()).result.cache).toBe('hit')
   }, 180_000)
 })
 

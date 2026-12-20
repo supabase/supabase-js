@@ -83,7 +83,11 @@ supabase.from(\`\${T.users}\`).select('status')
     })
     expect(selects).toEqual(['channels|slug', 'messages|id', 'users|status', 'users|username'])
     expect(failures).toEqual([])
-    expect(result.warnings).toEqual([])
+    // an exported object is held (the frozen proof contract): a relation name read out of it is planned as written and
+    // warns, as an rpc name does; an imported primitive const (CH, USER_COLS) is opaque and quiet
+    const held = (line: number): string =>
+      `src/app.ts:${line}:15 escaped-builder: the relation name may differ from what is written: it is read out of an object that something else holds`
+    expect(result.warnings).toEqual([held(5), held(7), held(8)])
   })
 
   it('resolves a template over finitely many values and reports one that has too many', async () => {
@@ -221,6 +225,8 @@ export async function b() {
       'src/app.ts:5:37 speculative-select',
       'src/app.ts:5:37 unconnected-select',
       'src/app.ts:9:10 escaped-builder',
+      // a `let` holds the builder where the scanner does not follow it
+      'src/app.ts:13:12 escaped-builder',
       'src/app.ts:14:19 speculative-select',
       'src/app.ts:14:19 unconnected-select',
     ])
@@ -246,23 +252,27 @@ export async function f(x: boolean) {
     ])
   })
 
-  it('reports a discarded match on an embed, whether its key is a literal or an annotated computed one', async () => {
-    const { failures } = await run({
+  it('reports a discarded match on an embed by a literal key, and warns for a computed one', async () => {
+    const { failures, result } = await run({
       'src/app.ts': `import { supabase } from './client'
 export async function f(column: 'channels.id', x: boolean) {
-  const q = supabase.from('messages').select('id, channels(slug)')
+  const computed = supabase.from('messages').select('id, channels(slug)')
+  const literal = supabase.from('messages').select('id, channels(slug)')
   if (x) {
-    q.match({ [column]: 'a' })
-    q.match({ 'channels.slug': 'a' })
-    q.match({ id: 1 })
+    computed.match({ [column]: 'a' })
+    literal.match({ 'channels.slug': 'a' })
+    literal.match({ id: 1 })
   }
-  await q
+  await computed
+  await literal
 }
 `,
     })
-    expect(failures).toEqual([
-      'src/app.ts:5:7 discarded-widening',
-      'src/app.ts:6:7 discarded-widening',
+    // round 36: a computed key that is not a constant string (even an annotated parameter) is a warning; it sits on
+    // its own request, because a warned request gets no discarded-widening finding for the literal key
+    expect(failures).toEqual(['src/app.ts:7:13 discarded-widening'])
+    expect(result.warnings).toEqual([
+      expect.stringMatching(/^src\/app\.ts:6:\d+ escaped-builder: /),
     ])
   })
 

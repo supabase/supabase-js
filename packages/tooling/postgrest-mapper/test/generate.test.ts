@@ -319,8 +319,9 @@ describe('order columns', () => {
         )
       ).toContain('{ ok: true }')
       expect(entry('order@messages|r|public|users|username|id')).toContain('error: "PGRST108: ')
-      // a table the type can't pin to one embed has no entry of its own
-      expect(result.text).not.toMatch(/'order@[^']*\|nope'/)
+      // round 64 (scope4 §2 F13): each table the option may name has an entry; the consumer leaves a table its type
+      // can't pin to one embed unchecked, so the entry of `nope` is never read
+      expect(entry('order@messages|r|public|users|username, messages(id)|nope')).toContain('error:')
       expect(entry('order@users|r|public|messages|id, users(username)|data->theme')).toContain(
         '{ ok: true }'
       )
@@ -329,15 +330,27 @@ describe('order columns', () => {
         'order|r|public|messages|id|blurb_message',
         'order@messages|r|public|users|username, messages(id)|blurb_message',
         'order|r|public|messages|id|ctid',
-        'order@messages|r|public|users|username, messages(id)|xmin',
         'order|r|public|messages|id|message_channel',
-        'order@messages|r|public|users|username, messages(id)|message_channel',
         // an embed named as a column
         'order|r|public|messages|id, channels(id)|channels',
-        'order@messages|r|public|users|username, messages(id, channels(id))|channels',
       ]) {
         expect([key, entry(key)]).toEqual([key, expect.stringContaining('{ ok: true }')])
       }
+      // the order of an embed whose probe did not resolve a plain column (a system column, an embed named as a
+      // column) may remove rows of the embed: the entry says so
+      for (const key of [
+        'order@messages|r|public|users|username, messages(id)|xmin',
+        'order@messages|r|public|users|username, messages(id, channels(id))|channels',
+      ]) {
+        expect([key, entry(key)]).toEqual([
+          key,
+          expect.stringContaining('{ ok: true; removes: true }'),
+        ])
+      }
+      // the set of one that orders an embed can be empty, which removes the row of the embed: the entry says so
+      expect(
+        entry('order@messages|r|public|users|username, messages(id)|message_channel')
+      ).toContain('{ ok: true; removes: true }')
       // an order before the select of an rpc or a mutation has no entry: the later select decides
       expect(result.text).not.toMatch(/'order@messages\|[fw]\|[^']*\|\*\|nope'/)
       expect(entry('order@messages|w|public|users|username, messages(id)|status')).toContain(

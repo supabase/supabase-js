@@ -995,6 +995,24 @@
         "validated": true
       },
       {
+        "constraint": "s73_children_parent_id_fkey",
+        "schema": "public",
+        "table": "s73_children",
+        "validated": true
+      },
+      {
+        "constraint": "s73_required_children_parent_id_fkey",
+        "schema": "public",
+        "table": "s73_required_children",
+        "validated": true
+      },
+      {
+        "constraint": "s74_item_owner_id_fkey",
+        "schema": "public",
+        "table": "s74_item",
+        "validated": true
+      },
+      {
         "constraint": "user_profiles_username_fkey",
         "schema": "public",
         "table": "user_profiles",
@@ -4916,7 +4934,7 @@
         "schema": "public",
         "searchPath": null,
         "signature": "public.\"s15_OrgPlans\"(public.s15_orgs)",
-        "source": " SELECT * FROM public.s15_subscriptions WHERE org_id = org.id LIMIT 1; ",
+        "source": "\n  SELECT * FROM public.s15_subscriptions WHERE org_id = org.id LIMIT 1;\n",
         "strict": false,
         "volatility": "s"
       },
@@ -17349,6 +17367,597 @@
         "searchPath": "\"\"",
         "signature": "public.s72_value_users()",
         "source": "\n  SELECT '(1,Ada)'::public.out_domain_users\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s73_child_labels",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "label",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s73_child_labels()",
+        "source": "\n  SELECT p.label FROM public.s73_children c LEFT JOIN public.s73_parent p ON c.parent_id = p.id\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s73_distinct_builtin",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "differs",
+            "type": "boolean"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "boolean"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s73_distinct_builtin()",
+        "source": "\n  SELECT v.a IS DISTINCT FROM v.b\n  FROM (VALUES ('a'::pg_catalog.text, 'a'::pg_catalog.text)) v(a, b)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s73_distinct_user_equality",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "differs",
+            "type": "boolean"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "boolean"
+        },
+        "schema": "public",
+        "searchPath": "s73_ops, pg_catalog",
+        "signature": "public.s73_distinct_user_equality()",
+        "source": "\n  SELECT v.a IS DISTINCT FROM v.b\n  FROM (VALUES ('a'::s73_ops.tag, 'a'::s73_ops.tag)) v(a, b)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s73_required_child_labels",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "label",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s73_required_child_labels()",
+        "source": "\n  SELECT p.label FROM public.s73_required_children c LEFT JOIN public.s73_parent p ON c.parent_id = p.id\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s73_scalar_first_null",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s73_scalar_first_null()",
+        "source": "\n  SELECT x FROM (VALUES (1), (NULL::pg_catalog.int4)) v(x) ORDER BY x NULLS FIRST\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s73_scalar_first_row",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s73_scalar_first_row()",
+        "source": "\n  SELECT x FROM (VALUES (1), (NULL::pg_catalog.int4)) v(x) ORDER BY x NULLS LAST\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s73_table_all_rows",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "x",
+            "type": "integer"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s73_table_all_rows()",
+        "source": "\n  SELECT v.x FROM (VALUES (1), (NULL::pg_catalog.int4)) v(x) ORDER BY v.x NULLS LAST\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_boxed_item_null",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": false,
+          "type": "public.s74_r9"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_boxed_item_null()",
+        "source": " SELECT NULL::public.s74_item ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_boxed_item_value",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": false,
+          "type": "public.s74_r9"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_boxed_item_value()",
+        "source": " SELECT ROW(1, 1, 'x')::public.s74_item ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_boxed_items",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s74_r9"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_boxed_items()",
+        "source": " SELECT i FROM public.s74_item i ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_chain_near",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "public.s74_t08"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_chain_near()",
+        "source": " SELECT 'a'::pg_catalog.text ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_chain_null",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "public.s74_t10"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_chain_null()",
+        "source": " SELECT NULL::pg_catalog.text ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_chain_set",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s74_t10"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_chain_set()",
+        "source": "\n  SELECT v.x FROM (VALUES ('a'::pg_catalog.text), ('b')) v(x)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_chain_table",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "v",
+            "type": "public.s74_t10"
+          },
+          {
+            "name": "tag",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_chain_table()",
+        "source": "\n  SELECT o.label, i.tag FROM public.s74_owner o JOIN public.s74_item i ON i.owner_id = o.id\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_chain_table_near",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "v",
+            "type": "public.s74_t08"
+          },
+          {
+            "name": "tag",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_chain_table_near()",
+        "source": "\n  SELECT o.label, i.tag FROM public.s74_owner o JOIN public.s74_item i ON i.owner_id = o.id\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_chain_value",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "public.s74_t10"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_chain_value()",
+        "source": " SELECT 'a'::pg_catalog.text ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_deep_far",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "v",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_deep_far()",
+        "source": "\n  SELECT d.far FROM public.s74_deep d UNION ALL SELECT 'x'::pg_catalog.text\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_deep_near",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "v",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_deep_near()",
+        "source": "\n  SELECT d.near FROM public.s74_deep d UNION ALL SELECT 'x'::pg_catalog.text\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_deep_null",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "v",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_deep_null()",
+        "source": "\n  SELECT d.far FROM public.s74_deep d UNION ALL SELECT NULL::pg_catalog.text\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_deep_set",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_deep_set()",
+        "source": "\n  SELECT d.far FROM public.s74_deep d UNION ALL SELECT 'x'::pg_catalog.text\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_deep_short",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "v",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_deep_short()",
+        "source": "\n  SELECT d.short FROM public.s74_deep d UNION ALL SELECT 'x'::pg_catalog.text\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "o"
+        ],
+        "argTypes": [
+          "public.s74_owner"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_owner_first_item",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": false,
+          "type": "public.s74_item"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_owner_first_item(public.s74_owner)",
+        "source": "\n  SELECT * FROM public.s74_item i WHERE i.owner_id = o.id ORDER BY i.id LIMIT 1\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "o"
+        ],
+        "argTypes": [
+          "public.s74_owner"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_owner_items",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s74_item"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_owner_items(public.s74_owner)",
+        "source": "\n  SELECT * FROM public.s74_item i WHERE i.owner_id = o.id\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "o"
+        ],
+        "argTypes": [
+          "public.s74_owner"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s74_owner_nulls",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s74_item"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s74_owner_nulls(public.s74_owner)",
+        "source": "\n  SELECT NULL::public.s74_item\n",
         "strict": false,
         "volatility": "s"
       },
@@ -35579,6 +36188,399 @@
             "identity": null,
             "name": "id",
             "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "parent_id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [
+          {
+            "columns": [
+              "parent_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ],
+            "referencedSchema": "public",
+            "referencedTable": "s73_parent"
+          }
+        ],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s73_children",
+        "rowSecurity": false,
+        "rowType": "public.s73_children",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s73_parent",
+        "rowSecurity": false,
+        "rowType": "public.s73_parent",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "parent_id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [
+          {
+            "columns": [
+              "parent_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ],
+            "referencedSchema": "public",
+            "referencedTable": "s73_parent"
+          }
+        ],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s73_required_children",
+        "rowSecurity": false,
+        "rowType": "public.s73_required_children",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "integer",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "far",
+            "notNull": true,
+            "type": "public.s74_t10",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "near",
+            "notNull": true,
+            "type": "public.s74_t08",
+            "updatable": true
+          },
+          {
+            "attnum": 4,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "short",
+            "notNull": true,
+            "type": "public.s74_t07",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s74_deep",
+        "rowSecurity": false,
+        "rowType": "public.s74_deep",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "integer",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "owner_id",
+            "notNull": true,
+            "type": "integer",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "tag",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [
+          {
+            "columns": [
+              "owner_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ],
+            "referencedSchema": "public",
+            "referencedTable": "s74_owner"
+          }
+        ],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s74_item",
+        "rowSecurity": false,
+        "rowType": "public.s74_item",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "integer",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s74_owner",
+        "rowSecurity": false,
+        "rowType": "public.s74_owner",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
             "type": "integer",
             "updatable": true
           },
@@ -40292,6 +41294,206 @@
       },
       {
         "base": null,
+        "element": "public.s73_children",
+        "kind": "b",
+        "name": "_s73_children",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s73_parent",
+        "kind": "b",
+        "name": "_s73_parent",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s73_required_children",
+        "kind": "b",
+        "name": "_s73_required_children",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_deep",
+        "kind": "b",
+        "name": "_s74_deep",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_item",
+        "kind": "b",
+        "name": "_s74_item",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_owner",
+        "kind": "b",
+        "name": "_s74_owner",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_r1",
+        "kind": "b",
+        "name": "_s74_r1",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_r2",
+        "kind": "b",
+        "name": "_s74_r2",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_r3",
+        "kind": "b",
+        "name": "_s74_r3",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_r4",
+        "kind": "b",
+        "name": "_s74_r4",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_r5",
+        "kind": "b",
+        "name": "_s74_r5",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_r6",
+        "kind": "b",
+        "name": "_s74_r6",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_r7",
+        "kind": "b",
+        "name": "_s74_r7",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_r8",
+        "kind": "b",
+        "name": "_s74_r8",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_r9",
+        "kind": "b",
+        "name": "_s74_r9",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_t01",
+        "kind": "b",
+        "name": "_s74_t01",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_t02",
+        "kind": "b",
+        "name": "_s74_t02",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_t03",
+        "kind": "b",
+        "name": "_s74_t03",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_t04",
+        "kind": "b",
+        "name": "_s74_t04",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_t05",
+        "kind": "b",
+        "name": "_s74_t05",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_t06",
+        "kind": "b",
+        "name": "_s74_t06",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_t07",
+        "kind": "b",
+        "name": "_s74_t07",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_t08",
+        "kind": "b",
+        "name": "_s74_t08",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_t09",
+        "kind": "b",
+        "name": "_s74_t09",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s74_t10",
+        "kind": "b",
+        "name": "_s74_t10",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
@@ -42870,6 +44072,206 @@
         "base": null,
         "element": null,
         "kind": "c",
+        "name": "s73_children",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s73_parent",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s73_required_children",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s74_deep",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s74_item",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s74_owner",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_item",
+        "element": null,
+        "kind": "d",
+        "name": "s74_r1",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_r1",
+        "element": null,
+        "kind": "d",
+        "name": "s74_r2",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_r2",
+        "element": null,
+        "kind": "d",
+        "name": "s74_r3",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_r3",
+        "element": null,
+        "kind": "d",
+        "name": "s74_r4",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_r4",
+        "element": null,
+        "kind": "d",
+        "name": "s74_r5",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_r5",
+        "element": null,
+        "kind": "d",
+        "name": "s74_r6",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_r6",
+        "element": null,
+        "kind": "d",
+        "name": "s74_r7",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_r7",
+        "element": null,
+        "kind": "d",
+        "name": "s74_r8",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_r8",
+        "element": null,
+        "kind": "d",
+        "name": "s74_r9",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "text",
+        "element": null,
+        "kind": "d",
+        "name": "s74_t01",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_t01",
+        "element": null,
+        "kind": "d",
+        "name": "s74_t02",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_t02",
+        "element": null,
+        "kind": "d",
+        "name": "s74_t03",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_t03",
+        "element": null,
+        "kind": "d",
+        "name": "s74_t04",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_t04",
+        "element": null,
+        "kind": "d",
+        "name": "s74_t05",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_t05",
+        "element": null,
+        "kind": "d",
+        "name": "s74_t06",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_t06",
+        "element": null,
+        "kind": "d",
+        "name": "s74_t07",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_t07",
+        "element": null,
+        "kind": "d",
+        "name": "s74_t08",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_t08",
+        "element": null,
+        "kind": "d",
+        "name": "s74_t09",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s74_t09",
+        "element": null,
+        "kind": "d",
+        "name": "s74_t10",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
         "name": "shops",
         "notNull": false,
         "schema": "public"
@@ -43212,6 +44614,10 @@
       {
         "name": "##",
         "schema": "s72_ops"
+      },
+      {
+        "name": "=",
+        "schema": "s73_ops"
       }
     ]
   },
@@ -43875,6 +45281,76 @@
       [
         [
           {
+            "qiName": "s74_item",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "owner_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s74_item_owner_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s74_owner",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s74_item",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s73_required_children",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "parent_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s73_required_children_parent_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s73_parent",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s73_required_children",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "s49_cascaded_over_online_columns",
             "qiSchema": "public"
           },
@@ -44366,6 +45842,65 @@
               "qiSchema": "public"
             },
             "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s73_parent",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "parent_id"
+                ]
+              ],
+              "relCons": "s73_children_parent_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s73_children",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s73_parent",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "parent_id"
+                ]
+              ],
+              "relCons": "s73_required_children_parent_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s73_required_children",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s73_parent",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
             "tag": "Relationship"
           }
         ]
@@ -45182,6 +46717,139 @@
             "relIsSelf": true,
             "relTable": {
               "qiName": "lab",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s74_owner",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "owner_id"
+                ]
+              ],
+              "relCons": "s74_item_owner_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s74_item",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s74_owner",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relForeignTable": {
+              "qiName": "s74_item",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "s74_owner_first_item",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s74_owner",
+              "qiSchema": "public"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": true,
+            "tag": "ComputedRelationship"
+          },
+          {
+            "relForeignTable": {
+              "qiName": "s74_item",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "s74_owner_items",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s74_owner",
+              "qiSchema": "public"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": false,
+            "tag": "ComputedRelationship"
+          },
+          {
+            "relForeignTable": {
+              "qiName": "s74_item",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "s74_owner_nulls",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s74_owner",
+              "qiSchema": "public"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": false,
+            "tag": "ComputedRelationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s73_children",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "parent_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s73_children_parent_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s73_parent",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s73_children",
               "qiSchema": "public"
             },
             "relTableIsView": false,
@@ -53145,6 +54813,34 @@
       ],
       [
         {
+          "qiName": "s73_scalar_first_null",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s73_scalar_first_null",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s48_status_is_online",
           "qiSchema": "public"
         },
@@ -54473,6 +56169,37 @@
                   {
                     "qiName": "users",
                     "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s73_distinct_user_equality",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s73_distinct_user_equality",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "bool",
+                    "qiSchema": "pg_catalog"
                   },
                   false
                 ],
@@ -56995,6 +58722,37 @@
       ],
       [
         {
+          "qiName": "s74_chain_table_near",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_chain_table_near",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "describe_remote_user",
           "qiSchema": "public"
         },
@@ -57023,6 +58781,37 @@
                 "tag": "Scalar"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s74_deep_short",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_deep_short",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -57085,6 +58874,45 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s74_owner_first_item",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_owner_first_item",
+            "pdParams": [
+              {
+                "ppName": "o",
+                "ppReq": true,
+                "ppType": "public.s74_owner",
+                "ppTypeMaxLength": "public.s74_owner",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s74_item",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -59844,6 +61672,37 @@
       ],
       [
         {
+          "qiName": "s74_chain_table",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_chain_table",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s46_explicit_scale_change",
           "qiSchema": "public"
         },
@@ -60297,6 +62156,37 @@
                   {
                     "qiName": "bytea",
                     "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s74_deep_near",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_deep_near",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
+                    "qiSchema": "pg_catalog"
                   },
                   false
                 ],
@@ -62568,6 +64458,37 @@
       ],
       [
         {
+          "qiName": "s74_boxed_item_value",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_boxed_item_value",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s74_item",
+                    "qiSchema": "public"
+                  },
+                  true
+                ],
+                "tag": "Composite"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s42_grouped_other_arithmetic",
           "qiSchema": "public"
         },
@@ -63030,6 +64951,34 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s74_chain_near",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_chain_near",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -63532,6 +65481,37 @@
       ],
       [
         {
+          "qiName": "s74_deep_far",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_deep_far",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s57_array_name_owned",
           "qiSchema": "public"
         },
@@ -63732,6 +65712,37 @@
                 "tag": "Scalar"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s74_deep_null",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_deep_null",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -64045,6 +66056,34 @@
                   false
                 ],
                 "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s74_chain_set",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_chain_set",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
               },
               "tag": "SetOf"
             },
@@ -64612,6 +66651,34 @@
       ],
       [
         {
+          "qiName": "s73_scalar_first_row",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s73_scalar_first_row",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s54_casts_other_type",
           "qiSchema": "public"
         },
@@ -65080,6 +67147,45 @@
       ],
       [
         {
+          "qiName": "s74_owner_items",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_owner_items",
+            "pdParams": [
+              {
+                "ppName": "o",
+                "ppReq": true,
+                "ppType": "public.s74_owner",
+                "ppTypeMaxLength": "public.s74_owner",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s74_item",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s52_body_domain_cast",
           "qiSchema": "public"
         },
@@ -65514,6 +67620,37 @@
       ],
       [
         {
+          "qiName": "s73_required_child_labels",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s73_required_child_labels",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "proof_message_ids",
           "qiSchema": "public"
         },
@@ -65859,6 +67996,37 @@
       ],
       [
         {
+          "qiName": "s74_boxed_items",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_boxed_items",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s74_item",
+                    "qiSchema": "public"
+                  },
+                  true
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s46_grouped_inner_identity_cast",
           "qiSchema": "public"
         },
@@ -65913,6 +68081,34 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s74_chain_null",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_chain_null",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -66802,6 +68998,34 @@
                   false
                 ],
                 "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s74_deep_set",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_deep_set",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
               },
               "tag": "SetOf"
             },
@@ -68944,6 +71168,37 @@
       ],
       [
         {
+          "qiName": "s74_boxed_item_null",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_boxed_item_null",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s74_item",
+                    "qiSchema": "public"
+                  },
+                  true
+                ],
+                "tag": "Composite"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "get_username_and_status",
           "qiSchema": "public"
         },
@@ -69066,6 +71321,37 @@
                 "contents": [
                   {
                     "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s73_table_all_rows",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s73_table_all_rows",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int4",
                     "qiSchema": "pg_catalog"
                   },
                   false
@@ -69204,6 +71490,37 @@
       ],
       [
         {
+          "qiName": "s73_distinct_builtin",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s73_distinct_builtin",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "bool",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s59_array_agg_other_domain_array",
           "qiSchema": "public"
         },
@@ -69322,6 +71639,37 @@
                   {
                     "qiName": "messages",
                     "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s73_child_labels",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s73_child_labels",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
+                    "qiSchema": "pg_catalog"
                   },
                   false
                 ],
@@ -69937,6 +72285,45 @@
       ],
       [
         {
+          "qiName": "s74_owner_nulls",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_owner_nulls",
+            "pdParams": [
+              {
+                "ppName": "o",
+                "ppReq": true,
+                "ppType": "public.s74_owner",
+                "ppTypeMaxLength": "public.s74_owner",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s74_item",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s54_casts_same_type",
           "qiSchema": "public"
         },
@@ -70146,6 +72533,34 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s74_chain_value",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s74_chain_value",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -71598,6 +74013,46 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "s56_rule_view",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s73_children",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "parent_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "parent_id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s73_children",
           "tablePKCols": [
             "id"
           ],
@@ -73896,6 +76351,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "fc_orgs",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s73_required_children",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "parent_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "parent_id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s73_required_children",
           "tablePKCols": [
             "id"
           ],
@@ -76332,6 +78827,46 @@
       ],
       [
         {
+          "qiName": "s74_owner",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "integer",
+              "colNullable": false,
+              "colType": "integer"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s74_owner",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s55_archive_replica",
           "qiSchema": "public"
         },
@@ -78196,6 +80731,56 @@
       ],
       [
         {
+          "qiName": "s74_item",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "integer",
+              "colNullable": false,
+              "colType": "integer"
+            },
+            "owner_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "owner_id",
+              "colNominalType": "integer",
+              "colNullable": false,
+              "colType": "integer"
+            },
+            "tag": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "tag",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s74_item",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s45_local_noted",
           "qiSchema": "public"
         },
@@ -78771,6 +81356,66 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "s55_archive_always",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s74_deep",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "far": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "far",
+              "colNominalType": "public.s74_t10",
+              "colNullable": false,
+              "colType": "text"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "integer",
+              "colNullable": false,
+              "colType": "integer"
+            },
+            "near": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "near",
+              "colNominalType": "public.s74_t08",
+              "colNullable": false,
+              "colType": "text"
+            },
+            "short": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "short",
+              "colNominalType": "public.s74_t07",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s74_deep",
           "tablePKCols": [
             "id"
           ],
@@ -81840,6 +84485,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "s55_regions",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s73_parent",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s73_parent",
           "tablePKCols": [
             "id"
           ],

@@ -32,13 +32,15 @@ describe('embeds that share an alias', () => {
     )
   }, 180_000)
 
-  it('prints the entries of the embeds nested in the surviving one only', async () => {
+  it('prints the embeds nested in the replaced one as candidates that output nothing', async () => {
     const text = await declarationsOf(
       `supabase.from('users').select('x:messages(id, channels(id)), x:messages(id, users(username))')`
     )
     const entry = onlyEntry(text)
     expect(entry).toContain("path: ['x', 'users']")
-    expect(entry).not.toContain("path: ['x', 'channels']")
+    // the request holds both nodes: a legacy name may resolve through the replaced one, so its child is a candidate
+    expect(entry).toMatch(/'x\.channels': \{[^}]*outputs: \[\]/s)
+    expect(entry).not.toContain("outputs: [['x', 'channels']]")
     expect(typecheckConsumer({ files: { 'db.d.ts': text } }).byFile.get('db.d.ts') ?? []).toEqual(
       []
     )
@@ -85,8 +87,8 @@ describe('embeds that share a key without an alias', () => {
       `supabase.from('messages').select('...users(username, data), ...channels(data)')`
     )
     const entry = onlyEntry(text)
-    // the key `data` is the value of the later spread
-    expect(entry).toContain("path: ['users']; outputs: [['username']]")
+    // the key `data` is the value of either spread: a referenced operation can move the earlier one to the back
+    expect(entry).toContain("path: ['users']; outputs: [['username'], ['data']]")
     expect(entry).toContain("path: ['channels']; outputs: [['data']]")
     expect(typecheckConsumer({ files: { 'db.d.ts': text } }).byFile.get('db.d.ts') ?? []).toEqual(
       []

@@ -31,10 +31,12 @@ describe('supplementary catalog: INOUT parameters are result columns', () => {
       const { functions } = await querySupplementary(db, ['public'], ['public'])
       const outColumns = (name: string) => functions.find((f) => f.name === name)?.outColumns
       expect(outColumns('inout_probe_both')).toEqual([
-        { name: 'b', type: 'text' },
-        { name: 'c', type: 'bigint' },
+        { name: 'b', type: 'text', mode: 'inout' },
+        { name: 'c', type: 'bigint', mode: 'out' },
       ])
-      expect(outColumns('inout_probe_only')).toEqual([{ name: 'n', type: 'integer' }])
+      expect(outColumns('inout_probe_only')).toEqual([
+        { name: 'n', type: 'integer', mode: 'inout' },
+      ])
       expect(outColumns('inout_probe_in')).toBeNull()
     } finally {
       await db.query('ROLLBACK')

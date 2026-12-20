@@ -188,7 +188,10 @@ describe('schema acquisition from the supabase-local stack', () => {
     ])
     expect(supplementary.referencedRelations).toEqual(expect.any(Array))
     // ordinary inheritance only: the partitioned table of the stack, whose partitions enforce its key, is not listed
-    expect(supplementary.inheritanceParents).toEqual([{ schema: 'public', name: 'inh_projects' }])
+    expect(supplementary.inheritanceParents).toEqual([
+      { schema: 'public', name: 'inh_projects' },
+      { schema: 'public', name: 's99_inh_parent' },
+    ])
     expect(supplementary.referencedInheritanceParents).toEqual([
       { schema: 'inh_private', name: 'projects' },
     ])
@@ -404,6 +407,7 @@ describe('schema acquisition from the supabase-local stack', () => {
         referencedSchema: 's29_integrations',
         referencedTable: 's29_pair_repositories',
         referencedColumns: ['org_id', 'repo_id'],
+        comparable: true,
       },
     ])
     expect(find('s29_unvalidated_connections')?.enforcedKeys).toEqual([])
@@ -423,6 +427,7 @@ describe('schema acquisition from the supabase-local stack', () => {
         referencedSchema: 's31_parts',
         referencedTable: 's31_repos',
         referencedColumns: ['id'],
+        comparable: true,
       },
     ])
   })

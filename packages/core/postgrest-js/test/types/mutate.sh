@@ -226,5 +226,9 @@ mut test/postgrest.generated.d.ts "/^        s60_outer_insert_rule: {\$/,/FactCo
 mut test/postgrest.generated.d.ts "/^        s63_cond_insert: {\$/,/FactColumns/s/^          Update: {\$/          Insert: { id: number; name: string }; Update: {/" gen "the generated type offers an INSERT a conditional-only INSTEAD rule view refuses"
 mut test/postgrest.generated.d.ts "/^        s63_cond_update: {\$/,/FactColumns/s/^          Insert: {\$/          Update: { name?: string }; Insert: {/" gen "the generated type offers an UPDATE a conditional-only INSTEAD rule view refuses"
 mut test/postgrest.generated.d.ts "/^        s63_cond_trigger: {\$/,/FactColumns/{/^          Insert: {\$/,/^          }\$/{/secret?/d;};}" gen "the generated Insert of a view a trigger takes beside a conditional rule leaves out the computed column"
+# the ranges of an rpc entry (`range: [Lo, Hi]`), matched after the key set's own call and before the body fallback (r56r)
+mut $P/lookup.ts "s/^    ? \[Lo\] extends \[K\]\$/    ? [never] extends [K]/" loose "a key set below the lower bound of a range takes the range"
+mut $P/lookup.ts "s/^  : true extends IsUnion</  : false extends IsUnion</" loose "the ranges of two overloads are no longer ambiguous"
+mut $P/lookup.ts "s/RangeCall<Cs\[number\], K, Mth, false>/RangeCall<Cs[number], K, Mth, boolean>/" loose "the body fallback is matched with the ordinary ranges"
 rm -rf .mut
 exit $rc

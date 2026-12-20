@@ -1,6 +1,6 @@
 import type { PlanRequest } from '@supabase/postgrest-planner'
 import { operandKey, orderKey, relationKey, selectKey } from '../keys'
-import type { CallSignature, RoutineSignature } from '../printer'
+import type { CallRange, CallSignature, RoutineSignature } from '../printer'
 import type { FunctionTarget, RpcMethod, ScanResult } from '../types'
 
 /**
@@ -130,7 +130,7 @@ const byId = (a: { id: string }, b: { id: string }): number =>
 export type Signatures = ReadonlyMap<string, readonly RoutineSignature[]>
 
 /** At most this many optional keys of a function with several overloads are enumerated: the consumer treats more as dynamic. */
-const MAX_MAYBE_KEYS = 6
+export const MAX_MAYBE_KEYS = 6
 
 /** The sorted key sets of every subset of `optional` added to `required`. */
 function subsetsOf(required: readonly string[], optional: readonly string[]): string[][] {
@@ -151,16 +151,75 @@ export interface CallVariant {
 }
 
 /**
+ * The key sets a call with several overloads can serialize that each overload takes, one interval per overload.
+ *
+ * The call sends the keys of `keys` not in `maybe` (established present) and any subset of `maybe` (`Sent`). An overload
+ * takes a key set `K` by its names when `required <= K <= required + optional` (`REST/Plan.hs` `matchesParams`), so the
+ * sets the call may send that it takes are `lo <= K <= hi` with `lo` the sure keys and its required ones and `hi` the
+ * call's keys it allows; none when `lo` is not within `hi`. An overload whose lone unnamed json or jsonb parameter takes
+ * the whole body of a POST also takes, as the fallback, any set the call may send (`bodyFallback`). Which key sets an
+ * overload takes is all that is planned per overload: the evidence the scanner withheld only widens an interval.
+ */
+function intersectionsOf(
+  keys: readonly string[],
+  maybe: readonly string[],
+  signatures: readonly RoutineSignature[]
+): CallRange[] {
+  const sorted = [...keys].sort()
+  const sure = sorted.filter((k) => !maybe.includes(k))
+  const out: CallRange[] = []
+  for (const s of signatures) {
+    const lo = [...new Set([...sure, ...s.required])].sort()
+    const hi = sorted.filter((k) => s.required.includes(k) || s.optional.includes(k))
+    if (lo.every((k) => hi.includes(k))) out.push({ lo, hi, overload: s.id, bodyFallback: false })
+    if (s.body) out.push({ lo: sure, hi: sorted, overload: s.id, bodyFallback: true })
+  }
+  return out
+}
+
+/**
+ * Whether the key sets of an interval are listed one by one: at most `MAX_MAYBE_KEYS + 1` of its keys vary, the bound the
+ * consumer enumerates the maybe-keys of a call to (`KeySetsOf`; one more, as a key the overload requires does not vary)
+ */
+const listed = (r: CallRange): boolean => r.hi.length - r.lo.length <= MAX_MAYBE_KEYS + 1
+
+/** Whether `keys` lies in the range */
+export const inRange = (keys: readonly string[], r: CallRange): boolean =>
+  r.lo.every((k) => keys.includes(k)) && keys.every((k) => r.hi.includes(k))
+
+/**
+ * The ranges of a call with several overloads, with the method it is sent with: every interval of `intersectionsOf`
+ * with more keys that vary than the generator lists, which the consumer matches a key set against (`PickAll`). The body
+ * fallback is a POST's only. None for an unknown key set or a function with one overload: the consumer reads the first
+ * as dynamic and the second by its signature.
+ */
+export function rangesOf(
+  keys: readonly string[] | null,
+  signatures: readonly RoutineSignature[],
+  maybe: readonly string[],
+  method: RpcMethod
+): CallRange[] {
+  if (keys === null || signatures.length === 1) return []
+  return intersectionsOf(keys, maybe, signatures).filter(
+    (r) => !listed(r) && (!r.bodyFallback || method === 'POST')
+  )
+}
+
+/**
  * The key sets to plan for an rpc target. A function with one overload is planned at the two ends of its signature,
  * its required keys and all of its keys, whatever the call passes; a literal key set outside that range (which no
  * overload takes) is planned as written, to say why. A function with several overloads is planned per key set, as
- * PostgREST picks the overload by it: a literal key set as written, and, because the consumer also looks up the key
- * sets of its optional (or `undefined`-able) keys left out, with every strict subset that drops only keys some overload
- * takes as optional; an unknown key set per overload, its required keys plus every subset of its optional ones.
+ * PostgREST picks the overload by it: the key set as written, and every key set of each interval an overload takes
+ * (`intersectionsOf`) that has at most `MAX_MAYBE_KEYS + 1` keys that vary (the consumer looks up the same sets); a
+ * larger interval is a range (`rangesOf`); an unknown key set per overload, its required keys plus every subset of its
+ * optional ones. Whether the overloads a key may stand for are optional says nothing about the call: a
+ * key written with a literal value is always sent. Only the set with every key is exact (a smaller one is a guess that
+ * need not match any overload).
  */
 export function variantsOf(
   keys: readonly string[] | null,
-  signatures: readonly RoutineSignature[]
+  signatures: readonly RoutineSignature[],
+  maybe: readonly string[] = []
 ): CallVariant[] {
   const seen = new Map<string, CallVariant>()
   const add = (variant: CallVariant): void => {
@@ -196,17 +255,81 @@ export function variantsOf(
   } else {
     const literal = [...keys].sort()
     add({ keys: literal, exact: true })
-    const optional = [...new Set(signatures.flatMap((s) => s.optional))]
-      .filter((k) => literal.includes(k))
-      .slice(0, MAX_MAYBE_KEYS)
-    const rest = literal.filter((k) => !optional.includes(k))
-    for (const set of subsetsOf(rest, optional)) add({ keys: set, exact: false })
+    for (const r of intersectionsOf(literal, maybe, signatures)) {
+      if (!listed(r)) continue
+      for (const set of subsetsOf(
+        r.lo,
+        r.hi.filter((k) => !r.lo.includes(k))
+      ))
+        add({ keys: set, exact: set.length === literal.length })
+    }
   }
   return [...seen.values()].sort((a, b) => {
     const x = JSON.stringify(a.keys)
     const y = JSON.stringify(b.keys)
     return x < y ? -1 : x > y ? 1 : 0
   })
+}
+
+/** Whether an overload takes the key set `keys` by its names (`REST/Plan.hs` `matchesParams`): `required <= keys <= required + optional` */
+const takes = (s: RoutineSignature, keys: readonly string[]): boolean =>
+  s.required.every((k) => keys.includes(k)) &&
+  keys.every((k) => s.required.includes(k) || s.optional.includes(k))
+
+/**
+ * The interior key set to plan for a range whose two ends no plan can verify (both are another overload's too, as
+ * `s119_amb`'s `{a}` and `{a, k1..k8}` are): one at which the planner can say what the range answers, as PostgREST
+ * dispatches it to the range's overload (the only overload that takes it by its names, or for the body fallback none).
+ * At most one, from two greedy climbs in key order, each step one key further than the last: up from the lower end,
+ * then down from the upper end. Enough because the overloads that share an end rarely share the sets in between: each
+ * step leaves behind the rivals that do not take the key it adds. Only overloads that between them take every set of
+ * both climbs defeat it, as the same names under other types do for every set (a true shadow). Precision loss, on
+ * purpose: such a range stays opaque and says so (`rangesByEntry`), and a set this predicts wrong is one more plan that
+ * does not reach the overload: the planner is the judge.
+ */
+export function representativesOf(
+  range: CallRange,
+  signatures: readonly RoutineSignature[]
+): string[][] {
+  const reaches = (keys: readonly string[]): boolean => {
+    const takers = signatures.filter((s) => takes(s, keys))
+    return range.bodyFallback
+      ? takers.length === 0
+      : takers.length === 1 && takers[0]!.id === range.overload
+  }
+  // an end the planner dispatches to the range's overload verifies it: nothing more to plan
+  if (reaches(range.lo) || reaches(range.hi)) return []
+  const between = range.hi.filter((k) => !range.lo.includes(k))
+  for (let n = 1; n < between.length; n++) {
+    const up = [...range.lo, ...between.slice(0, n)].sort()
+    if (reaches(up)) return [up]
+  }
+  for (let n = 1; n < between.length; n++) {
+    const down = range.hi.filter((k) => !between.slice(0, n).includes(k))
+    if (reaches(down)) return [down]
+  }
+  return []
+}
+
+/**
+ * Whether `variantsOf` lists every key set a call can serialize that an overload takes. A function with one overload
+ * answers the same whatever the key set (a set outside its signature is an error), so its ends say it all. With
+ * several overloads the answer depends on the key set: an unknown key set is listed per overload, which needs each to
+ * have at most `MAX_MAYBE_KEYS` optional keys and none to take the whole body; a key set written as an object literal
+ * is listed unless an overload has more than `MAX_MAYBE_KEYS + 1` keys that vary (`intersectionsOf`): the ranges past
+ * that bound do not count, as the grading reads planned key sets only.
+ */
+export function canEnumerate(
+  keys: readonly string[] | null,
+  maybe: readonly string[],
+  signatures: readonly RoutineSignature[]
+): boolean {
+  if (signatures.length === 1) return true
+  // Precision loss: an unknown key set may be none of the overloads' own, and then the single unnamed json parameter of
+  // a POST answers (REST/Plan.hs `findProc`), so such a function is never listed for an unknown key set
+  return keys === null
+    ? signatures.every((s) => !s.body && s.optional.length <= MAX_MAYBE_KEYS)
+    : intersectionsOf(keys, maybe, signatures).every(listed)
 }
 
 /** One (key set, method) of an rpc `SupabaseSelects` entry to plan. */
@@ -221,10 +344,58 @@ export interface RpcPlanKey {
   keys: string[]
   method: RpcMethod
   exact: boolean
+  /** The key set lies in a range of a call (`PlannedSet.ranged`) */
+  ranged?: true
   /** The key set is an end of the signature of the function's only overload (`CallVariant`) */
   signature?: CallSignature
+  /** The ranges the key set is an end of, which its plan may answer for (`PlannedSet.range`) */
+  ranges?: CallRange[]
   /** How many schemas the chain could be in */
   schemaCount: number
+}
+
+/**
+ * A key set to plan for a call: one of `variantsOf`, or an end of one of its ranges (`range`), which stands for the
+ * range when the planner dispatches it to the range's overload. `ranged`: it lies in a range, so its plan is its own
+ * answer even when it failed (a guessed key set is otherwise dropped then), as the consumer prefers it to the range's
+ */
+interface PlannedSet extends CallVariant {
+  ranged: boolean
+  range?: CallRange
+}
+
+function plannedSetsOf(
+  target: Pick<FunctionTarget, 'keys' | 'maybe' | 'method'>,
+  overloads: readonly RoutineSignature[]
+): PlannedSet[] {
+  const ranges = rangesOf(target.keys, overloads, target.maybe ?? [], target.method)
+  return [
+    ...variantsOf(target.keys, overloads, target.maybe).map((v) => ({
+      ...v,
+      ranged: ranges.some((r) => inRange(v.keys, r)),
+    })),
+    ...ranges.flatMap((range) =>
+      [range.lo, range.hi, ...representativesOf(range, overloads)].map((keys) => ({
+        keys,
+        exact: false,
+        ranged: true,
+        range,
+      }))
+    ),
+  ]
+}
+
+/** Adds what a plan key stands for of `set` to it: an id names the same request whatever call plans it */
+function merge(
+  known: { exact: boolean; ranged?: true; ranges?: CallRange[] },
+  set: PlannedSet,
+  exact: boolean
+): void {
+  known.exact ||= exact
+  if (set.ranged) known.ranged = true
+  const range = set.range
+  if (range && !known.ranges?.some((r) => JSON.stringify(r) === JSON.stringify(range)))
+    known.ranges = [...(known.ranges ?? []), range]
 }
 
 /** The id of an rpc call (`RpcPlanKey.id`); with select `*` it is the call whose `source` a projected call takes. */
@@ -241,19 +412,22 @@ export const callIdOf = (
  * A select the scanner could not connect to a chain (a helper that takes the rpc builder and calls `.select(...)`) is
  * paired with every function of its file (`scan.fallbacks`): it is planned for the key sets and methods the file calls
  * the function with, or for every overload of the function when none was seen. Such a pairing is a guess: it is not
- * `exact`, so a failed plan of it is dropped like the ones of a guessed key set.
+ * `exact`, so a failed plan of it is dropped like the ones of a guessed key set, unless the key set lies in a range,
+ * where the failure is that key set's answer (`PlannedSet.ranged`).
  */
 export function planRpcOf(scan: ScanResult, signatures: Signatures): RpcPlanKey[] {
   const out = new Map<string, RpcPlanKey>()
   const add = (
-    target: Pick<FunctionTarget, 'function' | 'keys' | 'method'> & { schemas: string[] },
+    target: Pick<FunctionTarget, 'function' | 'keys' | 'maybe' | 'method'> & {
+      schemas: string[]
+    },
     schema: string,
     select: string,
     guessed: boolean
   ): void => {
     const overloads = signatures.get(relationKey(schema, target.function))
     if (!overloads) return
-    for (const variant of variantsOf(target.keys, overloads)) {
+    for (const variant of plannedSetsOf(target, overloads)) {
       const id = callIdOf(
         { schema, function: target.function, keys: variant.keys, method: target.method },
         select
@@ -261,10 +435,10 @@ export function planRpcOf(scan: ScanResult, signatures: Signatures): RpcPlanKey[
       const exact = variant.exact && !guessed
       const known = out.get(id)
       if (known) {
-        known.exact ||= exact
+        merge(known, variant, exact)
         continue
       }
-      out.set(id, {
+      const key: RpcPlanKey = {
         id,
         entry: selectKey({ kind: 'f', ...target }, schema, select),
         schema,
@@ -275,7 +449,9 @@ export function planRpcOf(scan: ScanResult, signatures: Signatures): RpcPlanKey[
         exact,
         ...(variant.signature ? { signature: variant.signature } : {}),
         schemaCount: target.schemas.length,
-      })
+      }
+      merge(key, variant, exact)
+      out.set(id, key)
     }
   }
   for (const request of scan.selects) {
@@ -289,16 +465,21 @@ export function planRpcOf(scan: ScanResult, signatures: Signatures): RpcPlanKey[
       continue
     const name = pair.target.name
     for (const schema of pair.schemas) {
-      const seen = new Map<string, Pick<FunctionTarget, 'keys' | 'method'>>()
+      const seen = new Map<string, Pick<FunctionTarget, 'keys' | 'maybe' | 'method'>>()
       for (const { target } of scan.selects) {
         if (target.kind !== 'f' || target.function !== name) continue
         if (target.schemas !== 'exposed' && !target.schemas.includes(schema)) continue
-        seen.set(JSON.stringify([target.keys, target.method]), target)
+        seen.set(JSON.stringify([target.keys, target.maybe, target.method]), target)
       }
       // none seen (the call is in another file than the helper): the function as any of its overloads takes it
       const calls = seen.size > 0 ? [...seen.values()] : [{ keys: null, method: 'POST' as const }]
-      for (const { keys, method } of calls) {
-        add({ function: name, keys, method, schemas: pair.schemas }, schema, pair.select, true)
+      for (const { keys, maybe, method } of calls) {
+        add(
+          { function: name, keys, maybe, method, schemas: pair.schemas },
+          schema,
+          pair.select,
+          true
+        )
       }
     }
   }
@@ -333,7 +514,9 @@ export type OperandPlanKey = {
       keys: string[]
       method: RpcMethod
       exact: boolean
+      ranged?: true
       signature?: CallSignature
+      ranges?: CallRange[]
     }
 )
 
@@ -372,17 +555,17 @@ export function planOperandsOf(scan: ScanResult, signatures: Signatures): Operan
       }
       const overloads = signatures.get(relationKey(schema, target.function))
       if (!overloads) continue
-      for (const variant of variantsOf(target.keys, overloads)) {
+      for (const variant of plannedSetsOf(target, overloads)) {
         const id = `rpcop|${entry}|${JSON.stringify(variant.keys)}|${target.method}`
         const known = out.get(id)
         if (known) {
           if (known.kind === 'f') {
-            known.exact ||= variant.exact
+            merge(known, variant, variant.exact)
             if (variant.signature) known.signature = variant.signature
           }
           continue
         }
-        out.set(id, {
+        const key: OperandPlanKey & { kind: 'f' } = {
           ...base,
           id,
           kind: 'f',
@@ -391,7 +574,9 @@ export function planOperandsOf(scan: ScanResult, signatures: Signatures): Operan
           method: target.method,
           exact: variant.exact,
           ...(variant.signature ? { signature: variant.signature } : {}),
-        })
+        }
+        merge(key, variant, variant.exact)
+        out.set(id, key)
       }
     }
   }

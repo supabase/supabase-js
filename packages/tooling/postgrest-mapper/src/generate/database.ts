@@ -16,9 +16,11 @@ import {
   extraSearchPath,
   routineOverload,
   unenforcedCatalog,
+  wireFieldsOf,
   writeEnforcement,
 } from '../schema'
 import type { AcquiredSchema, SchemaLogger, WriteEnforcement } from '../schema'
+import { readTables } from '../schema/relationships'
 import type {
   ProofResult,
   TraceCatalog,
@@ -47,10 +49,10 @@ export interface DatabasePlanContext {
   /** Tracer verdicts per `relationKey(schema, view)`, then per column */
   traces: Map<string, Map<string, TracedColumn>>
   /**
-   * The single-query `LANGUAGE sql` functions the tracer read, per `relationKey(schema, name)`, one per overload
-   * (design v5 §4.3). A function whose body could not be traced is not here: its rows keep the conservative reading
+   * The single-query `LANGUAGE sql` functions the tracer read, by the signature of the overload
+   * (`RoutineOverload.signature`, design v5 §4.3). A function whose body could not be traced is not here: its rows keep the conservative reading
    */
-  functions: Map<string, TracedFunction[]>
+  functions: Map<string, TracedFunction>
   /**
    * What the tracer proved about the scalar result of each `LANGUAGE sql` function that returns one, by the signature
    * of the overload (`RoutineOverload.signature`): a result proven never NULL, or why it is not. An overload that is
@@ -75,7 +77,8 @@ export interface DatabaseInputs extends DatabasePlanContext {
 /**
  * The columns of `traced` whose NULLs are all a stored column's own (`TracedColumn.storedNull`): the body traced again
  * with every table column NOT NULL still finds them non-null, so no NULL is the query's. A column the second trace
- * leaves nullable (a NULL-extended outer join, a set operation arm) keeps its verdict.
+ * leaves nullable (a NULL-extended outer join, a set operation arm) keeps its verdict. A column that was nullable
+ * proves no foreign key match in that trace (`CatalogColumn.assumedNotNull`): the assumption is not a fact of the data.
  */
 async function storedNulls(
   tracer: Tracer,
@@ -88,7 +91,12 @@ async function storedNulls(
     catalog: {
       ...input.catalog,
       relations: input.catalog.relations.map((r) =>
-        r.kind === 'table' ? { ...r, columns: r.columns.map((c) => ({ ...c, notNull: true })) } : r
+        r.kind === 'table'
+          ? {
+              ...r,
+              columns: r.columns.map((c) => ({ ...c, notNull: true, assumedNotNull: !c.notNull })),
+            }
+          : r
       ),
     },
   })
@@ -302,20 +310,21 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
   }
 
   // ---- function rows (design v5 §4.3): the body of a single-query SQL function, traced like a view
-  const functions = new Map<string, TracedFunction[]>()
+  const functions = new Map<string, TracedFunction>()
   const routineProofs = new Map<string, ProofResult>()
   for (const f of buildFunctionTraceInputs(supplementary, {
     searchPath: extraSearchPath(acquired.config),
     exposedSchemas: exposedSchemas(acquired.config),
+    plannedTables: readTables(acquired.dump),
   })) {
     const fn = f.function
-    // a scalar has no rows to read: its value is proven instead
-    if (fn.returns.kind === 'scalar' && !fn.outColumns) {
-      if (fn.returns.type !== 'void') {
-        const overload = routineOverload(fn)
+    // a value has no rows to read: it is proven instead
+    if (f.output.wire.form === 'value') {
+      if (f.output.declared.kind !== 'void') {
+        const overload = routineOverload(fn, f.input.overloaded === true)
         routineProofs.set(
           overload.signature,
-          await tracer.proveRoutineResultNonNull(overload, f.input.catalog)
+          await tracer.proveRoutineResultNonNull(overload, f.output, f.input.catalog)
         )
       }
       continue
@@ -328,24 +337,23 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
       )
       continue
     }
-    const key = relationKey(f.schema, f.name)
-    const overloads = functions.get(key) ?? []
+    const fields = wireFieldsOf(f.output) ?? []
     const stored = await storedNulls(tracer, f.input, traced.columns)
     const viewed = await viewNulls(tracer, f.input, traced.columns, traces)
-    overloads.push({
-      argNames: fn.argNames ?? fn.argTypes.map(() => ''),
-      argTypes: fn.argTypes,
+    functions.set(fn.signature, {
+      signature: fn.signature,
       setof: fn.returns.setof,
       snapshot: fn.volatility === 'i' || fn.volatility === 's',
-      columns: f.input.columns.map((c, i) => [
-        c,
-        {
+      adaptation: traced.adaptation,
+      columns: fields.map((field, i) => ({
+        ordinal: field.ordinal,
+        name: field.name,
+        column: {
           ...(stored[i] ?? traced.columns[i] ?? { nullable: true }),
           ...(viewed[i] ? { viewNull: true as const } : {}),
         },
-      ]),
+      })),
     })
-    functions.set(key, overloads)
   }
 
   // ---- JSON columns (design v5 §6.1)
