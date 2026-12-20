@@ -786,11 +786,11 @@ interface TreeColumn {
 }
 
 /** Where a condition object writes its column (`TreeColumn.node`): a location, read off the syntax. */
-function columnAt(condition: Node, scope: Scope): Node {
+function columnAt(condition: Node): Node {
   const properties = condition.properties as Node[]
   for (let i = properties.length - 1; i >= 0; i--) {
     const p = properties[i]!
-    if (p.type === 'Property' && writtenKey(p, scope) === 'column') return p.value as Node
+    if (p.type === 'Property' && writtenKey(p) === 'column') return p.value as Node
   }
   return condition
 }
@@ -839,7 +839,7 @@ function treeColumns(tree: Node, scope: Scope): { columns: TreeColumn[]; lost: b
           if (found.lost) lost = true
           continue
         }
-        columns.push({ node: columnAt(n, alt.scope), scope: alt.scope, found, values, ...state })
+        columns.push({ node: columnAt(n), scope: alt.scope, found, values, ...state })
         located++
       }
     }
@@ -2128,7 +2128,7 @@ export class FileScanner {
       if (sent.keys?.length === 0 || sent.sends === 'none') return undefined
       // a key that cannot be named still says whether anything is sent: some key sets send nothing when a value may be
       // `undefined`, the same partial finding as a maybe-key
-      if (sent.sends === 'maybe') onlyMaybe = args[0]
+      if (sent.keys === null && sent.sends === 'maybe') onlyMaybe = args[0]
       if (sent.keys) {
         const sure = sent.keys.filter((k) => !sent.maybe.includes(k))
         // a computed key that is not a constant may name an embed's column: a warning where a select of the request has
@@ -2144,8 +2144,10 @@ export class FileScanner {
             return { reason: reason(maybeEmbed), uncertain: args[0], ...bodyless() }
           }
         }
-        // a key whose value may be `undefined` is not sent then: the change is a finding only when every key set gives it
-        if (sure.length === 0) onlyMaybe = args[0]
+        // a key whose value may be `undefined` is not sent then: the change is a finding only when every key set gives it,
+        // where a key is established or something is sent whatever the keys are named (a computed key that is no proven
+        // string names each candidate as a maybe-key)
+        if (sure.length === 0 && sent.sends !== 'sure') onlyMaybe = args[0]
       }
     }
     if (!root || !request || createdIn(receiver, request)) return undefined
@@ -2206,11 +2208,17 @@ export class FileScanner {
     // only a key written as an inline string literal is a name (`writtenKey`: the object-key grammar), in every object the
     // argument may be; precision loss: a key that a constant names (`[k]` of `const k = 'a.b'`) is no constant here
     const constant = discover(arg, scope).alternatives.every(
-      ({ node, scope: s }) =>
+      ({ node }) =>
         node.type !== 'ObjectExpression' ||
-        (node.properties as Node[]).every((p) => !p.computed || writtenKey(p, s) !== undefined)
+        (node.properties as Node[]).every((p) => !p.computed || writtenKey(p) !== undefined)
     )
-    return { keys: sent.keys, maybe: sent.maybe, stable: sent.unstable === undefined, constant }
+    return {
+      keys: sent.keys,
+      maybe: sent.maybe,
+      ...(sent.sends ? { sends: sent.sends } : {}),
+      stable: sent.unstable === undefined,
+      constant,
+    }
   }
 
   /**

@@ -518,13 +518,17 @@ describe('operands', () => {
         .order('c1', { referencedTable: 'e', ...rest })
     `)
     // `...rest` has keys the scan can't see: it may overwrite the table, as before; the table written before it is
-    // kept beside the root (conf65 F12)
+    // kept beside the root (conf65 F12). A spread through a binding is no proven write (conf67 F5 / scope4 §1): the
+    // table written before `...OTHER` and `...NONE` is kept beside the one it may write
     expect(operands(r)).toEqual([
       'r|*|t|a, e(id), f(id)|e#a1',
       'r|*|t|a, e(id), f(id)|e#a2',
       'r|*|t|a, e(id), f(id)|e#a3',
+      'r|*|t|a, e(id), f(id)|e#b1',
       'r|*|t|a, e(id), f(id)|f#b1',
+      'r|*|t|a, e(id), f(id)|e#b2',
       'r|*|t|a, e(id), f(id)|f#b2',
+      'r|*|t|a, e(id), f(id)|e#b3',
       'r|*|t|a, e(id), f(id)|b3',
       'r|*|t|a, e(id), f(id)|e#c1',
       'r|*|t|a, e(id), f(id)|c1',

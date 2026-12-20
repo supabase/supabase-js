@@ -449,6 +449,7 @@ describe('F17: computed rpc keys are read within the discovery budget', () => {
     )
     expect(Date.now() - started).toBeLessThan(2_000)
     expect(failing(r)).toEqual([])
-    expect(keySets(r)[0]).toEqual({ keys: ['a', 'extra'], maybe: [] })
+    // conf67 F5: conditionals that agree prove no definite write, so the key is a maybe-key (the conservative lower bound)
+    expect(keySets(r)[0]).toEqual({ keys: ['a', 'extra'], maybe: ['extra'] })
   })
 })

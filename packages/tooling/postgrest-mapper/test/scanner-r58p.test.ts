@@ -389,10 +389,11 @@ describe('F10: the active path survives the probe of a template substitution', (
       ],
       { 'columns.ts': "export const compact = 'username'" }
     )
-    // round 60: the key is incomplete, the export it names is planned and the key warns (scanner-r60p F5)
+    // round 60: the key is incomplete, the export it names is planned and the key warns (scanner-r60p F5); the read
+    // inside the key is an incomplete access to a loaded namespace, which warns too (conf67 F2)
     expect(failing(r)).toEqual([])
     expect(selects(r)).toEqual(['r|*|users|username'])
-    expect(escaped(r)).toEqual([4])
+    expect(escaped(r)).toEqual([3, 4])
   })
 
   it('resolves a substitution of another key that reads the namespace (control)', () => {
