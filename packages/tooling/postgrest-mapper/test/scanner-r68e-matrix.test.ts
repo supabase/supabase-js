@@ -29,6 +29,8 @@ import {
 // Round 70 (conf69 F1, F2, F4, F8-F10, F13): container and hook-bearing leaves, the member of a held default, a property
 // only a spread writes, computed keys into written arrays and objects, templates of several substitutions, the finite
 // rpc interval asserted on its own, and no row exempt: a precision loss is a fact of the row (`./matrix`).
+// Round 72 (conf71 F2, F9, F10): a computed key that writes the property alone and over a written value, a namespace key
+// that genuinely selects a missing export, and the serialized presence of each value encoded by its shape.
 
 function source(b: Built, use: (expr: string) => string): Record<string, string> {
   const probe = use(b.expr)
@@ -54,6 +56,16 @@ const ALL = cases(ENGINE_LEAVES, ENGINE_SHAPES)
 const isCall = (node: Node, callee: string): boolean =>
   node.type === 'CallExpression' && (node.callee as Node).name === callee
 
+/**
+ * A name that is no export, read at the namespace member (`exported`) of a `namespace missing` shape (its `nm` import):
+ * no key and no binding explains it.
+ */
+const isMissingExport = (g: { node: Node; key?: unknown; binding?: unknown }): boolean =>
+  g.node.type === 'MemberExpression' &&
+  g.key === undefined &&
+  g.binding === undefined &&
+  ((g.node.object as Node).name ?? '').startsWith('nm')
+
 /** Whether discovery leaves a value the program shows incomplete: a container is no string, which says nothing. */
 const discoveryIncomplete = (f: Facts): boolean => f.lost || f.key || f.external || f.unresolved
 
@@ -77,9 +89,15 @@ function stringViolations(b: Built): string[] {
   if (f.unproven && !unproven) out.push('absence of an unproven write not kept')
   if (!f.unproven && unproven) out.push('absence unproven')
   if (f.held && grade !== 'changed') out.push(`held source graded ${grade}`)
-  if (f.lost && !(strings.lost && strings.gaps.some((g) => g.kind === 'unsupported')))
+  // a selected name that names no export (conf71 F9): the `unsupported` gap at the namespace member, which no key and no
+  // binding explains; it is the loss of no value the program writes
+  const unsupported = strings.gaps.filter((g) => g.kind === 'unsupported')
+  const dropped = unsupported.filter((g) => !isMissingExport(g))
+  if (f.missing && unsupported.length === dropped.length) out.push('missing export not located')
+  if (!f.missing && unsupported.length > dropped.length) out.push('export missing')
+  if (f.lost && !(strings.lost && dropped.length > 0))
     out.push('lost value not kept as a located loss')
-  if (!f.lost && strings.lost) out.push('value lost')
+  if (!f.lost && (dropped.length > 0 || (strings.lost && !f.missing))) out.push('value lost')
   if (f.key && !strings.gaps.some((g) => g.key !== undefined))
     out.push('incomplete key not located')
   if (f.unresolved && !f.container && !strings.gaps.some((g) => g.kind === 'unresolved'))
@@ -88,7 +106,7 @@ function stringViolations(b: Built): string[] {
     if (!strings.gaps.some((g) => g.kind === 'unresolved' && isCall(g.node, callee)))
       out.push(`unresolved ${callee}() not located`)
   }
-  if (!f.held && !f.lost && (grade === 'changed' || strings.lost))
+  if (!f.held && !f.lost && (grade === 'changed' || (strings.lost && !f.missing)))
     out.push(`quiet value graded ${grade}${strings.lost ? ', lost' : ''}`)
   if (f.container) {
     // a container is no string: what discovery finds of it is complete where nothing the program shows is dropped
@@ -123,13 +141,19 @@ function argumentViolations(b: Built): string[] {
       // a hook drops the key from the body; a lost value may be one (`callable`), where it is no template
       if ((f.hook || (f.lost && !f.string)) && !sent.maybe.includes('extra'))
         out.push('value: hook or lost value established')
+      // the serialized presence the value is written with, encoded per shape (`Facts.present`) and never read back
+      // from `maybe` (conf71 F10)
+      if (f.present && sent.maybe.includes('extra')) out.push('value: present value unestablished')
+      if (!f.present && !sent.maybe.includes('extra'))
+        out.push('value: value that may be absent established')
       if (sent.open) out.push('value: open beside written keys')
       // what every property is written to send: sure where no key may be absent
-      const sends = sent.maybe.length > 0 ? 'maybe' : 'sure'
+      const sends = f.present ? 'sure' : 'maybe'
       if (sent.sends !== sends) out.push(`value: sends ${sent.sends} (${sends} expected)`)
     }
-    // a template is sent as a string whatever it holds: its key is there, and no hook replaces it (`argumentKeys`)
-    const warns = f.hook || ((f.held || f.lost) && !f.string)
+    // a template is sent as a string whatever it holds: its key is there, and no hook replaces it (`argumentKeys`); a
+    // name that is no export is no value the scanner sees, which may be a hook (`callable`)
+    const warns = f.hook || ((f.held || f.lost || f.missing) && !f.string)
     if (warns && !sent.unstable) out.push('value: held, lost or hook value stable')
     if (!warns && sent.unstable) out.push('value: quiet value unstable')
   }

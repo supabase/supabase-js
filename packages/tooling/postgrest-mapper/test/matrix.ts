@@ -45,6 +45,20 @@ export interface Facts {
    * it, whatever else a template holds (scope4 §4 trap 4, conf69 F8)
    */
   calls: string[]
+  /**
+   * A name the value genuinely selects names no export (`namespace missing`): an `unsupported` gap at the member, with no
+   * key and no binding, which no warning explains: the reader's unresolved failure is kept (scope4 §4 trap 4, conf71 F9)
+   */
+  missing: boolean
+  /**
+   * The serialized presence of the value is established, read from the way it is written (`presence`): a primitive
+   * literal, an alias of one, a container, a template, an export or a direct member the grammar proves, or a member of a
+   * held object written so (the historical answer of a held literal member, conf71 §3: scanner-r34a, scanner-r38v,
+   * generate-coverage-r45v). Anything else may be absent from the body: a conditional, a name, a parameter, a default, an
+   * alias of a direct member, the element of a held array, a value a spread or a computed key writes (conf71 F10,
+   * encoded by the shape, never read back from the implementation's `maybe`)
+   */
+  present: boolean
 }
 
 export interface Built {
@@ -75,10 +89,12 @@ export const NONE: Facts = {
   hook: false,
   unproven: false,
   calls: [],
+  missing: false,
+  present: false,
 }
 
 export const incomplete = (f: Facts): boolean =>
-  f.absent || f.lost || f.key || f.external || f.unresolved
+  f.absent || f.lost || f.key || f.external || f.unresolved || f.missing
 
 /** `b` with `lines` declared where its expression can be read, and the new expression and facts. */
 export function wrap(
@@ -95,7 +111,7 @@ export function wrap(
     ...extra,
     libs: { ...b.libs, ...extra.libs },
     expr,
-    facts: { ...b.facts, proof: false, string: false, ...facts },
+    facts: { ...b.facts, proof: false, string: false, present: false, ...facts },
   }
 }
 
@@ -107,7 +123,7 @@ export const LEAVES: Record<string, Built> = {
     libs: {},
     expr: "'c0'",
     inBody: false,
-    facts: { ...NONE, cands: ['c0'], proof: true },
+    facts: { ...NONE, cands: ['c0'], proof: true, present: true },
   },
   unresolved: {
     module: [],
@@ -136,8 +152,8 @@ const leaf = (expr: string, facts: Partial<Facts>): Built => ({
  */
 export const ENGINE_LEAVES: Record<string, Built> = {
   ...LEAVES,
-  index: leaf("'0'", { cands: ['0'], proof: true }),
-  container: leaf('{ n: 1 }', { container: true, proof: true }),
+  index: leaf("'0'", { cands: ['0'], proof: true, present: true }),
+  container: leaf('{ n: 1 }', { container: true, proof: true, present: true }),
   hook: leaf('{ toJSON() { return undefined } }', { container: true, hook: true }),
 }
 
@@ -152,11 +168,16 @@ export type Shape = (b: Built, n: number) => Built | undefined
  */
 export const SHAPES: Record<string, Shape> = {
   // the grammar proves a direct member (b) where it is read only: the alias of one is no proof
-  alias: (b, n) =>
-    wrap(b, [`const a${n} = ${b.expr}`], `a${n}`, {
-      proof: b.facts.proof && !b.expr.endsWith(']'),
+  alias: (b, n) => {
+    const proof = b.facts.proof && !b.expr.endsWith(']')
+    return wrap(b, [`const a${n} = ${b.expr}`], `a${n}`, {
+      proof,
       string: b.facts.string,
-    }),
+      // an alias of a value is sent as the value is (`presence`: an alias of a literal is one), unless the proof it loses
+      // is what established it: the member an alias of a direct member reads may be either
+      present: b.facts.present && (proof || !b.facts.proof),
+    })
+  },
   declared: (b, n) => {
     if (b.facts.absent || b.facts.container) return undefined
     const set = [...b.facts.cands, `d${n}`]
@@ -175,7 +196,7 @@ export const SHAPES: Record<string, Shape> = {
       params: [...b.params, `k${n}: ${b.facts.container ? 'object' : 'string'} = ${b.expr}`],
       expr: `k${n}`,
       inBody: true,
-      facts: { ...b.facts, external: true, proof: false },
+      facts: { ...b.facts, external: true, proof: false, present: false },
     }
   },
   conditional: (b, n) =>
@@ -212,6 +233,7 @@ export const SHAPES: Record<string, Shape> = {
       unresolved: b.facts.unresolved,
       string: true,
       unproven: false,
+      present: true,
     })
   },
   namespace: (b, n) => {
@@ -236,6 +258,8 @@ export const SHAPES: Record<string, Shape> = {
         key: partial,
         several: b.facts.cands.length > 1,
         unresolved: b.facts.cands.length + b.facts.kept.length === 0,
+        // an export the grammar follows (`followConst`, a proven key) is sent as it is written
+        present: b.facts.proof,
       },
       {
         module: [`import * as ns${n} from './ns${n}'`, ...b.module],
@@ -257,8 +281,14 @@ export const SHAPES: Record<string, Shape> = {
       { held: true }
     )
   },
+  // a member of a held object the scanner reads is sent as it is written there: the held source warns (conf71 §3)
   'held object': (b, n) =>
-    wrap(b, [`const h${n} = { p: ${b.expr} }`, `touch(h${n})`], `h${n}.p`, { held: true }),
+    wrap(b, [`const h${n} = { p: ${b.expr} }`, `touch(h${n})`], `h${n}.p`, {
+      held: true,
+      present: b.facts.present,
+    }),
+  // precision loss: the element of a held array is not read as written (the presence rule follows a property, not an
+  // index), so it may be either
   'held array': (b, n) =>
     wrap(b, [`const h${n} = [${b.expr}] as const`, `touch(h${n})`], `h${n}[0]`, { held: true }),
   unsourced: (b, n) =>
@@ -306,6 +336,54 @@ export const ENGINE_SHAPES: Record<string, Shape> = {
     wrap(b, [`const src${n} = { p: ${b.expr} }`, `const s${n} = { ...src${n} }`], `s${n}.p`, {
       unproven: true,
     }),
+  // conf71 F2: a computed key found to name the property alone writes it, copied by a spread: no proof (a computed key is
+  // no definite write), so its absence is unproven, as that of a spread that writes it (precision loss, `spread only`)
+  'computed spread': (b, n) =>
+    wrap(
+      b,
+      [
+        `const y${n} = 'p'`,
+        `const src${n} = { [y${n}]: ${b.expr} }`,
+        `const s${n} = { ...src${n} }`,
+      ],
+      `s${n}.p`,
+      { unproven: true }
+    ),
+  // conf71 F9: a computed key found to name the property alone, over a written value: no proof, so the value before it is
+  // kept beside it (precision loss, as `spread present`: `o${n}` may be planned beside the value the key writes)
+  'computed present': (b, n) =>
+    wrap(b, [`const y${n} = 'p'`, `const s${n} = { p: 'o${n}', [y${n}]: ${b.expr} }`], `s${n}.p`, {
+      kept: [...b.facts.kept, `o${n}`],
+    }),
+  // conf71 F9: a namespace key whose last candidate names no export: a genuinely selected name that does not resolve,
+  // which keeps the reader's failure beside the names that do (and beside a kept name, which is a located loss)
+  'namespace missing': (b, n) => {
+    if (b.facts.absent || b.facts.container || b.facts.cands.length === 0) return undefined
+    if (![...b.facts.cands, ...b.facts.kept].every((c) => /^[A-Za-z_$][\w$]*$/.test(c)))
+      return undefined
+    const shown = b.facts.cands.slice(0, -1)
+    const written = shown.map((c) => `export const ${c} = 'n${c}'`)
+    const partial = incomplete(b.facts)
+    return wrap(
+      b,
+      [],
+      `nm${n}[${b.expr}]`,
+      {
+        ...NONE,
+        cands: shown.map((c) => `n${c}`),
+        held: b.facts.held,
+        lost: b.facts.lost || partial || b.facts.kept.length > 0,
+        key: partial,
+        several: shown.length > 1,
+        missing: true,
+        failing: true,
+      },
+      {
+        module: [`import * as nm${n} from './nm${n}'`, ...b.module],
+        libs: { [`nm${n}.ts`]: written.length > 0 ? written : ['export {}'] },
+      }
+    )
+  },
   // conf69 F4: the value is the index a written tuple is read at
   'array key': (b, n) => {
     const names = [...b.facts.cands, ...b.facts.kept]
@@ -334,8 +412,9 @@ export const ENGINE_SHAPES: Record<string, Shape> = {
         b.facts.cands.map((c) => `r${c}`)
       ),
       kept: b.facts.kept.map((c) => `r${c}`),
-      // the grammar's direct member (b): a property of a written object read at a literal key
+      // the grammar's direct member (b): a property of a written object read at a literal key, sent as written there
       proof: /^'[^']*'$/.test(b.expr),
+      present: /^'[^']*'$/.test(b.expr),
     })
   },
   // conf69 F8: a template of several substitutions, one independently unresolved, in both orders
@@ -354,6 +433,7 @@ function pair(b: Built, template: (expr: string) => string): Built | undefined {
     calls: [...b.facts.calls, 'other'],
     string: true,
     unproven: false,
+    present: true,
   })
 }
 

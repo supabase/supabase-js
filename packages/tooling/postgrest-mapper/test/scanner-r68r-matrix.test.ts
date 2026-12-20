@@ -29,6 +29,9 @@ import {
 // it, never where its effect is written); external opacity alone stays quiet; an independently unresolved value keeps
 // its failure, located at its read; no proof comes from discovery alone. No row is exempt (conf69 F9): a stated
 // precision loss is a fact of the case.
+// Round 72 (conf71 F5-F7, F10, F11): the root order beside a held primary table, consumed aliases of a namespace member,
+// conditional and spread tree alternatives, the serialized presence of each rpc value and the method of every target,
+// the direct rpc HEAD and its precedence over GET, and the count options of a mutation over the values the SDK takes.
 
 type Result = ReturnType<typeof scanFiles>
 
@@ -267,6 +270,8 @@ const READERS: Record<string, Reader> = {
       )
     },
     grade: 'named',
+    // a missing export reads `undefined`: any exposed schema, the fallback planned, which no warning grades
+    local: (f) => f.held || f.lost || f.key,
   },
   // conf69 F6: the key of a namespace that exports a builder per candidate, beside a non-builder and an initialized
   // builder, consumed as a method receiver and bare (`await`)
@@ -303,7 +308,39 @@ const READERS: Record<string, Reader> = {
     extra: (f) => namespaceOf(f, (c) => `supabase.from('t_${c}')`),
     use: (v) => [`  console.log(qs[${v}])`],
     plans: () => [],
-    local: (f) => f.lost || f.cands.length > 0,
+    local: (f) => f.lost || f.missing || f.cands.length > 0,
+  },
+  // conf71 F6: a const alias of the member, consumed as a receiver and bare, is the member consumed: its key warns as the
+  // member's does; read as a value it consumes no builder, as the member does not
+  'namespace alias builder': {
+    applies: key,
+    extra: (f) => namespaceOf(f, (c) => `supabase.from('t_${c}')`),
+    use: (v) => [`  const sel = qs[${v}]`, "  await sel.select('id')"],
+    plans: builders,
+    grade: 'unproven',
+  },
+  'namespace alias bare builder': {
+    applies: key,
+    extra: (f) => namespaceOf(f, (c) => `supabase.from('t_${c}').select('id')`),
+    use: (v) => [`  const sel = qs[${v}]`, '  await sel'],
+    plans: () => [],
+    grade: 'unproven',
+    also: (f) => f.cands.length > 0,
+  },
+  'namespace alias non-builder': {
+    applies: key,
+    extra: (f) => namespaceOf(f, (c) => `'n_${c}'`),
+    use: (v) => [`  const sel = qs[${v}]`, '  await sel'],
+    plans: () => [],
+  },
+  'namespace alias value read': {
+    applies: key,
+    extra: (f) => namespaceOf(f, (c) => `supabase.from('t_${c}')`),
+    use: (v) => [`  const sel = qs[${v}]`, '  console.log(sel)'],
+    plans: () => [],
+    local: (f) => f.lost || f.missing || f.cands.length > 0,
+    // the builder escapes into the call the alias is passed to
+    at: [1],
   },
   select: {
     applies: string,
@@ -416,6 +453,40 @@ const READERS: Record<string, Reader> = {
     plans: (r) => exactly(operands(r), ['r|*|users|id|username'], 'operand'),
     local: (f) => f.held || f.lost,
   },
+  // conf71 F7: a container as one alternative of a conditional group whose other alternative locates a column: the held or
+  // lost evidence of the alternative that locates none warns at the group all the same
+  'structured or conditional group': {
+    applies: (f) => f.container,
+    use: (v) => [
+      "  const visible = [{ column: 'username', operator: 'eq', value: 1 }] as const",
+      "  await supabase.from('users').select('id').or([",
+      `    { and: flag ? [${v}] : visible },`,
+      '  ])',
+    ],
+    plans: (r) => exactly(operands(r), ['r|*|users|id|username'], 'operand'),
+    local: (f) => f.held || f.lost,
+  },
+  // conf71 F7: a tree a spread of a located tree initializes, which something else holds: its columns are planned, and
+  // the held tree warns where it is read
+  'structured or spread destination': {
+    applies: (f) => !f.absent && string(f),
+    use: (v) => [
+      `  const visible = [{ column: ${v}, operator: 'eq', value: 1 }] as const`,
+      '  const tree = [...visible]',
+      '  touch(tree)',
+      "  await supabase.from('users').select('id').or(tree)",
+    ],
+    plans: (r, f) =>
+      planned(
+        operands(r),
+        f.cands.map((c) => `r|*|users|id|${c}`),
+        'operand'
+      ),
+    grade: 'named',
+    local: () => true,
+    // the held tree, declared and read
+    at: [1, 3],
+  },
   referencedTable: {
     applies: string,
     // the selection embeds every name the value may hold, so a table that is seen names an embed
@@ -428,9 +499,9 @@ const READERS: Record<string, Reader> = {
       const select = `r|*|users|${embeds(f)}`
       const have = operands(r)
       // a table seen is planned as the embed it names (`@table`) and its column; one that may be `undefined` (absent,
-      // unproven or lost, never a template) keeps the column on the root (an unproven write keeps the absence a reader
-      // of presence reads, conf69 F2); precision loss (conf69 F5): a held one reads no root, it warns
-      const root = !f.string && (f.absent || f.unproven || f.lost)
+      // unproven, held or lost, never a template) keeps the column on the root (an unproven write keeps the absence a
+      // reader of presence reads, conf69 F2; a held one may have been unset, conf71 F5)
+      const root = !f.string && (f.absent || f.unproven || f.held || f.lost)
       return [
         ...planned(
           have,
@@ -467,12 +538,12 @@ const READERS: Record<string, Reader> = {
         `${select}|${t}#name`,
       ]
       const out = planned(have, f.cands.flatMap(columns), 'operand')
-      // the fallback is read where the primary may be `undefined`: absent, unproven, held, lost or unresolved (a
-      // template never is); precision loss: a template that names no table, or is held, plans it all the same
+      // the fallback is read where the primary may be `undefined`: absent, unproven, held, lost, unresolved or a
+      // missing export (a template never is); precision loss: a template that names no table, or is held, plans it all the same
       const names = f.cands.length + f.kept.length
       const fallback = f.string
         ? f.held || names === 0
-        : f.absent || f.unproven || f.held || f.lost || f.unresolved
+        : f.absent || f.unproven || f.held || f.lost || f.unresolved || f.missing
       if (fallback) out.push(...planned(have, columns('fb'), 'fallback'))
       else if (have.some((o) => o.includes('|fb#')))
         out.push('fallback planned for a table that is set')
@@ -495,6 +566,8 @@ const READERS: Record<string, Reader> = {
       // a value that may be absent, or one a hook drops from the body (a lost one may be any value but a template)
       const omitted = f.absent || f.unproven || f.hook || (f.lost && !f.string)
       for (const t of targets) {
+        // the method of every target, finite or not (conf71 F10)
+        if (t.method !== 'POST') out.push(`method ${t.method}`)
         if (t.keys === null) {
           out.push('finite interval replaced by unknown keys')
           continue
@@ -509,11 +582,16 @@ const READERS: Record<string, Reader> = {
         // may be either, though every alternative is sent
         if (f.proof && !sure.includes('extra')) out.push('proven extra unestablished')
         if (omitted && sure.includes('extra')) out.push('extra established')
-        if (t.method !== 'POST') out.push(`method ${t.method}`)
+        // the serialized presence each shape is written with (`Facts.present`), asserted apart from the warning: a held
+        // member written as a literal keeps its historical answer (conf71 §3, held presence), a value that may be absent
+        // is never established (conf71 F10)
+        if (f.present && !sure.includes('extra')) out.push('present extra unestablished')
+        if (!f.present && sure.includes('extra')) out.push('extra that may be absent established')
       }
       return out
     },
-    local: (f) => f.hook || ((f.held || f.lost) && !f.string),
+    // a name that is no export is no value the scanner sees, which may be a hook (`callable`)
+    local: (f) => f.hook || ((f.held || f.lost || f.missing) && !f.string),
   },
   'rpc argument key': {
     // `undefined` and a container are no computed key the scanner reads
@@ -523,7 +601,10 @@ const READERS: Record<string, Reader> = {
       const targets = functions(r)
       const finite = targets.filter((t) => t.keys !== null)
       if (finite.length === 0) return ['finite interval replaced by unknown keys']
-      const out: string[] = []
+      // the method of every target, the unknown one too (conf71 F10)
+      const out: string[] = targets
+        .filter((t) => t.method !== 'POST')
+        .map((t) => `method ${t.method}`)
       const names = [...f.cands, ...f.kept]
       for (const t of finite) {
         const keys = t.keys!
@@ -535,7 +616,6 @@ const READERS: Record<string, Reader> = {
         if (f.proof && !f.cands.every((c) => sure.includes(c))) out.push('proven key unestablished')
         if (!f.proof && names.some((c) => sure.includes(c)))
           out.push('key established from discovery alone')
-        if (t.method !== 'POST') out.push(`method ${t.method}`)
       }
       // an incomplete key may name any key beside those found: the unknown target is kept beside the interval
       const unknown = targets.some((t) => t.keys === null)
@@ -576,7 +656,11 @@ function violations(reader: Reader, b: Built): string[] {
   const p = run(b, reader.use(b.expr, f), reader.extra?.(f))
   const out = reader.plans(p.result, f)
   const named = f.cands.length + f.kept.length > 0
-  const local = reader.local ? reader.local(f) : f.held || f.lost || f.key
+  // a missing export is an `unsupported` loss: lost evidence of the value, where the reader keeps no failure for it (the
+  // mandatory and name readers keep theirs, conf71 F9)
+  const local = reader.local
+    ? reader.local(f)
+    : f.held || f.lost || f.key || (f.missing && reader.failure === undefined)
   const warns =
     local ||
     (reader.grade === 'named' && named && incomplete(f)) ||
@@ -631,8 +715,10 @@ function objectViolations(b: BuiltObject): string[] {
   const targets = functions(p.result)
   const out: string[] = []
   const finite = targets.filter((t) => t.keys !== null)
-  // conf69 F10: the finite interval is asserted whatever unknown coverage is kept beside it
+  // conf69 F10: the finite interval is asserted whatever unknown coverage is kept beside it; the method of every target
+  // (conf71 F10)
   if (finite.length === 0) out.push('finite interval replaced by unknown keys')
+  for (const t of targets) if (t.method !== 'POST') out.push(`method ${t.method}`)
   for (const t of finite) {
     out.push(...exactly(t.keys!, f.cands, 'key'))
     const sure = established(t)
@@ -640,7 +726,6 @@ function objectViolations(b: BuiltObject): string[] {
     if (unproven.length > 0) out.push(`${unproven.join(',')} established without proof`)
     const unestablished = f.sure.filter((k) => !sure.includes(k))
     if (unestablished.length > 0) out.push(`${unestablished.join(',')} proven but unestablished`)
-    if (t.method !== 'POST') out.push(`method ${t.method}`)
   }
   const unknown = targets.some((t) => t.keys === null)
   if (f.open && !unknown) out.push('an unknown alternative keeps no unknown target')
@@ -892,6 +977,143 @@ function headViolations(b: Bool, container: string): string[] {
   return out
 }
 
+/**
+ * conf71 F10: the method correlation of an uncertain interval. The `get` of each value plans its methods, and every
+ * method's target holds the interval the arguments are written with: an established key and a maybe-key, or the unknown
+ * keys of an argument the scanner does not read.
+ */
+const ARGUMENTS: Record<string, { expr: string; keys: string[] | null; sure: string[] }> = {
+  uncertain: { expr: '{ a: 1, extra: flag ? 1 : undefined }', keys: ['a', 'extra'], sure: ['a'] },
+  unknown: { expr: 'pick()', keys: null, sure: [] },
+}
+
+function intervalViolations(b: Bool, container: string, argument: string): string[] {
+  const c = CONTAINERS[container]!
+  const a = ARGUMENTS[argument]!
+  const f = b.facts
+  const o = `{ get: ${b.expr} }`
+  const p = run(b, [
+    ...c.lines(o),
+    `  await supabase.rpc('function_returning_row', ${a.expr}, ${c.expr(o)})`,
+  ])
+  const targets = functions(p.result)
+  const proof = f.proof && !c.held
+  const methods = c.held
+    ? ['GET', 'HEAD', 'POST']
+    : proof && !c.widened
+      ? [f.value ? 'GET' : 'POST']
+      : ['GET', 'POST']
+  const out = expectEqual('methods', methodsOf(targets), methods)
+  for (const t of targets) {
+    out.push(
+      ...expectEqual(`${t.method} keys`, t.keys && [...t.keys].sort(), a.keys),
+      ...expectEqual(`${t.method} established`, t.keys && established(t), a.keys && a.sure)
+    )
+  }
+  // an argument the scanner does not read warns at it, and so do held or lost options
+  const warns = c.held || f.held || f.lost || a.keys === null
+  out.push(...graded(p.result, warns, new Set([...p.causes, ...p.use])))
+  out.push(...failed(p.result, undefined, p.use))
+  return out
+}
+
+/**
+ * conf71 F11: the rpc's own `head`, alone and beside a literal `get: true` it takes precedence over (the SDK sends
+ * `head ? 'HEAD' : get ? 'GET' : 'POST'`). The planned methods and the discarded change are asserted apart: a head
+ * proven `true` (whatever TS widens it to) sends HEAD, which reads no body, and grades a filter as HEAD.
+ */
+const RPC_HEADS: Record<string, (v: string) => string> = {
+  head: (v) => `{ head: ${v} }`,
+  'get and head': (v) => `{ get: true, head: ${v} }`,
+}
+
+const RPC_CHANGES: Record<string, { discard: string; body?: true; filter?: true }> = {
+  csv: { discard: 'q.csv()', body: true },
+  explain: { discard: 'q.explain()' },
+  filter: { discard: "q.eq('id', 1)", filter: true },
+}
+
+function rpcHeadViolations(b: Bool, container: string, form: string, change: string): string[] {
+  const c = CONTAINERS[container]!
+  const d = RPC_CHANGES[change]!
+  const f = b.facts
+  const o = RPC_HEADS[form]!(b.expr)
+  const p = run(b, [
+    ...c.lines(o),
+    `  const q = supabase.rpc('function_returning_row', { a: 1 }, ${c.expr(o)})`,
+    `  ${d.discard}`,
+    '  return await q',
+  ])
+  const targets = functions(p.result)
+  const proof = f.proof && !c.held
+  // a flag proven where TS does not widen it is the one written; any other may be either, and options something else
+  // holds may hold any flag
+  const heads = proof && !c.widened ? [f.value!] : [true, false]
+  const gets = form === 'head' ? [false] : c.widened ? [true, false] : [true]
+  const methods = c.held
+    ? ['GET', 'HEAD', 'POST']
+    : [...new Set(heads.flatMap((h) => gets.map((g) => (h ? 'HEAD' : g ? 'GET' : 'POST'))))].sort()
+  const out = expectEqual('methods', methodsOf(targets), methods)
+  if (targets.some((t) => JSON.stringify(t.keys) !== '["a"]' || established(t).length !== 1))
+    out.push(`keys ${JSON.stringify(targets.map((t) => [t.method, t.keys, t.maybe]))}`)
+  const setup = c.lines('').length
+  const discard = p.use[setup + 1]!
+  const causes = new Set([...p.causes, ...p.use.slice(0, setup + 1)])
+  // a head that is not a written primitive, or options something else holds, warn at the options (`optionsEvidence`)
+  const warns = !proof
+  const quiet = d.body === true && f.value === true
+  out.push(...graded(p.result, warns, causes))
+  out.push(...failed(p.result, warns || quiet ? undefined : 'discarded-widening', [discard]))
+  const want = f.value === true ? ['HEAD'] : methods
+  const findings = p.result.coverage.filter((x) => x.kind === 'discarded-widening')
+  if (d.filter)
+    for (const w of findings)
+      out.push(...expectEqual('finding graded', methodsOf(w.rpc ?? []), want))
+  return out
+}
+
+/**
+ * conf71 F11: the count options of a mutation over the values the SDK takes (`'exact' | 'planned' | 'estimated'`), in
+ * each container: a count that is no proven literal, or options something else holds, warn at the options.
+ */
+const COUNTS: Record<string, { lines: string[]; expr: string; proof: boolean }> = {
+  exact: { lines: [], expr: "'exact'", proof: true },
+  planned: { lines: [], expr: "'planned'", proof: true },
+  estimated: { lines: [], expr: "'estimated'", proof: true },
+  alias: { lines: ["  const count = 'planned'"], expr: 'count', proof: true },
+  conditional: { lines: [], expr: "(flag ? 'exact' : 'estimated')", proof: false },
+  'held object': {
+    lines: ["  const counted = { p: 'exact' as const }", '  touch(counted)'],
+    expr: 'counted.p',
+    proof: false,
+  },
+}
+
+const MUTATIONS: Record<string, (o: string) => string> = {
+  update: (o) => `update({ id: 1 }, ${o}).eq('id', 1)`,
+  insert: (o) => `insert({ id: 1 }, ${o})`,
+  upsert: (o) => `upsert({ id: 1 }, ${o})`,
+  delete: (o) => `delete(${o}).eq('id', 1)`,
+}
+
+function countViolations(count: string, container: string, mutation: string): string[] {
+  const v = COUNTS[count]!
+  const c = CONTAINERS[container]!
+  const o = `{ count: ${v.expr} }`
+  const p = run({ module: [], body: [], params: [], libs: {} }, [
+    ...v.lines,
+    ...c.lines(o),
+    `  await supabase.from('users').${MUTATIONS[mutation]!(c.expr(o))}`,
+  ])
+  const call = p.use[p.use.length - 1]!
+  const value = p.use.slice(0, v.lines.length)
+  const warns = c.held || !v.proof
+  // the options warn where they are passed; a held value where it is written too
+  const out = graded(p.result, warns, new Set([call, ...(v.proof ? [] : value)]))
+  out.push(...failed(p.result, undefined, p.use))
+  return out
+}
+
 const expectEqual = (what: string, have: unknown, want: unknown): string[] =>
   JSON.stringify(have) === JSON.stringify(want)
     ? []
@@ -950,6 +1172,9 @@ const explainBag = (options: string, setup: string[] = []) =>
       '}'
     )
   )
+const r41p = (body: string[], params = '') =>
+  scan(program(`async function f(${params}) {`, ...body.map((l) => `  ${l}`), '}'))
+const R41P_HELD = ["const cfg = { count: 'exact' } as const", 'Object.assign(cfg, {})']
 const r60p = (setup: string[]) =>
   scan(
     program(
@@ -1128,6 +1353,66 @@ const CONTROLS: Control[] = [
         []
       ),
   ],
+  // scanner-r41p.test.ts:154-194, the mutation count controls (conf71 F11)
+  [
+    'r41p F7: held options of update warn at the options',
+    () => {
+      const r = r41p([
+        ...R41P_HELD,
+        "await supabase.from('messages').update({ message: 'x' }, cfg).eq('id', 1).throwOnError()",
+      ])
+      return [
+        ...expectEqual('warnings', escapedLines(r), [4]),
+        ...expectEqual('failures', failing(r), []),
+      ]
+    },
+  ],
+  [
+    'r41p F7: held options of insert, upsert and delete warn at the options',
+    () =>
+      expectEqual(
+        'warnings',
+        escapedLines(
+          r41p([
+            ...R41P_HELD,
+            "await supabase.from('messages').insert({ message: 'x' }, cfg).throwOnError()",
+            "await supabase.from('messages').upsert({ message: 'x' }, cfg).throwOnError()",
+            "await supabase.from('messages').delete(cfg).eq('id', 1).throwOnError()",
+          ])
+        ),
+        [4, 5, 6]
+      ),
+  ],
+  [
+    'r41p F7: a count that is a parameter warns',
+    () =>
+      expectEqual(
+        'warnings',
+        escapedLines(
+          r41p(
+            ["await supabase.from('messages').update({ message: 'x' }, { count }).throwOnError()"],
+            "count: 'exact' | 'planned'"
+          )
+        ),
+        [2]
+      ),
+  ],
+  [
+    'r41p F7: literal options and none are quiet',
+    () => {
+      const r = r41p([
+        "await supabase.from('messages').update({ message: 'x' }, { count: 'exact' }).eq('id', 1).throwOnError()",
+        "await supabase.from('messages').insert({ message: 'x' }, { count: 'exact' }).throwOnError()",
+        "await supabase.from('messages').delete({ count: 'exact' }).eq('id', 1).throwOnError()",
+        "await supabase.from('messages').delete().eq('id', 1).throwOnError()",
+        "await supabase.from('messages').update({ message: 'x' }).eq('id', 1).throwOnError()",
+      ])
+      return [
+        ...expectEqual('warnings', escapedLines(r), []),
+        ...expectEqual('failures', failing(r), []),
+      ]
+    },
+  ],
   // conf69 F11: a held and a nonplain explain container warn
   [
     'a held explain container warns',
@@ -1183,7 +1468,34 @@ const ROWS: Row[] = [
         ]
       ),
       ['select head', `${container}(${c.name})`, () => headViolations(c.built, container)],
+      ...Object.keys(ARGUMENTS).map(
+        (argument): Row => [
+          'rpc interval',
+          `${container}(${c.name}), ${argument}`,
+          () => intervalViolations(c.built, container, argument),
+        ]
+      ),
+      ...Object.keys(RPC_HEADS).flatMap((form) =>
+        Object.keys(RPC_CHANGES).map(
+          (change): Row => [
+            `rpc ${form} ${change}`,
+            `${container}(${c.name})`,
+            () => rpcHeadViolations(c.built, container, form, change),
+          ]
+        )
+      ),
     ])
+  ),
+  ...Object.keys(COUNTS).flatMap((count) =>
+    Object.keys(CONTAINERS).flatMap((container) =>
+      Object.keys(MUTATIONS).map(
+        (mutation): Row => [
+          'mutation count options',
+          `${mutation} ${container}(${count})`,
+          () => countViolations(count, container, mutation),
+        ]
+      )
+    )
   ),
   ...CONTROLS.map(([name, check]): Row => ['control', name, check]),
 ]
@@ -1191,8 +1503,17 @@ const ROWS: Row[] = [
 describe('the composition matrix of the readers (scanner level)', () => {
   it('composes every reader with every shape at depth 2', () => {
     const readers = new Set(ROWS.map(([reader]) => reader))
-    // the readers, the attribution, the two object readers, the get changes, the select head and the controls
-    expect(readers.size).toBe(Object.keys(READERS).length + 4 + Object.keys(CHANGES).length + 1)
+    // the readers, the attribution, the two object readers, the get changes, the select head, the controls, the rpc
+    // interval, the rpc head changes and the mutation count options
+    expect(readers.size).toBe(
+      Object.keys(READERS).length +
+        4 +
+        Object.keys(CHANGES).length +
+        1 +
+        1 +
+        Object.keys(RPC_HEADS).length * Object.keys(RPC_CHANGES).length +
+        1
+    )
     expect(ROWS.length).toBeGreaterThan(8000)
   })
 

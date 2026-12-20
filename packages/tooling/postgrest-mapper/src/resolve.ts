@@ -1272,6 +1272,8 @@ function exported(
     if (!b || active.has(b) || s.followed.includes(b)) {
       const lost = !b && kept?.names.includes(name) ? { key: kept.key } : {}
       gap(out, 'unsupported', s.node, s.scope, b ? { binding: b } : lost)
+      // the key the name is read with is evidence of it: a held one may hold another name (conf71 F9)
+      out.provenance.push(alternative(s))
       continue
     }
     const values = expand(s, b, active, budget, depth, out)
@@ -1480,16 +1482,23 @@ function construct(
     // write it: what survives them depends on what they hold, conditions and holders of it (`held` reads a held one)
     let passed: Key[] = []
     let passedHolders: Binding[] = []
+    // the writes `keep` already marked, which it does not mark again (conf71 F13)
+    let marked = 0
     const keep = (): void => {
-      writes = writes.map((w) => ({
-        ...w,
-        states: w.states.map((x) => ({ ...x, kept: true as const })),
-        alternatives: w.alternatives.map((a) => ({ ...a, kept: true as const })),
-      }))
+      writes = [
+        ...writes.slice(0, marked),
+        ...writes.slice(marked).map((w) => ({
+          ...w,
+          states: w.states.map((x) => ({ ...x, kept: true as const })),
+          alternatives: w.alternatives.map((a) => ({ ...a, kept: true as const })),
+        })),
+      ]
+      marked = writes.length
     }
     const write = (w: Write, definite: boolean): void => {
       if (definite) {
         writes = [w]
+        marked = 0
         written = true
         unknown = undefined
         passed = []
@@ -1564,6 +1573,12 @@ function construct(
       if (found.complete && !found.values.includes(name)) {
         passed.push(key)
         continue
+      }
+      // precision loss (conf71 F2, F9): a complete key that names only this property writes it, which is no proof (it is
+      // no inline string): what is written before it is kept, and the absence where nothing else writes it is unproven
+      if (found.complete && found.values.every((v) => v === name)) {
+        keep()
+        unproven = true
       }
       const lost: Gap[] = found.lost
         ? [{ kind: 'unsupported', node: p.key as Node, scope: s.scope, key }]

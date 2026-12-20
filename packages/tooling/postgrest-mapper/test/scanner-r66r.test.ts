@@ -214,9 +214,12 @@ describe('F12: referencedTable falls back to foreignTable per alternative', () =
     )
     const select = 'r|*|users|username, messages(id, message, channels(id))|'
     expect(failing(r)).toEqual([])
+    // the loop element is read twice (held evidence): the table it names may be unset with no fallback, the root
+    // (conf71 F5)
     expect(operands(r)).toEqual([
       `${select}messages#message`,
       `${select}messages.channels#message`,
+      `${select}message`,
       `${select}@messages`,
       `${select}@messages.channels`,
     ])

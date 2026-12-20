@@ -824,11 +824,12 @@ function refTableOf(
   let unresolved = false
   let held = false
   /**
-   * Reads `name` out of one object, the tables it names collected: whether it may be `undefined` there, or
-   * `'unresolved'` where only a value that does not resolve, or evidence that is held or lost, may make it so (its
-   * fallback is read, the root is not planned)
+   * Reads `name` out of one object, the tables it names collected: whether it may be `undefined` there, `'held'` where
+   * only evidence that something else holds may make it so (its fallback is read, and the root where that is absent:
+   * conf71 F5), or `'unresolved'` where only a value that does not resolve, or lost evidence, may (its fallback is read,
+   * the root is not planned)
    */
-  const unset = (bag: Alternative, name: string): boolean | 'unresolved' => {
+  const unset = (bag: Alternative, name: string): boolean | 'unresolved' | 'held' => {
     // the candidates: what is written, whatever the object has become (`tableStable` asks whether it is proven)
     const read = propertyRead(options, name)
     const found = discoverMember(bag, name, read, bags.budget)
@@ -837,7 +838,7 @@ function refTableOf(
     const state = { complete: found.complete }
     // an object discovery does not read into, or one it lost a value of, may name any table
     if (found.lost) unknown = true
-    let none: boolean | 'unresolved' = false
+    let none: boolean | 'unresolved' | 'held' = false
     for (const alt of found.alternatives) {
       if (alt.absent || isUndefinedLiteral(alt.node, alt.scope)) none = true
       else if (alt.node === read) unknown = true
@@ -857,15 +858,19 @@ function refTableOf(
     }
     if (!state.complete) partial = true
     // what is held or lost may be `undefined` by the time the request is sent: the fallback is read beside the tables
-    // found (conf69 F5). Precision loss: the root is not planned for it (held evidence warns, lost evidence plans it as
-    // unknown options do)
-    return none === false && (changed || found.lost) ? 'unresolved' : none
+    // found (conf69 F5), and the root where a held table falls back to none (conf71 F5). Precision loss: lost evidence
+    // plans the root as unknown options do, and a held fallback is no `undefined` the root is planned for
+    if (none === true) return true
+    if (changed) return 'held'
+    return none === 'unresolved' || found.lost ? 'unresolved' : false
   }
   for (const bag of bags.alternatives) {
     if (bag.absent || isUndefinedLiteral(bag.node, bag.scope)) root = true
     else {
       const ref = unset(bag, 'referencedTable')
-      if (ref && unset(bag, 'foreignTable') === true && ref === true) root = true
+      // the fallback is read wherever the primary may be `undefined`
+      const fallback = ref ? unset(bag, 'foreignTable') : false
+      if (fallback === true && (ref === true || ref === 'held')) root = true
     }
   }
   if (tables.size > MAX_RESOLVED_VALUES) return { unresolved: true }
@@ -952,20 +957,14 @@ function treeColumns(
       // an array that holds itself has no end
       if (alt.absent || seen.has(n)) continue
       seen.add(n)
+      const before = located
       if (n.type === 'ArrayExpression') {
         for (const e of n.elements as (Node | null)[]) {
           if (!e) continue
-          // the conditions a spread writes are read where discovery finds them written (conf69 F7); a spread of a part
-          // discovery does not see is skipped, as before
-          located +=
-            e.type === 'SpreadElement'
-              ? visit(
-                  discover(e.argument as Node, alt.scope, undefined, top.budget),
-                  whole,
-                  e.argument as Node,
-                  alt.scope
-                )
-              : visit(discoverElement(alt, e, top.budget), whole, e, alt.scope)
+          // the conditions a spread writes are read where discovery finds them written (conf69 F7), with what holds the
+          // array it is spread into (conf71 F7); a spread of a part discovery does not see is skipped, as before
+          const part = e.type === 'SpreadElement' ? (e.argument as Node) : e
+          located += visit(discoverElement(alt, part, top.budget), whole, part, alt.scope)
         }
       } else if (n.type === 'ObjectExpression') {
         for (const key of ['and', 'or', 'not']) {
@@ -1004,6 +1003,15 @@ function treeColumns(
         columns.push({ node: at.node, scope: at.scope, found, values, complete: state.complete })
         located++
       }
+      // an alternative that locates no column keeps its own held evidence, whatever another one locates (conf71 F7)
+      if (
+        located === before &&
+        classify(read, at, access, { ...parts, alternatives: [alt], provenance: [] }).kind ===
+          'changed'
+      ) {
+        held = true
+        cause ??= { node: read, scope: at }
+      }
     }
     if (located === 0) {
       const changed =
@@ -1023,6 +1031,8 @@ function treeColumns(
 export class FileScanner {
   private readonly lines: LineIndex
   private readonly memo = new WeakMap<Node, Chain | 'pending'>()
+  /** Whether the alias `chainOf` follows is consumed as a request (`consumesBuilder` of its initializer, conf71 F6) */
+  private consumedAlias = false
   /** The one discovery of each select argument, which `apply`, `unprovenSelect` and `recordSelect` project */
   private readonly selections = new WeakMap<Node, Selection>()
   /** Initializers being followed through identifiers: an alias cycle (`const a = b; const b = a`) is not a builder */
@@ -1192,7 +1202,16 @@ export class FileScanner {
   // -------------------------------------------------------------- chain evaluation
   private chainOf(expr: Node, scope: Scope): Chain {
     const e = unwrapReceiver(expr)
-    if (e.type === 'Identifier') return this.chainOfBinding(scope.resolve(e.name))
+    if (e.type === 'Identifier') {
+      // a const alias consumed as a request consumes what it is initialized with (conf71 F6)
+      const consumed = this.consumedAlias
+      this.consumedAlias = this.consumesBuilder(expr)
+      try {
+        return this.chainOfBinding(scope.resolve(e.name))
+      } finally {
+        this.consumedAlias = consumed
+      }
+    }
     if (e.type === 'MemberExpression') {
       const member = this.namespaceMember(e, scope)
       if (!member) return EMPTY
@@ -1710,10 +1729,14 @@ export class FileScanner {
     // (the member an incomplete key reads, which may be any export): every cause warns, and the warnings take no effect
     // where one is independent (`apply`)
     // a template that does not resolve is graded by the gaps of its substitutions (`independentGap`)
+    // a name the key selects that no export is (not one it holds only as a kept value: conf71 F9) selects what does not
+    // resolve, beside whatever else it holds
     const independent =
       selection.parts.some(
         (p) => !p.values && p.alt.node.type !== 'TemplateLiteral' && !coveredBy(p.alt.node, gaps)
-      ) || causes.independent
+      ) ||
+      causes.independent ||
+      gaps.some((g) => g.kind === 'unsupported' && atKey(g) && !explainedGap(g))
     const warnedAt = new Set<Node | undefined>()
     for (const { key, namespace } of keys.values()) {
       const at = key.scope.file === this.fileName ? key.node : undefined
@@ -3204,6 +3227,9 @@ export class FileScanner {
       parent = this.parents.get(child)
     }
     if (parent?.type === 'AwaitExpression') return true
+    // the initializer of an alias is consumed where the alias is (`chainOf`); precision loss: only the use being
+    // followed is read, not every use of the alias
+    if (parent?.type === 'VariableDeclarator' && parent.init === child) return this.consumedAlias
     if (parent?.type !== 'MemberExpression' || parent.object !== child) return false
     const used = memberName(parent)
     return used !== undefined && (BUILDER_METHODS.has(used) || RESULT_METHODS.has(used))
