@@ -620,7 +620,8 @@ describe('Shared connectivity signal', () => {
   })
 
   it('continues socket open auth setup even if connectivity.markOnline throws', async () => {
-    const accessToken = jest.fn(async () => 'fresh-jwt')
+    let tokenToReturn: string | null = null
+    const accessToken = jest.fn(async () => tokenToReturn)
     const client = createClient('https://example.supabase.co', 'anon-key', {
       auth: { autoRefreshToken: false, persistSession: false },
       accessToken,
@@ -639,11 +640,50 @@ describe('Shared connectivity signal', () => {
       const socket = (client.realtime as any).socketAdapter.getSocket()
       jest.spyOn(socket, 'connect').mockImplementation(() => {})
       client.realtime.connect()
+      await new Promise((r) => setTimeout(r, 0))
+      accessToken.mockClear()
+      tokenToReturn = 'fresh-after-open'
+      ;(client.realtime as any).accessTokenValue = undefined
+
       for (const [, cb] of socket.stateChangeCallbacks.open) {
         cb()
       }
+      await new Promise((r) => setTimeout(r, 0))
+      expect(accessToken).toHaveBeenCalledTimes(1)
+      expect(client.realtime.accessTokenValue).toBe('fresh-after-open')
+    } finally {
+      await client.realtime.disconnect()
+    }
+  })
+
+  it('cancels queued reconnect if disconnect runs while reconnect auth is pending', async () => {
+    let resolveAuth!: (token: string | null) => void
+    const accessToken = jest.fn(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveAuth = resolve
+        })
+    )
+    const client = createClient('https://example.supabase.co', 'anon-key', {
+      auth: { autoRefreshToken: false, persistSession: false },
+      accessToken,
+    })
+
+    try {
+      const socket = (client.realtime as any).socketAdapter.getSocket()
+      const transportConnectSpy = jest
+        .spyOn(socket, 'transportConnect')
+        .mockImplementation(() => {})
+      const pendingSetAuth = client.realtime.setAuth()
+      const reconnectPromise = (client.realtime as any)._reconnectAuth().then(() => {
+        socket.connect()
+      })
       await Promise.resolve()
-      expect(accessToken).toHaveBeenCalled()
+      await client.realtime.disconnect()
+      resolveAuth('late-token')
+      await pendingSetAuth
+      await reconnectPromise
+      expect(transportConnectSpy).not.toHaveBeenCalled()
     } finally {
       await client.realtime.disconnect()
     }

@@ -314,11 +314,19 @@ export default class RealtimeClient {
     const socketAdapterOptions = this._initializeOptions(options)
 
     this.socketAdapter = new SocketAdapter(endPoint, socketAdapterOptions)
+    const socket = this.socketAdapter.getSocket()
+    const originalSocketConnect = socket.connect.bind(socket)
+    socket.connect = (...args: Parameters<typeof socket.connect>) => {
+      if (this._manuallyDisconnected) {
+        return
+      }
+      return originalSocketConnect(...args)
+    }
     this.httpEndpoint = httpEndpointURL(endPoint)
 
     this._connectivity = options?.connectivity
     if (this._connectivity) {
-      const timer = this.socketAdapter.getSocket().reconnectTimer
+      const timer = socket.reconnectTimer
       const originalReconnect = timer.callback
       this._reconnectCallback = originalReconnect
       timer.callback = () => {
@@ -1009,7 +1017,7 @@ export default class RealtimeClient {
   /** @internal */
   private async _reconnectAuth() {
     await this._waitForAuthIfNeeded()
-    if (!this.isConnected()) {
+    if (!this._manuallyDisconnected && !this.isConnected()) {
       this.connect()
     }
   }
