@@ -147,7 +147,8 @@ describe('F2: an rpc argument object that is not stable always warns', () => {
         'await q'
       )
     )
-    expect(selects(r)).toEqual(['f|*|f(?):POST|*'])
+    // scope4 §3: the recoverable argument keys are retained alongside the unknown coverage
+    expect(selects(r)).toEqual(['f|*|f(p):POST|*', 'f|*|f(?):POST|*'])
     expect(escaped(r)).toEqual([2])
   })
 

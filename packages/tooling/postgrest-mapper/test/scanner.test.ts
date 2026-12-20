@@ -330,7 +330,12 @@ describe('rpc', () => {
 
   it('marks the key set unknown when the arguments are not a literal', () => {
     const r = scan(`supabase.rpc('f', args); supabase.rpc('g', { ...rest, a: 1 })`)
-    expect(r.selects.map((s) => s.target.kind === 'f' && s.target.keys)).toEqual([null, null])
+    // scope4 §3: g retains its recoverable key beside the unknown coverage
+    expect(r.selects.map((s) => s.target.kind === 'f' && s.target.keys)).toEqual([
+      null,
+      ['a'],
+      null,
+    ])
   })
 
   it('records the select of a set-returning rpc and its operands', () => {
