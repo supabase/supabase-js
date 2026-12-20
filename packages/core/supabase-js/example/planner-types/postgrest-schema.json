@@ -536,19 +536,40 @@
     ],
     "foreignKeys": [
       {
+        "columns": [
+          "post_id"
+        ],
+        "comparable": true,
         "constraint": "comments_post_id_fkey",
+        "referencedColumns": [
+          "id"
+        ],
         "schema": "public",
         "table": "comments",
         "validated": true
       },
       {
+        "columns": [
+          "author_id"
+        ],
+        "comparable": true,
         "constraint": "posts_author_id_fkey",
+        "referencedColumns": [
+          "id"
+        ],
         "schema": "public",
         "table": "posts",
         "validated": true
       },
       {
+        "columns": [
+          "editor_id"
+        ],
+        "comparable": true,
         "constraint": "posts_editor_id_fkey",
+        "referencedColumns": [
+          "id"
+        ],
         "schema": "public",
         "table": "posts",
         "validated": false
@@ -576,10 +597,12 @@
         "returns": {
           "kind": "scalar",
           "setof": false,
-          "type": "integer"
+          "type": "integer",
+          "typtype": "b"
         },
         "schema": "public",
         "searchPath": null,
+        "siblings": 0,
         "signature": "public.author_post_count(bigint)",
         "source": " select count(*)::integer from public.posts p where p.author_id = author_post_count.author_id ",
         "strict": false,
@@ -605,10 +628,12 @@
         "returns": {
           "kind": "scalar",
           "setof": false,
-          "type": "text"
+          "type": "text",
+          "typtype": "b"
         },
         "schema": "public",
         "searchPath": null,
+        "siblings": 0,
         "signature": "public.excerpt(public.posts)",
         "source": " select left(p.body, 40) ",
         "strict": false,
@@ -634,10 +659,12 @@
         "returns": {
           "kind": "composite",
           "setof": true,
-          "type": "public.posts"
+          "type": "public.posts",
+          "typtype": "c"
         },
         "schema": "public",
         "searchPath": null,
+        "siblings": 1,
         "signature": "public.find_posts(text)",
         "source": " select * from public.posts p where p.title ilike '%' || term || '%' ",
         "strict": false,
@@ -665,14 +692,17 @@
         ],
         "outColumns": [
           {
+            "mode": "table",
             "name": "id",
             "type": "bigint"
           },
           {
+            "mode": "table",
             "name": "title",
             "type": "text"
           },
           {
+            "mode": "table",
             "name": "views",
             "type": "integer"
           }
@@ -680,10 +710,12 @@
         "returns": {
           "kind": "composite",
           "setof": true,
-          "type": "record"
+          "type": "record",
+          "typtype": "p"
         },
         "schema": "public",
         "searchPath": null,
+        "siblings": 1,
         "signature": "public.find_posts(bigint,public.post_status)",
         "source": "\n  select p.id, p.title, p.views\n  from public.posts p\n  where p.author_id = find_posts.author_id and (find_posts.status is null or p.status = find_posts.status)\n",
         "strict": false,
@@ -709,10 +741,12 @@
         "returns": {
           "kind": "composite",
           "setof": true,
-          "type": "public.posts"
+          "type": "public.posts",
+          "typtype": "c"
         },
         "schema": "public",
         "searchPath": null,
+        "siblings": 0,
         "signature": "public.posts_matching(jsonb)",
         "source": " select * from public.posts p where p.metadata @> criteria ",
         "strict": false,
@@ -738,10 +772,12 @@
         "returns": {
           "kind": "composite",
           "setof": true,
-          "type": "public.posts"
+          "type": "public.posts",
+          "typtype": "c"
         },
         "schema": "public",
         "searchPath": null,
+        "siblings": 0,
         "signature": "public.recent_posts(integer)",
         "source": " select * from public.posts order by created_at desc, id desc limit max_rows ",
         "strict": false,
@@ -922,6 +958,7 @@
             "columns": [
               "post_id"
             ],
+            "comparable": true,
             "referencedColumns": [
               "id"
             ],
@@ -1193,6 +1230,7 @@
             "columns": [
               "author_id"
             ],
+            "comparable": true,
             "referencedColumns": [
               "id"
             ],
