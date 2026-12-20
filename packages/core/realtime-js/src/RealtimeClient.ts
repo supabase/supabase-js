@@ -597,7 +597,7 @@ export default class RealtimeClient {
             controller.signal.addEventListener('abort', onAbort, { once: true })
           })
           try {
-            await Promise.race([pending.catch(() => {}), wakeUp])
+            await wakeUp
           } finally {
             if (listener) {
               this._authChangeListeners.delete(listener)
@@ -617,7 +617,7 @@ export default class RealtimeClient {
           await waitUntilAuthSettled()
         }
         if (this.accessToken && !waitedForAuth && !controller.signal.aborted) {
-          await Promise.race([this.setAuth().catch(() => {}), waitUntilAuthSettled()])
+          void this.setAuth().catch(() => {})
           if (this._authPromise && !controller.signal.aborted) {
             await waitUntilAuthSettled()
           }
