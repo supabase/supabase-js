@@ -972,9 +972,18 @@ export default class PostgrestTransformBuilder<
     B,
     Desc<ExplainBody<O, M>, {}, {}, 'one'>,
     NoDrops<F>,
+    // a plan response has no Content-Range (REST/Response.hs), so the count the request asked for comes back null
     SetM<
       M,
-      { op: KeepHead<M['op']>; ret: true; base: 'one'; card: 'default'; fmt: 'json'; strip: false }
+      {
+        op: KeepHead<M['op']>
+        ret: true
+        base: 'one'
+        card: 'default'
+        fmt: 'json'
+        strip: false
+        count: false
+      }
     >
   >
   explain({
