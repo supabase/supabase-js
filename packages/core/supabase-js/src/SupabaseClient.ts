@@ -413,10 +413,27 @@ export default class SupabaseClient<
       settings.tracePropagation,
       { omitApiKeyAsBearer: true, connectivity: this._connectivityManager }
     )
+    const hasCustomAuthHeader = Object.keys(this.headers).some(
+      (key) => key.toLowerCase() === 'authorization'
+    )
+    const baseFetch = this.fetch
+    const realtimeFetch: Fetch = !hasCustomAuthHeader
+      ? (input, init) => {
+          const isManualToken = (
+            this.realtime as unknown as { _isManualToken?: () => boolean } | undefined
+          )?._isManualToken?.()
+          if (isManualToken || !init?.headers) {
+            return baseFetch(input, init)
+          }
+          const headers = new Headers(init.headers)
+          headers.delete('Authorization')
+          return baseFetch(input, { ...init, headers })
+        }
+      : baseFetch
     this.realtime = this._initRealtimeClient({
       headers: this.headers,
       accessToken: this._getAccessToken.bind(this),
-      fetch: this.fetch,
+      fetch: realtimeFetch,
       connectivity: {
         ...this._connectivityManager.store,
         isExternalOffline: this._connectivityManager.isExternalOffline,

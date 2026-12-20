@@ -827,10 +827,15 @@ export default class RealtimeClient {
       ) {
         this._pendingOnlineReconnect = false
         socket.reconnectTimer.reset()
-        if (socket.conn && this._reconnectCallback) {
-          this._reconnectCallback()
-        } else {
-          this.connect()
+        try {
+          if (socket.conn && this._reconnectCallback) {
+            this._reconnectCallback()
+          } else {
+            this.connect()
+          }
+        } catch (error) {
+          this._pendingOnlineReconnect = true
+          throw error
         }
       }
     }

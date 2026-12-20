@@ -727,4 +727,83 @@ describe('Shared connectivity signal', () => {
       await client.realtime.disconnect()
     }
   })
+
+  it('retains pending reconnect flag if synchronous recovery dial throws', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    let externalStatus: 'online' | 'offline' = 'offline'
+    const listeners = new Set<() => void>()
+    const client = createClient('https://example.supabase.co', 'anon-key', {
+      auth: { autoRefreshToken: false, persistSession: false },
+      connectivity: {
+        getSnapshot: () => externalStatus,
+        subscribe: (cb) => {
+          listeners.add(cb)
+          return () => listeners.delete(cb)
+        },
+      },
+    })
+
+    try {
+      client.realtime.connect()
+      expect((client.realtime as any)._pendingOnlineReconnect).toBe(true)
+
+      const connectSpy = jest.spyOn(client.realtime, 'connect').mockImplementation(() => {
+        throw new Error('dial error')
+      })
+      externalStatus = 'online'
+      listeners.forEach((cb) => cb())
+      expect(connectSpy).toHaveBeenCalledTimes(1)
+      expect((client.realtime as any)._pendingOnlineReconnect).toBe(true)
+    } finally {
+      await client.realtime.disconnect()
+      errorSpy.mockRestore()
+    }
+  })
+
+  it('reads current session token after offline wait on Realtime httpSend', async () => {
+    let externalStatus: 'online' | 'offline' = 'online'
+    const listeners = new Set<() => void>()
+    let activeToken = 'tok-account-a'
+    const fetchMock = jest.fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>(
+      async () => new Response(null, { status: 202 })
+    )
+    const client = createClient('https://example.supabase.co', 'anon-key', {
+      auth: { autoRefreshToken: false, persistSession: false },
+      accessToken: async () => activeToken,
+      global: { fetch: fetchMock },
+      connectivity: {
+        getSnapshot: () => externalStatus,
+        subscribe: (cb) => {
+          listeners.add(cb)
+          return () => listeners.delete(cb)
+        },
+      },
+    })
+
+    try {
+      await new Promise((r) => setTimeout(r, 0))
+      expect(client.realtime.accessTokenValue).toBe('tok-account-a')
+
+      externalStatus = 'offline'
+      listeners.forEach((cb) => cb())
+
+      const ch = client.channel('room')
+      const sendPromise = ch.httpSend('msg', { hello: 'world' })
+      await Promise.resolve()
+      expect(fetchMock).not.toHaveBeenCalled()
+
+      // Switch account while offline
+      activeToken = 'tok-account-b'
+      externalStatus = 'online'
+      listeners.forEach((cb) => cb())
+
+      const res = await sendPromise
+      expect(res).toEqual({ success: true })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const sentHeaders = new Headers(fetchMock.mock.calls[0][1]?.headers)
+      expect(sentHeaders.get('Authorization')).toBe('Bearer tok-account-b')
+    } finally {
+      await client.realtime.disconnect()
+    }
+  })
 })
