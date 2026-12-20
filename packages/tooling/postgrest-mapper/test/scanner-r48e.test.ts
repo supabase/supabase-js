@@ -66,7 +66,8 @@ describe('F5: a colon-form __proto__ among the keys of an rpc argument', () => {
     }
   )
 
-  it('plans both key sets and treats the prototype key as fixed at the bound (the target)', () => {
+  // round 56: the retired treatments' prior interval (`prior`) is gone, the prototype key is one more maybe-key
+  it('plans the interval of every key, the prototype key maybe (the target)', () => {
     const r = scan(
       program(
         'declare const supabase: any',
@@ -78,13 +79,8 @@ describe('F5: a colon-form __proto__ among the keys of an rpc argument', () => {
     expect(target).toMatchObject({
       keys: ['__proto__', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
       maybe: ['__proto__', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
-      prior: [
-        {
-          keys: ['__proto__', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
-          maybe: ['b', 'c', 'd', 'e', 'f', 'g', 'h'],
-        },
-      ],
     })
+    expect(target).not.toHaveProperty('prior')
   })
 })
 

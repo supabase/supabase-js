@@ -1,7 +1,12 @@
 import { canEnumerate, variantsOf } from '../src/generate/requests'
 import { scan } from './helpers'
 
-const sig = (required: string[], optional: string[], body = false) => ({ required, optional, body })
+const sig = (required: string[], optional: string[], body = false) => ({
+  id: JSON.stringify([required, optional, body]),
+  required,
+  optional,
+  body,
+})
 const keysOf = (
   keys: string[] | null,
   signatures: ReturnType<typeof sig>[],

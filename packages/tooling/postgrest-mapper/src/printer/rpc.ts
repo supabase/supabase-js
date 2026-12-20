@@ -8,6 +8,7 @@ import {
   leavesOutNullDefault,
   resultRowType,
   routineOfCall,
+  type CallRange,
   type CallSignature,
   type RoutineDescriptor,
   type ValueResult,
@@ -62,6 +63,17 @@ export interface RpcCall {
   signature?: CallSignature
   /** The plan of the same call with select `*`, where `source` comes from. Not needed for a `*` entry */
   star?: CallOutcome | undefined
+}
+
+/**
+ * A range of the key sets of an entry's calls (`CallRange`) by one method, and the call of a key set of it the planner
+ * dispatched to its overload, which answers for every key set of the range. `undefined`: none did, so the range answers
+ * opaquely (`dynamic: true`, an unknown result that is never rejected).
+ */
+export interface RpcRange {
+  range: CallRange
+  method: RpcMethod
+  call: RpcCall | undefined
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -339,6 +351,25 @@ function recordCalls(context: SelectsContext, calls: readonly DispatchedCall[]):
     context.overrides.record(call.applied, [], `calls[${call.head.join('; ')}]`)
 }
 
+/**
+ * The members that tell a range apart: the ends of its key sets, the method, the overload (two ranges a key set lies in
+ * that name different overloads are an ambiguous call) and whether it is the body fallback, which the consumer tries
+ * after the overloads that take a key set by its names (`PickAll`). The answer follows
+ */
+const rangeHead = ({ range, method }: Pick<RpcRange, 'range' | 'method'>): string[] => [
+  `range: [${keysType(range.lo)}, ${keysType(range.hi)}]`,
+  `method: ${quote(method)}`,
+  `overload: ${quote(range.overload)}`,
+  ...(range.bodyFallback ? ['bodyFallback: true'] : []),
+]
+
+/** Ranges in a stable order, after the calls of key sets (the consumer tries a key set's own call first) */
+const byHead = (a: { head: string[] }, b: { head: string[] }): number => {
+  const x = a.head.join('; ')
+  const y = b.head.join('; ')
+  return x < y ? -1 : x > y ? 1 : 0
+}
+
 function printBlock(call: { head: string[]; tail: string[] }): string {
   const members = [...call.head, ...call.tail]
   return `        {\n${members.map((m) => `${CALL_INDENT}${m}`).join('\n')}\n        },`
@@ -347,21 +378,32 @@ function printBlock(call: { head: string[]; tail: string[] }): string {
 /**
  * The `SupabaseSelects` entry of an RPC chain with select `select` (`{ calls }`, design v5 §5.2): one call per
  * (key set, method) the project sends, or per method for a function with one overload, in a stable order. For a `*` select the call carries `source`; for a projected
- * one also its own `sources` and `embeds`. `undefined` without calls.
+ * one also its own `sources` and `embeds`. Then one per range (`RpcRange`), answered as its call is for the range's
+ * smallest key set: a STRICT function that a call leaving out an argument that defaults to NULL may answer NULL for is
+ * typed so when any key set of the range leaves it out (`scalarRow`). `undefined` without calls.
  */
 export function printRpcEntry(
   context: SelectsContext,
   key: string,
   select: string,
-  calls: readonly RpcCall[]
+  calls: readonly RpcCall[],
+  ranges: readonly RpcRange[] = []
 ): RawEntry | undefined {
-  if (calls.length === 0) return undefined
+  if (calls.length === 0 && ranges.length === 0) return undefined
   const blocks = context.overrides.within(
     `select ${key}`,
     () => {
-      const listed = dispatchOrder(
-        calls.map((call) => ({ ...call, ...tailOf(context, select, call) }))
-      )
+      const listed = [
+        ...dispatchOrder(calls.map((call) => ({ ...call, ...tailOf(context, select, call) }))),
+        ...ranges
+          .map((r) => ({
+            head: rangeHead(r),
+            ...(r.call
+              ? tailOf(context, select, { ...r.call, keys: r.range.lo })
+              : { tail: ['dynamic: true'], applied: [] }),
+          }))
+          .sort(byHead),
+      ]
       recordCalls(context, listed)
       return listed.map(printBlock)
     },
@@ -389,6 +431,8 @@ export type OperandInput =
         outcome: CallOutcome
         signature?: CallSignature
       }[]
+      /** The ranges of the calls (`RpcRange`), each with the outcome of its call; `undefined` answers opaquely */
+      ranges?: readonly { range: CallRange; method: RpcMethod; outcome: CallOutcome | undefined }[]
       order?: true
     }
 
@@ -551,7 +595,7 @@ export function printOperands(context: SelectsContext, entries: readonly Operand
   for (const entry of sorted) {
     if (seen.has(entry.key)) continue
     seen.add(entry.key)
-    if ('calls' in entry && entry.calls.length === 0) continue
+    if ('calls' in entry && entry.calls.length === 0 && !entry.ranges?.length) continue
     blocks.push(
       context.overrides.within(`operand ${entry.key}`, () => printOperand(context, entry))
     )
@@ -562,22 +606,34 @@ export function printOperands(context: SelectsContext, entries: readonly Operand
 
 function printOperand(context: SelectsContext, entry: OperandInput): string {
   if ('calls' in entry) {
-    const listed = dispatchOrder(
-      entry.calls.map((call) => {
-        const { value, applied } = context.overrides.capture(() =>
-          operandMembers(
-            operandOutcome(
-              context,
-              entry.operand,
-              call.outcome,
-              entry.order === true,
-              entry.key.startsWith('order@')
-            )
+    const members = (outcome: CallOutcome) =>
+      context.overrides.capture(() =>
+        operandMembers(
+          operandOutcome(
+            context,
+            entry.operand,
+            outcome,
+            entry.order === true,
+            entry.key.startsWith('order@')
           )
         )
-        return { ...call, tail: value, applied }
-      })
-    )
+      )
+    const listed = [
+      ...dispatchOrder(
+        entry.calls.map((call) => {
+          const { value, applied } = members(call.outcome)
+          return { ...call, tail: value, applied }
+        })
+      ),
+      ...(entry.ranges ?? [])
+        .map((r) => {
+          const { value, applied } = r.outcome
+            ? members(r.outcome)
+            : { value: ['dynamic: true'], applied: [] }
+          return { head: rangeHead(r), tail: value, applied }
+        })
+        .sort(byHead),
+    ]
     recordCalls(context, listed)
     const lines = listed.map((call) => `        { ${[...call.head, ...call.tail].join('; ')} },`)
     return `    ${quote(entry.key)}: {\n      calls: [\n${lines.join('\n')}\n      ]\n    }`

@@ -50,8 +50,10 @@ describe('F8: the lookup of an entry that lists more than a thousand calls', () 
     const checked = typecheckConsumer({
       files: { 'db.d.ts': result.text, 'helpers.ts': HELPERS, 'app.ts': app },
     })
-    // the entries are one per site only if the calls stay apart: the tuple is longer than TypeScript's limit
-    expect(calls(result.text)).toBeGreaterThan(1000)
+    // round 56: past the bound each site's key sets are one range, so the entry lists ten calls and five ranges
+    // instead of 1,040 calls; each site is still found apart
+    expect(calls(result.text)).toBe(10)
+    expect(result.text.match(/\n\s+range: /g)).toHaveLength(5)
     expect(result.diagnostics).toEqual([])
     expect(checked.byFile.get('db.d.ts') ?? []).toEqual([])
     expect(checked.byFile.get('app.ts') ?? []).toEqual([])

@@ -84,7 +84,6 @@ type Root =
       names: string[] | undefined
       keys: string[] | null
       maybe: string[]
-      prior?: Sent['prior']
       methods: RpcMethod[]
       head?: true
       sent?: 'GET' | 'HEAD'
@@ -336,15 +335,7 @@ function scopeKey(schemas: SchemaScope): string {
 
 function targetKey(t: PlanTarget): string {
   return t.kind === 'f'
-    ? JSON.stringify([
-        t.kind,
-        scopeKey(t.schemas),
-        t.function,
-        t.keys,
-        t.maybe ?? [],
-        t.prior ?? null,
-        t.method,
-      ])
+    ? JSON.stringify([t.kind, scopeKey(t.schemas), t.function, t.keys, t.maybe ?? [], t.method])
     : JSON.stringify([t.kind, scopeKey(t.schemas), t.relation])
 }
 
@@ -1123,7 +1114,6 @@ export class FileScanner {
             names,
             keys: sent.keys,
             maybe: sent.maybe,
-            ...(sent.prior ? { prior: sent.prior } : {}),
             methods: options.methods,
             ...(options.head
               ? { sent: 'HEAD' as const }
@@ -1355,9 +1345,6 @@ export class FileScanner {
           function: fn,
           keys: root.keys ? [...root.keys] : null,
           ...(root.maybe.length > 0 ? { maybe: [...root.maybe] } : {}),
-          ...(root.prior
-            ? { prior: root.prior.map((p) => ({ keys: [...p.keys], maybe: [...p.maybe] })) }
-            : {}),
           method,
         })
       )
