@@ -576,6 +576,17 @@ describe('postgrest-planner', () => {
             c.attributes.push({ name: 'data', type: 'json', attnum: 3 })
           }
         }
+        // The catalog describes the domains the columns above are typed with, as it does the real ones: a domain of
+        // a covered schema that it does not list is open, so a function of the search path named like the aggregate
+        // (the extension's min and max of citext) may take it.
+        for (const [name, base] of [
+          ['dom_int', 'integer'],
+          ['dom_num', 'numeric'],
+          ['dom_float', 'real'],
+          ['dom_json', 'json'],
+        ]) {
+          supp.types.push({ base, kind: 'd', name, schema: 'public', element: null })
+        }
         typed = loaded(
           planner.load({ ...baseInput(), schema: JSON.stringify(dump), supplementary: supp })
         ).handle
