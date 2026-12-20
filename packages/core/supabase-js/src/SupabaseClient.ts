@@ -671,6 +671,14 @@ export default class SupabaseClient<
     return (await this._getSessionToken()) ?? this.supabaseKey
   }
 
+  private _getRefreshingPromise(): Promise<unknown> | undefined {
+    if (this.accessToken) {
+      return undefined
+    }
+    return (this.auth as unknown as { refreshingDeferred?: { promise?: Promise<unknown> } | null })
+      ?.refreshingDeferred?.promise
+  }
+
   private _refreshAccessToken(failedToken: string | null): Promise<string | null> {
     if (!failedToken || failedToken === this.supabaseKey) {
       return Promise.resolve(null)
@@ -683,7 +691,9 @@ export default class SupabaseClient<
     }
 
     const startGeneration = this._authGeneration
-    this._refreshIssuedToken = null
+    if (!this._getRefreshingPromise()) {
+      this._refreshIssuedToken = null
+    }
     let refreshPromise: Promise<string | null> | null = null
     refreshPromise = (async () => {
       // Yield a microtask so `_unauthorizedRefreshPromise` is assigned before
@@ -720,7 +730,9 @@ export default class SupabaseClient<
       } finally {
         if (this._unauthorizedRefreshPromise === refreshPromise) {
           this._unauthorizedRefreshPromise = null
-          this._refreshIssuedToken = null
+          if (!this._getRefreshingPromise()) {
+            this._refreshIssuedToken = null
+          }
         }
       }
     })()
@@ -813,18 +825,17 @@ export default class SupabaseClient<
       }
     } else if (event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
       if (event === 'TOKEN_REFRESHED') {
-        const refreshingPromise = (
-          this.auth as unknown as { refreshingDeferred?: { promise?: Promise<unknown> } | null }
-        )?.refreshingDeferred?.promise
+        const refreshingPromise = this._getRefreshingPromise()
         if (this._unauthorizedRefreshPromise || refreshingPromise) {
           const issued = token ?? null
           this._refreshIssuedToken = issued
           if (refreshingPromise) {
-            void refreshingPromise.finally(() => {
+            const clearIssuedToken = () => {
               if (this._refreshIssuedToken === issued && !this._unauthorizedRefreshPromise) {
                 this._refreshIssuedToken = null
               }
-            })
+            }
+            refreshingPromise.then(clearIssuedToken, clearIssuedToken)
           }
         }
       }

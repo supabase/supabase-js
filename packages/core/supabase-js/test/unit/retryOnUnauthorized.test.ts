@@ -734,5 +734,100 @@ describe('global.retryOnUnauthorized', () => {
     // Subsequent 401 on tok-b-1 after explicit refresh finishes still triggers a normal retry
     const afterExplicitRes = await explicitClient.from('items').select('*')
     expect(afterExplicitRes.status).toBe(200)
+
+    // 8. Concurrent tok-old 401 during explicit refresh subscriber wait does not wipe _refreshIssuedToken
+    const concStorage = createMemoryStorage(makeSessionPayload('tok-old', 'r-0'))
+    let releaseSubStep!: () => void
+    const subEntered = new Promise<void>((resolve) => {
+      releaseSubStep = resolve
+    })
+    let releaseOldReq!: () => void
+    const holdOldReq = new Promise<void>((resolve) => {
+      releaseOldReq = resolve
+    })
+    const concFetch = jest.fn().mockImplementation(async (input: RequestInfo | URL, init) => {
+      const urlStr =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.href
+      if (urlStr.includes('/auth/v1/token')) {
+        return new Response(JSON.stringify(makeSessionPayload('tok-new', 'r-1')), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (urlStr.includes('/rest/v1/subscriber_after_conc')) {
+        return new Response(JSON.stringify({ message: 'denied' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (new Headers(init?.headers).get('Authorization') === 'Bearer tok-new') {
+        return new Response(JSON.stringify([{ id: 3 }]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      await holdOldReq
+      return new Response(JSON.stringify({ message: 'expired' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    const concClient = createClient(URL, KEY, {
+      auth: { autoRefreshToken: false, storage: concStorage, persistSession: true },
+      global: { fetch: concFetch, retryOnUnauthorized: true },
+    })
+    let concSubStatus: number | undefined
+    let holdSubResolve!: () => void
+    const holdSubPromise = new Promise<void>((resolve) => {
+      holdSubResolve = resolve
+    })
+    concClient.auth.onAuthStateChange(async (event) => {
+      if (event === 'TOKEN_REFRESHED') {
+        releaseSubStep()
+        await holdSubPromise
+        const res = await concClient.from('subscriber_after_conc').select('*')
+        concSubStatus = res.status
+      }
+    })
+    // Send tok-old request first so it reads tok-old before refresh updates storage
+    const oldReqPromise = concClient.from('items').select('*')
+    await Promise.resolve()
+    const explicitConcurrentRefresh = concClient.auth.refreshSession()
+    await subEntered
+    // Let tok-old receive 401 while subscriber is paused inside TOKEN_REFRESHED
+    releaseOldReq()
+    await new Promise((r) => setTimeout(r, 15))
+    holdSubResolve()
+    const [refreshDone, oldReqDone] = await Promise.all([explicitConcurrentRefresh, oldReqPromise])
+    expect(refreshDone.data.session?.access_token).toBe('tok-new')
+    expect(oldReqDone.status).toBe(200)
+    expect(concSubStatus).toBe(401)
+
+    // 9. Rejection on refreshingDeferred clears _refreshIssuedToken without creating unhandledRejection
+    let rejectDeferred!: (err: Error) => void
+    const rejectedPromise = new Promise<never>((_resolve, reject) => {
+      rejectDeferred = reject
+    })
+    rejectedPromise.catch(() => {})
+    ;(
+      explicitClient.auth as unknown as { refreshingDeferred: { promise: Promise<unknown> } | null }
+    ).refreshingDeferred = {
+      promise: rejectedPromise,
+    }
+    ;(
+      explicitClient as unknown as {
+        _handleTokenChanged: (e: string, s: string, t?: string, u?: string) => void
+      }
+    )._handleTokenChanged('TOKEN_REFRESHED', 'CLIENT', 'tok-reject', 'user-1')
+    expect(
+      (explicitClient as unknown as { _refreshIssuedToken: string | null })._refreshIssuedToken
+    ).toBe('tok-reject')
+    rejectDeferred(new Error('sub failed'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(
+      (explicitClient as unknown as { _refreshIssuedToken: string | null })._refreshIssuedToken
+    ).toBeNull()
+    ;(explicitClient.auth as unknown as { refreshingDeferred: null }).refreshingDeferred = null
   })
 })
