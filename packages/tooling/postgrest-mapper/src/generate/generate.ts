@@ -1055,7 +1055,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         if (!canEnumerate(target.keys, target.maybe ?? [], overloads)) {
           return target.maybe?.length ? 'mixed' : 'other'
         }
-        for (const variant of variantsOf(target.keys, overloads, target.maybe)) {
+        for (const variant of variantsOf(target.keys, overloads, target.maybe, target.held)) {
           const k = rpcKeyById.get(
             callIdOf(
               { schema, function: target.function, keys: variant.keys, method: target.method },
