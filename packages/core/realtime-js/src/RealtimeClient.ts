@@ -265,6 +265,7 @@ export default class RealtimeClient {
   private _manuallySetToken: boolean = false
   private _authPromise: Promise<void> | null = null
   private _authGeneration: number = 0
+  private _authChangeListeners: Set<() => void> = new Set()
   private _workerHeartbeatTimer: HeartbeatTimer = undefined
   private _pendingWorkerHeartbeatRef: string | null = null
   private _pendingDisconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -540,7 +541,7 @@ export default class RealtimeClient {
       return Promise.reject(new Error('At least one message is required for httpSendMany()'))
     }
 
-    const bodyMessages = messages.map((message) => {
+    const bodyMessages = Array.from(messages, (message) => {
       const topic =
         typeof message?.topic === 'string' ? message.topic.replace(/^realtime:/i, '') : ''
       if (topic.trim().length === 0) {
@@ -576,20 +577,49 @@ export default class RealtimeClient {
     timeoutPromise.catch(() => {})
 
     try {
-      const resolveAuth = async () => {
-        let waitedForAuth = false
+      const waitUntilAuthSettled = async (): Promise<boolean> => {
+        let waited = false
         while (true) {
           const pending = this._authPromise
-          if (!pending) break
-          waitedForAuth = true
-          await pending.catch(() => {})
+          if (!pending) return waited
+          waited = true
+          if (controller.signal.aborted) return waited
+          let listener: (() => void) | undefined
+          let onAbort: (() => void) | undefined
+          const wakeUp = new Promise<void>((resolve) => {
+            listener = () => {
+              if (this._authPromise !== pending) {
+                resolve()
+              }
+            }
+            onAbort = () => resolve()
+            this._authChangeListeners.add(listener)
+            controller.signal.addEventListener('abort', onAbort, { once: true })
+          })
+          try {
+            await Promise.race([pending.catch(() => {}), wakeUp])
+          } finally {
+            if (listener) {
+              this._authChangeListeners.delete(listener)
+            }
+            if (onAbort) {
+              controller.signal.removeEventListener('abort', onAbort)
+            }
+          }
+          if (controller.signal.aborted) return waited
         }
-        if (this.accessToken && !waitedForAuth) {
-          await this.setAuth().catch(() => {})
-          while (true) {
-            const pending = this._authPromise
-            if (!pending) break
-            await pending.catch(() => {})
+      }
+
+      const resolveAuth = async () => {
+        let waitedForAuth = false
+        if (this._authPromise) {
+          waitedForAuth = true
+          await waitUntilAuthSettled()
+        }
+        if (this.accessToken && !waitedForAuth && !controller.signal.aborted) {
+          await Promise.race([this.setAuth().catch(() => {}), waitUntilAuthSettled()])
+          if (this._authPromise && !controller.signal.aborted) {
+            await waitUntilAuthSettled()
           }
         }
       }
@@ -687,6 +717,7 @@ export default class RealtimeClient {
    * // Switch back to using the accessToken callback
    * client.realtime.setAuth()
    *
+   *
    * @category Realtime
    */
   async setAuth(token: string | null = null): Promise<void> {
@@ -694,13 +725,22 @@ export default class RealtimeClient {
     const authPromise = this._performAuth(token, authGeneration)
     if (authGeneration === this._authGeneration) {
       this._authPromise = authPromise
+      this._notifyAuthChanged()
     }
     try {
       await authPromise
     } finally {
       if (this._authPromise === authPromise) {
         this._authPromise = null
+        this._notifyAuthChanged()
       }
+    }
+  }
+
+  /** @internal */
+  private _notifyAuthChanged(): void {
+    for (const listener of Array.from(this._authChangeListeners)) {
+      listener()
     }
   }
 

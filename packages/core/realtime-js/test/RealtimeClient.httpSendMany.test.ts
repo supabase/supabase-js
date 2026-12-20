@@ -265,4 +265,43 @@ describe('RealtimeClient.httpSendMany', () => {
     expect(fetchStub.mock.calls[0][1].headers.Authorization).toBe('Bearer shared-token')
     expect(fetchStub.mock.calls[1][1].headers.Authorization).toBe('Bearer shared-token')
   })
+
+  test('rejects sparse batch arrays with empty slots before calling fetch', async () => {
+    const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+    const client = new RealtimeClient('https://example.supabase.co/realtime/v1', {
+      params: { apikey: 'anon-key' },
+      fetch: fetchStub,
+    })
+
+    const sparse = new Array(3)
+    sparse[0] = { topic: 'room', event: 'msg', payload: { ok: 1 } }
+    sparse[2] = { topic: 'room', event: 'msg', payload: { ok: 2 } }
+
+    await expect(client.httpSendMany(sparse)).rejects.toThrow(/Topic is required/)
+    expect(fetchStub).not.toHaveBeenCalled()
+  })
+
+  test('stops waiting on a superseded auth refresh when a newer setAuth completes', async () => {
+    const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+    const client = new RealtimeClient('https://example.supabase.co/realtime/v1', {
+      params: { apikey: 'anon-key' },
+      accessToken: () => new Promise(() => {}),
+      fetch: fetchStub,
+    })
+
+    const batchPromise = client.httpSendMany(
+      [{ topic: 'room', event: 'msg', payload: { ok: true } }],
+      {
+        timeout: 50,
+      }
+    )
+
+    await Promise.resolve()
+    await client.setAuth('superseding-token')
+    const result = await batchPromise
+
+    expect(result).toEqual({ success: true })
+    expect(fetchStub).toHaveBeenCalledTimes(1)
+    expect(fetchStub.mock.calls[0][1].headers.Authorization).toBe('Bearer superseding-token')
+  })
 })
