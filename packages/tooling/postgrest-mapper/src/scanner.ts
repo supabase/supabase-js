@@ -32,7 +32,7 @@ import {
   explainUnresolved,
   isPrimitive,
   isUndefinedLiteral,
-  propertyKey,
+  objectKeys,
   provenProperty,
   provenString,
   plainContainer,
@@ -162,7 +162,7 @@ function selectValues(arg: Node, scope: Scope): Selection {
       isUndefinedLiteral(alt.node, alt.scope) ||
       alt.node.type === 'ArrayExpression' ||
       alt.node.type === COLUMN_LIST
-    return { alt, values: star ? ['*'] : alternativeStrings(alt, new Set(), state) }
+    return { alt, values: star ? ['*'] : alternativeStrings(alt, new Set(), state, found.budget) }
   })
   const resolved = parts.flatMap((p) => (p.values ? [p.values] : []))
   const values = resolved.length > 0 ? union(resolved) : undefined
@@ -735,7 +735,7 @@ function refTableOf(options: Node | undefined, scope: Scope, access: Access): Re
     const state = { complete: found.complete }
     const parts: string[][] = []
     for (const alt of named) {
-      const strings = alternativeStrings(alt, new Set(), state)
+      const strings = alternativeStrings(alt, new Set(), state, found.budget)
       if (strings) parts.push(strings)
       else state.complete = false
     }
@@ -748,36 +748,6 @@ function refTableOf(options: Node | undefined, scope: Scope, access: Access): Re
     return { tables, root, partial: !state.complete }
   }
   return { none: true }
-}
-
-/**
- * The keys a `match` object sends, sorted, over every object it may be (`discover`): every key a computed key may name
- * is a candidate (`discoverStrings`), and `complete` says whether they are all its keys. An alternative that is no
- * object literal, a spread and a computed key with no candidate at all make it incomplete. `__proto__: v` is no own
- * key (`propertyKey`).
- */
-function matchKeys(node: Node, scope: Scope): { keys: string[]; complete: boolean } {
-  const found = discover(node, scope)
-  const keys = new Set<string>()
-  let complete = found.complete
-  for (const { node: n, scope: s } of found.alternatives) {
-    if (n.type !== 'ObjectExpression') {
-      complete = false
-      continue
-    }
-    for (const p of n.properties as Node[]) {
-      if (p.type !== 'Property') complete = false
-      else if (p.computed) {
-        const key = discoverStrings(p.key as Node, s)
-        for (const k of key.values) keys.add(k)
-        complete &&= key.complete
-      } else {
-        const k = propertyKey(p, s)
-        if (k !== undefined) keys.add(k)
-      }
-    }
-  }
-  return { keys: [...keys].sort(), complete }
 }
 
 /** The column of one condition of an `or([...])` tree: what it reads (`node`, in `scope`) and its candidates. */
@@ -1220,8 +1190,8 @@ export class FileScanner {
               `the function name may be one the scanner does not see: ${names.join(' | ')} ${names.length > 1 ? 'are' : 'is'} planned`
             )
           }
-          if (a && (sent.keys === null || sent.unstable)) {
-            const node = sent.unstable ?? a
+          if (a && (sent.keys === null || sent.unstable || sent.guessed)) {
+            const node = sent.unstable ?? sent.guessed ?? a
             // the request starts here, after what the argument holds was written wherever that stands in the file (a
             // function declared above it runs later): the warning takes effect from the call, as `startHeld` does, and is
             // placed where the evidence is
@@ -3032,7 +3002,7 @@ export class FileScanner {
       }
     } else if (MATCH_METHOD_SET.has(name) && args[0]) {
       const at = this.locateNode(args[0])
-      const keys = matchKeys(args[0], scope)
+      const keys = objectKeys(args[0], scope)
       if (!keys.complete) {
         this.unresolvedOperand(
           recv.request,

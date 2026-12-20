@@ -78,6 +78,11 @@ export interface Alternative {
   holders: Binding[]
   /** The bindings followed since the last member read: they hold the value itself */
   bound: Binding[]
+  /**
+   * The object literals it was read out of, outermost first, inline ones included (`({ ...x }).p`): no binding holds
+   * those, and a path check reads each (`plainContainer`)
+   */
+  containers: { node: Node; scope: Scope }[]
   /** The member read finds the property established absent: `undefined` (`node` is the member) */
   absent?: true
 }
@@ -94,6 +99,10 @@ export interface Gap {
   kind: GapKind
   node: Node
   scope: Scope
+  /** The computed key that may name more than it finds, or that lost a value (`key` and `unsupported`) */
+  key?: Key
+  /** The binding whose written value is dropped (`unsupported`) or not seen (`external`) */
+  binding?: Binding
 }
 
 /**
@@ -113,6 +122,13 @@ export interface Discovery {
   complete: boolean
   lost: boolean
   gaps: Gap[]
+  /**
+   * What the initializer of a declared finite set was written as (`const c: 'a' | 'b' = f()`): no value beside the set,
+   * whose type bounds it, but evidence of what holds it (`held`): a typed constant does not conceal its held source
+   */
+  provenance: Alternative[]
+  /** The work left, which a projection of the alternatives charges (`alternativeStrings`, `discoverMember`) */
+  budget: Budget
 }
 
 /** The `const` binding an identifier refers to, when its initializer still carries a literal type. */
@@ -345,17 +361,23 @@ export interface Classified {
   recovered?: true
 }
 
-export function classify(node: Node, scope: Scope, access: Access): Classified {
+export function classify(
+  node: Node,
+  scope: Scope,
+  access: Access,
+  found: Discovery = discover(node, scope)
+): Classified {
+  // the grade is a projection of the one discovery (a caller that holds it passes it): held evidence of any alternative,
+  // or of the initializer a declared set hides, dominates the grammar, which stays syntactic (`proof`); an alternative a
+  // key that is not proven selected is recovered, never promoted to evidence. `followConst` is the proof's own path: its
+  // end is the candidate the presence rule reads as written, which nothing discovers again
   const followed = followConst(node, scope)
   const { node: end, scope: endScope, via, asConst } = followed
-  // the grade is a projection of the one discovery: held evidence of any alternative dominates the grammar, which stays
-  // syntactic (`proof`); an alternative a key that is not proven selected is recovered, never promoted to evidence
-  const { alternatives } = discover(node, scope)
   const seen = new Map<Node, boolean>()
-  const kind = alternatives.some((a) => held(a, access, seen))
+  const kind = [...found.alternatives, ...found.provenance].some((a) => held(a, access, seen))
     ? 'changed'
     : proof(node, scope, access, followed)
-  const recovered = alternatives.some((a) => unprovenKey(a, access) !== undefined)
+  const recovered = found.alternatives.some((a) => unprovenKey(a, access) !== undefined)
   return {
     kind,
     node: end,
@@ -523,7 +545,10 @@ function heldExpression(
   const memo = seen.get(node)
   if (memo !== undefined) return memo
   seen.set(node, false)
-  const result = discover(node, scope).alternatives.some((a) => held(a, access, seen, false))
+  const found = discover(node, scope)
+  const result = [...found.alternatives, ...found.provenance].some((a) =>
+    held(a, access, seen, false)
+  )
   seen.set(node, result)
   return result
 }
@@ -635,42 +660,66 @@ export function resolveStrings(
   }
 }
 
+/** The strings of a discovery (`discoverStrings`), with what it found them in. */
+export interface Strings {
+  values: string[]
+  complete: boolean
+  lost: boolean
+  /** The discovery's gaps, and an `unresolved` one at each alternative that is no string */
+  gaps: Gap[]
+  alternatives: Alternative[]
+}
+
 /**
  * The strings an expression may be (`discover`, every candidate), whether they are all its values (`complete`: an
  * alternative that is no string, `undefined` included, or a discovery that is not complete, is not), and whether a value
- * the program writes was dropped (`lost`). More than `MAX_RESOLVED_VALUES` strings are none, and incomplete.
+ * the program writes was dropped (`lost`, a substitution's included). More than `MAX_RESOLVED_VALUES` strings are none,
+ * and incomplete.
  */
 export function discoverStrings(
   node: Node,
   scope: Scope,
   active = new Set<Binding>(),
   budget?: Budget
-): { values: string[]; complete: boolean; lost: boolean } {
-  const found = discover(node, scope, active, budget)
-  const state = { complete: found.complete }
+): Strings {
+  return stringsOf(discover(node, scope, active, budget), active)
+}
+
+/** The strings of a discovery a caller holds (`discoverStrings`), charged to its budget. */
+function stringsOf(found: Discovery, active = new Set<Binding>()): Strings {
+  const state = { complete: found.complete, lost: found.lost }
+  const gaps = [...found.gaps]
   const parts: string[][] = []
   for (const alt of found.alternatives) {
-    const values = alt.absent ? undefined : alternativeStrings(alt, active, state, budget)
+    const values = alt.absent ? undefined : alternativeStrings(alt, active, state, found.budget)
     if (values) parts.push(values)
-    else state.complete = false
+    else {
+      state.complete = false
+      gaps.push({ kind: 'unresolved', node: alt.node, scope: alt.scope })
+    }
   }
   const values = union(parts)
   return {
     values: values ?? [],
     complete: state.complete && values !== undefined,
-    lost: found.lost,
+    lost: state.lost,
+    gaps,
+    alternatives: found.alternatives,
   }
 }
 
 /**
  * The strings one alternative of a discovery is (`discoverStrings`): a type of literals, a string, or a template whose
- * substitutions are discovered in turn, a number or a boolean included (`${1}`). `undefined` for anything else.
+ * substitutions are discovered in turn (charged to the discovery's `budget`), a number or a boolean included (`${1}`).
+ * A substitution is the union of the alternatives that resolve: one that does not makes the result incomplete
+ * (`state.complete`), as a nested discovery that is not complete does, and a nested loss is a loss (`state.lost`).
+ * `undefined` for anything else, and where no alternative of a substitution resolves.
  */
 export function alternativeStrings(
   alt: { node: Node; scope: Scope; followed: Binding[] },
   active: Set<Binding>,
-  state: { complete: boolean },
-  budget?: Budget
+  state: { complete: boolean; lost?: boolean },
+  budget: Budget
 ): string[] | undefined {
   const { node: n, scope: s } = alt
   if (n.type === LITERAL_TYPES) {
@@ -690,6 +739,7 @@ export function alternativeStrings(
     if (!expression) continue
     const found = discover(expression, s, path, budget)
     if (!found.complete) state.complete = false
+    if (found.lost) state.lost = true
     const parts: string[][] = []
     for (const a of found.alternatives) {
       const v = a.node
@@ -698,8 +748,8 @@ export function alternativeStrings(
         : v.type === 'Literal' && (typeof v.value === 'number' || typeof v.value === 'boolean')
           ? [String(v.value)]
           : alternativeStrings(a, path, state, budget)
-      if (!values) return undefined
-      parts.push(values)
+      if (values) parts.push(values)
+      else state.complete = false
     }
     const values = union(parts)
     if (!values || values.length === 0 || out.length * values.length > MAX_RESOLVED_VALUES) {
@@ -748,6 +798,8 @@ export interface Budget {
 /** A member read a discovery has yet to apply to the object it reads (`State.proj`). */
 interface Select {
   names?: string[]
+  /** The names are the candidates of a computed key that may name more (`select`) */
+  partial?: true
   index?: number
   loop?: true
   member: Node
@@ -767,6 +819,7 @@ interface State {
   holders: Binding[]
   keys: Key[]
   conditions: Key[]
+  containers: { node: Node; scope: Scope }[]
   asConst: boolean
   member: boolean
   /** The depths (`proj` lengths) where a default replaces `undefined` (`a ?? d`, a destructuring default) */
@@ -779,8 +832,11 @@ interface State {
 interface Run extends Discovery {
   /** The spread is something the discovery does not read into: it may write the property or not */
   opaque: boolean
-  /** The spread may not write the property */
-  missing: boolean
+  /**
+   * Where the spread may not write the property: the absence each alternative of it establishes, with the holders, keys
+   * and conditions that reached it (evidence of what the property's survivors depend on)
+   */
+  missing: Alternative[]
 }
 
 const ids = new WeakMap<object, number>()
@@ -809,6 +865,7 @@ function signature(s: State): string {
     list(s.holders),
     keys(s.keys),
     keys(s.conditions),
+    s.containers.map((c) => id(c.node)).join(','),
     s.asConst,
     s.member,
     s.defaults.join(','),
@@ -848,6 +905,32 @@ export function discover(
   return run([start(node, scope)], active, budget, 0)
 }
 
+/**
+ * A property read out of an alternative a discovery found (`obj.name` of each object a tree may be), as the member would
+ * read it there: the alternative's path, holders, keys, conditions and containers kept, its uncertainty that of the
+ * parent's (a reader adds the parent's `complete` and `lost`). `member` is where the read is written.
+ */
+export function discoverMember(
+  alt: Alternative,
+  name: string,
+  member: Node,
+  budget: Budget = { left: MAX_DISCOVERY_STATES }
+): Discovery {
+  const s: State = {
+    ...start(alt.node, alt.scope),
+    proj: [{ names: [name], member, scope: alt.scope, segment: [] }],
+    followed: alt.followed,
+    segment: alt.bound,
+    holders: alt.holders,
+    keys: alt.keys,
+    conditions: alt.conditions,
+    containers: alt.containers,
+    asConst: alt.asConst,
+    member: alt.member,
+  }
+  return run([s], new Set(), budget, 0)
+}
+
 function start(node: Node, scope: Scope): State {
   return {
     node,
@@ -858,6 +941,7 @@ function start(node: Node, scope: Scope): State {
     holders: [],
     keys: [],
     conditions: [],
+    containers: [],
     asConst: false,
     member: false,
     defaults: [],
@@ -870,33 +954,43 @@ function run(initial: State[], active: Set<Binding>, budget: Budget, depth: numb
     complete: true,
     lost: false,
     gaps: [],
+    provenance: [],
+    budget,
     opaque: false,
-    missing: false,
+    missing: [],
   }
   const seen = new Set<string>()
   const pending: State[] = []
+  let spent = false
   const push = (states: State[]): void => {
-    // in the order they are written
+    // in the order they are written; a state is charged before it is kept, so that past the bound nothing more is
+    // materialized (the states left are dropped: `lost`)
     for (const s of [...states].reverse()) {
       const key = signature(s)
-      if (seen.has(key)) continue
+      if (spent || seen.has(key)) continue
       seen.add(key)
+      if (--budget.left < 0) {
+        gap(out, 'unsupported', s.node, s.scope)
+        spent = true
+        continue
+      }
       pending.push(s)
     }
   }
   push(initial)
-  for (let s = pending.pop(); s; s = pending.pop()) {
-    if (--budget.left < 0) {
-      gap(out, 'unsupported', s.node, s.scope)
-      break
-    }
+  for (let s = pending.pop(); s && !spent; s = pending.pop())
     push(step(s, active, budget, depth, out))
-  }
   return out
 }
 
-function gap(out: Discovery, kind: GapKind, node: Node, scope: Scope): void {
-  out.gaps.push({ kind, node, scope })
+function gap(
+  out: Discovery,
+  kind: GapKind,
+  node: Node,
+  scope: Scope,
+  cause: Pick<Gap, 'key' | 'binding'> = {}
+): void {
+  out.gaps.push({ kind, node, scope, ...cause })
   out.complete = false
   if (kind === 'unsupported') out.lost = true
 }
@@ -912,6 +1006,7 @@ function alternative(s: State, absent?: true): Alternative {
     conditions: s.conditions,
     holders: s.holders,
     bound: s.segment,
+    containers: s.containers,
     ...(absent ? { absent } : {}),
   }
 }
@@ -944,7 +1039,7 @@ function step(s: State, active: Set<Binding>, budget: Budget, depth: number, out
       }
       break
     case 'MemberExpression':
-      return select(at, active, budget, out)
+      return select(at, active, budget, depth, out)
   }
   return settle(at, active, budget, depth, out)
 }
@@ -958,47 +1053,62 @@ function settle(s: State, active: Set<Binding>, budget: Budget, depth: number, o
   return []
 }
 
-/**
- * A name: what initialized it (`Binding.init`, `Binding.source`, each repeated `var`), a declared type of literals beside
- * the initializer it hides (a typed constant does not conceal its held source). What its module assigns it after the
- * declaration (`isWritten`) is dropped (`lost`), and so is a value of no initializer; a default is the caller's value
- * otherwise, which nothing here writes (`external`).
- */
+/** A name: the binding it reads (`expand`), or the name as it is where it reads none. */
 function follow(s: State, active: Set<Binding>, budget: Budget, depth: number, out: Run): State[] {
   const b = s.scope.resolve(s.node.name as string)
   if (!b || b.namespace !== undefined) return settle(s, active, budget, depth, out)
   if (active.has(b) || s.followed.includes(b)) {
     // a value that reads itself has no end: an alternative as it is, unless a member is read out of it
-    if (s.proj.length > 0) gap(out, 'unsupported', s.node, s.scope)
+    if (s.proj.length > 0) gap(out, 'unsupported', s.node, s.scope, { binding: b })
     else out.alternatives.push(alternative(s))
     return []
   }
-  const values: { source: Node; scope: Scope }[] = []
-  if (b.init) {
-    values.push({ source: b.init, scope: b.scope })
-    // a declared set keeps the initializer it was written with beside it; precision loss: one of more than
-    // `MAX_RESOLVED_VALUES` literals is unresolved as a whole, its initializer is not planned
-    const wide = b.init.type === LITERAL_TYPES && b.init.values.length > MAX_RESOLVED_VALUES
-    if ((b.init.type === LITERAL_TYPES || b.init.type === COLUMN_LIST) && b.source && !wide) {
-      values.push({ source: b.source, scope: b.scope })
-    }
-  } else {
-    if (b.scope.host?.isWritten(b)) gap(out, 'unsupported', s.node, s.scope)
-    else if (b.partial) gap(out, 'external', s.node, s.scope)
-    if (b.source) values.push({ source: b.source, scope: b.scope })
-  }
-  values.push(...(b.redeclared ?? []))
-  if (values.length === 0) return settle(s, active, budget, depth, out)
+  return expand(s, b, active, budget, depth, out) ?? settle(s, active, budget, depth, out)
+}
+
+/**
+ * The one expansion of a binding, a name's (`follow`) and a namespace export's (`exported`) alike: what initialized it
+ * (`Binding.init`, `Binding.source`, each repeated `var`), and a declared finite set with the initializer it hides kept
+ * as provenance (`Discovery.provenance`: the type bounds the value, the initializer says what holds it). What its module
+ * assigns it after the declaration (`isWritten`) is dropped (`lost`), and so is a value of no initializer; a default is
+ * the caller's value otherwise, which nothing here writes (`external`). `undefined` where nothing gives it a value.
+ */
+function expand(
+  s: State,
+  b: Binding,
+  active: Set<Binding>,
+  budget: Budget,
+  depth: number,
+  out: Run
+): State[] | undefined {
   const followed = [...s.followed, b]
   const segment = [...s.segment, b]
-  return values.map((v) => ({
+  const at = (source: Node, scope: Scope): State => ({
     ...s,
-    node: v.source,
-    scope: v.scope,
+    node: source,
+    scope,
     followed,
     segment,
     asConst: false,
-  }))
+  })
+  const values: { source: Node; scope: Scope }[] = []
+  if (b.init) {
+    values.push({ source: b.init, scope: b.scope })
+    // precision loss: a set of more than `MAX_RESOLVED_VALUES` literals is unresolved as a whole, and its initializer is
+    // not read
+    const wide = b.init.type === LITERAL_TYPES && b.init.values.length > MAX_RESOLVED_VALUES
+    if ((b.init.type === LITERAL_TYPES || b.init.type === COLUMN_LIST) && b.source && !wide) {
+      // the initializer is read in a run of its own on the same budget, whose gaps say nothing of the set's values
+      const sub = run([at(b.source, b.scope)], active, budget, depth)
+      out.provenance.push(...sub.alternatives, ...sub.provenance)
+    }
+  } else {
+    if (b.scope.host?.isWritten(b)) gap(out, 'unsupported', s.node, s.scope, { binding: b })
+    else if (b.partial) gap(out, 'external', s.node, s.scope, { binding: b })
+    if (b.source) values.push({ source: b.source, scope: b.scope })
+  }
+  values.push(...(b.redeclared ?? []))
+  return values.length === 0 ? undefined : values.map((v) => at(v.source, v.scope))
 }
 
 /** The member reads that discovery does not read into: the alternative is the outermost member as it is. */
@@ -1017,10 +1127,10 @@ function opaque(s: State, out: Run): State[] {
 /**
  * A member: the exports a namespace key names, or the object it reads, with the read to apply to each of its alternatives
  * (a static key, each string a computed key may be, an index, each element of a loop). A computed key selects the value
- * (`Alternative.keys`): a key whose discovery is not complete may name more (`key`), and one that lost a value may name
- * anything (`unsupported`).
+ * (`Alternative.keys`): a key whose discovery is not complete may name more (`key`, and `Select.partial`: what it may name
+ * besides is read where the object is, `project`), and one that lost a value may name anything (`unsupported`).
  */
-function select(s: State, active: Set<Binding>, budget: Budget, out: Run): State[] {
+function select(s: State, active: Set<Binding>, budget: Budget, depth: number, out: Run): State[] {
   const member = s.node
   const object = unwrapValue(member.object as Node)
   const namespace =
@@ -1041,14 +1151,15 @@ function select(s: State, active: Set<Binding>, budget: Budget, out: Run): State
     read = { index: property.value as number }
   } else {
     const found = discoverStrings(property, s.scope, new Set([...active, ...s.followed]), budget)
-    keys = [...keys, { node: property, scope: s.scope, member }]
-    if (found.lost) gap(out, 'unsupported', property, s.scope)
-    else if (!found.complete) gap(out, 'key', member, s.scope)
-    if (found.values.length === 0) return opaque(s, out)
-    read = { names: found.values }
+    const k: Key = { node: property, scope: s.scope, member }
+    keys = [...keys, k]
+    if (found.lost) gap(out, 'unsupported', property, s.scope, { key: k })
+    else if (!found.complete) gap(out, 'key', member, s.scope, { key: k })
+    if (namespace !== undefined && found.values.length === 0) return opaque(s, out)
+    read = { names: found.values, ...(found.complete ? {} : { partial: true as const }) }
   }
   if (namespace !== undefined)
-    return exported({ ...s, keys }, namespace, read.names ?? [], active, out)
+    return exported({ ...s, keys }, namespace, read.names ?? [], active, budget, depth, out)
   const sel: Select = { ...read, member, scope: s.scope, segment: s.segment }
   return [
     {
@@ -1062,37 +1173,27 @@ function select(s: State, active: Set<Binding>, budget: Budget, out: Run): State
   ]
 }
 
-/** The exports `ns.name` may read, each a binding followed as a name is (`follow`). */
+/** The exports `ns.name` may read, each a binding expanded as a name's is (`expand`). */
 function exported(
   s: State,
   namespace: string,
   names: string[],
   active: Set<Binding>,
+  budget: Budget,
+  depth: number,
   out: Run
 ): State[] {
   const next: State[] = []
   for (const name of names) {
     const b = s.scope.host?.exportOf(namespace, name)
     if (!b || active.has(b) || s.followed.includes(b)) {
-      gap(out, 'unsupported', s.node, s.scope)
+      gap(out, 'unsupported', s.node, s.scope, b ? { binding: b } : {})
       continue
     }
-    const value = b.init ?? b.source
+    const values = expand(s, b, active, budget, depth, out)
     // an export nothing in the program gives a value (`export declare const`) is one discovery does not see
-    if (!value) {
-      opaque(s, out)
-      continue
-    }
-    if (!b.init && b.scope.host?.isWritten(b)) gap(out, 'unsupported', s.node, s.scope)
-    else if (!b.init && b.partial) gap(out, 'external', s.node, s.scope)
-    next.push({
-      ...s,
-      node: value,
-      scope: b.scope,
-      followed: [...s.followed, b],
-      segment: [...s.segment, b],
-      asConst: false,
-    })
+    if (values) next.push(...values)
+    else opaque(s, out)
   }
   return next
 }
@@ -1102,13 +1203,22 @@ function exported(
  * an element of an array literal where nothing before it shifts the index, each element a loop takes of one (all of them,
  * where nothing else may be iterated: a tuple `as const` or one written in the loop head, with no spread or hole). A value
  * discovery does not read into (a parameter, a call) leaves the member as it is (`opaque`); one it does not read the
- * member out of (an index of an object, a logical expression) is `lost`.
+ * member out of (an index of an object, a logical expression), or a key that may name more than it finds into a literal,
+ * is `lost`.
  */
 function project(s: State, active: Set<Binding>, budget: Budget, depth: number, out: Run): State[] {
   const sel = s.proj[s.proj.length - 1]!
   const rest = s.proj.slice(0, -1)
   const node = s.node
   const value = (n: Node): State => projected(s, sel, rest, n)
+  if (sel.partial && (node.type === 'ObjectExpression' || node.type === 'ArrayExpression')) {
+    // precision loss: what else an incomplete key names out of a literal is dropped, a hook it may select there or not
+    // (the known names are read all the same)
+    gap(out, 'unsupported', sel.member, sel.scope, {
+      key: { node: sel.member.property as Node, scope: sel.scope, member: sel.member },
+    })
+    if (node.type === 'ArrayExpression' || sel.names!.length === 0) return []
+  }
   if (node.type === 'ObjectExpression' && sel.names)
     return construct(s, sel, rest, active, budget, depth, out)
   if (node.type === 'ArrayExpression' && sel.index !== undefined) {
@@ -1125,6 +1235,11 @@ function project(s: State, active: Set<Binding>, budget: Budget, depth: number, 
   if (node.type === 'ArrayExpression' && sel.loop) {
     const elements = node.elements as (Node | null)[]
     const values = elements.filter((e): e is Node => e !== null && e.type !== 'SpreadElement')
+    // charged before the states are made: past the budget, none is
+    if (values.length > budget.left) {
+      gap(out, 'unsupported', sel.member, sel.scope)
+      return []
+    }
     if (values.length < elements.length) gap(out, 'unsupported', sel.member, sel.scope)
     else if (!(s.asConst || s.segment.length === 0)) gap(out, 'external', sel.member, sel.scope)
     return values.map(value)
@@ -1144,6 +1259,7 @@ function projected(s: State, sel: Select, rest: Select[], node: Node): State {
     proj: rest,
     segment: sel.segment,
     holders: [...s.holders, ...s.segment],
+    containers: container(s),
     member: true,
     // a default applies to the value its left is read to, wherever that is read from
     defaults: s.defaults.filter((d) => d <= rest.length),
@@ -1153,30 +1269,54 @@ function projected(s: State, sel: Select, rest: Select[], node: Node): State {
   return next
 }
 
+/** The containers of what a member read finds in `s`: its object literal, inline or bound, is one. */
+function container(s: State): State['containers'] {
+  return s.node.type === 'ObjectExpression'
+    ? [...s.containers, { node: s.node, scope: s.scope }]
+    : s.containers
+}
+
 /**
- * A member read that finds nothing: `undefined`, an alternative (`Alternative.absent`) where it is the value, nothing
- * where a default replaces it or a member is read out of it (that throws), and the spread's absence where a spread is read
- * for the property it may write (`construct`).
+ * A member read that finds nothing: `undefined`, an alternative (`Alternative.absent`) where it is the value or where an
+ * optional member reads it (`a.b?.c` short-circuits to `undefined`), nothing where a default replaces it or a member is
+ * read out of it (that throws), and the spread's absence, with what reached it, where a spread is read for the property it
+ * may write (`construct`).
  */
 function absence(s: State, sel: Select, rest: Select[], out: Run): void {
+  const holders = [...s.holders, ...s.segment]
   if (s.optional === rest.length) {
-    out.missing = true
+    out.missing.push(alternative({ ...s, holders }, true))
     return
   }
-  if (rest.length > 0 || s.defaults.includes(0)) return
+  // the member that reads the missing value: an optional one ends the chain there, whatever follows it
+  if (rest.length > 0 && !rest[rest.length - 1]!.member.optional) return
+  if (s.defaults.includes(0)) return
+  const outer = rest[0] ?? sel
   out.alternatives.push(
     alternative(
       {
         ...s,
-        node: sel.member,
-        scope: sel.scope,
-        segment: sel.segment,
-        holders: [...s.holders, ...s.segment],
+        node: outer.member,
+        scope: outer.scope,
+        segment: outer.segment,
+        holders,
         member: true,
       },
       true
     )
   )
+}
+
+/**
+ * The one string a computed key names for sure, a definite write of it (`construct`, `argumentKeys`): its discovery is
+ * complete and names one string, read out of nothing. Precision loss: a key read out of an object or an array (a holder,
+ * a member, a key: it may have changed, or name another) is no definite write, and the values before it are kept.
+ */
+function oneName(found: { alternatives: Alternative[] }, names: Strings): string | undefined {
+  const settled = found.alternatives.every(
+    (a) => a.holders.length === 0 && a.keys.length === 0 && !a.member
+  )
+  return names.complete && names.values.length === 1 && settled ? names.values[0] : undefined
 }
 
 /** What a write of a property leaves (`construct`): values to follow, those a spread was read to, and its gaps. */
@@ -1209,15 +1349,17 @@ function construct(
     let writes: Write[] = []
     let written = false
     let unknown: Node | undefined
-    // the computed keys found to name another property since the last definite write: what survives them depends on
-    // what they hold, a condition of it (`held` reads a held one)
+    // since the last definite write, the computed keys found to name another property and the spreads found not to
+    // write it: what survives them depends on what they hold, conditions and holders of it (`held` reads a held one)
     let passed: Key[] = []
+    let passedHolders: Binding[] = []
     const write = (w: Write, definite: boolean): void => {
       if (definite) {
         writes = [w]
         written = true
         unknown = undefined
         passed = []
+        passedHolders = []
       } else {
         writes.push(w)
       }
@@ -1234,15 +1376,25 @@ function construct(
           proj: [...rest, { ...sel, names: [name] }],
           segment: [],
           holders: [...s.holders, ...s.segment],
+          containers: container(s),
           asConst: false,
           defaults: s.defaults.filter((d) => d <= rest.length),
           optional: rest.length,
         }
         const sub = run([spread], active, budget, depth + 1)
         if (sub.opaque && s.optional !== undefined) out.opaque = true
-        const definite = !sub.missing && !sub.opaque && sub.complete
-        if (sub.missing && !sub.opaque && sub.complete && sub.alternatives.length === 0) continue
-        write({ states: [], alternatives: sub.alternatives, gaps: sub.gaps }, definite)
+        const missing = sub.missing.length > 0
+        // a spread found to write nothing contributes no value, only the evidence its absence rests on
+        if (!(missing && !sub.opaque && sub.complete && sub.alternatives.length === 0)) {
+          write(
+            { states: [], alternatives: sub.alternatives, gaps: sub.gaps },
+            !missing && !sub.opaque && sub.complete
+          )
+        }
+        for (const a of sub.missing) {
+          passed.push(...[...a.keys, ...a.conditions].filter((k) => !s.keys.includes(k)))
+          passedHolders.push(...a.holders.filter((b) => !s.holders.includes(b)))
+        }
         continue
       }
       if (p.type !== 'Property' || isProtoSetter(p)) {
@@ -1250,7 +1402,7 @@ function construct(
         continue
       }
       const value = (keys: Key[]): State => ({ ...projected(s, sel, rest, p.value as Node), keys })
-      const k = p.computed ? inlineString(p.key as Node) : propertyKey(p, s.scope)
+      const k = writtenKey(p, s.scope)
       if (k !== undefined) {
         if (k === name) write({ states: [value(s.keys)], alternatives: [], gaps: [] }, true)
         continue
@@ -1266,13 +1418,14 @@ function construct(
         : []
       write(
         { states: [value([...s.keys, key])], alternatives: [], gaps: lost },
-        found.complete && found.values.length === 1
+        oneName(found, found) !== undefined
       )
     }
     if (unknown) gap(out, 'unsupported', unknown, s.scope)
-    const survive = <T extends { conditions: Key[] }>(x: T): T => ({
+    const survive = <T extends { conditions: Key[]; holders: Binding[] }>(x: T): T => ({
       ...x,
       conditions: [...x.conditions, ...passed],
+      holders: [...x.holders, ...passedHolders],
     })
     for (const w of writes) {
       for (const g of w.gaps) gap(out, g.kind, g.node, g.scope)
@@ -1373,7 +1526,7 @@ export function explainUnresolved(node: Node, scope: Scope, depth = 0): string {
 const resolvingKeys = new Set<Node>()
 
 /** A property's key as a string, `undefined` for computed keys that don't resolve to exactly one string. */
-export function propertyKey(prop: Node, scope: Scope): string | undefined {
+function propertyKey(prop: Node, scope: Scope): string | undefined {
   const key = prop.key as Node
   if (prop.computed) {
     if (resolvingKeys.has(key)) return undefined
@@ -1423,6 +1576,11 @@ export interface Sent {
    * the function takes is planned too (`keys: null`), beside `keys`
    */
   open?: true
+  /**
+   * The first computed key that may name more than the candidates it is found to name (`open`): the keys planned are a
+   * guess of what it sends, where the use warns (a `match` reports the key unresolved instead)
+   */
+  guessed?: Node
 }
 
 type Presence = 'sure' | 'maybe' | 'absent'
@@ -1465,9 +1623,9 @@ function callable(
   node: Node,
   scope: Scope,
   way: Way = 'own',
-  seen = new Map<Node, Set<Way>>()
+  seen = new Map<Node, Set<Way>>(),
+  found: Discovery = discover(node, scope)
 ): boolean {
-  const found = discover(node, scope)
   return (
     found.lost ||
     found.alternatives.some(({ node: n, scope: s, absent }) => {
@@ -1587,34 +1745,41 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
   const partial = !found.complete || objects.length < found.alternatives.length
   const annotated = found.alternatives.some((a) => a.followed.some((b) => b.annotated))
   let unstable =
-    partial || annotated || found.alternatives.some((a) => held(a, access, seen)) ? node : undefined
+    partial ||
+    annotated ||
+    [...found.alternatives, ...found.provenance].some((a) => held(a, access, seen))
+      ? node
+      : undefined
   let open =
     partial || annotated || found.alternatives.some((a) => unprovenKey(a, access) !== undefined)
   let spread = false
   let unnamed = false
+  let guessed: Node | undefined
   const every: Presence[] = []
   const sets: Map<string, Presence>[] = []
   for (const object of objects) {
-    const kind = held(object, access, seen)
-      ? 'changed'
-      : eligible(object, access)
-        ? 'literal'
-        : 'opaque'
-    // an object with an accessor, a method or a prototype setter proves nothing (`isPlain`), and neither does one a key that
-    // is not proven selected: it grades every key as a maybe-key
-    const unproven = kind === 'opaque' || unprovenKey(object, access) !== undefined
+    // what the grammar does not read (`eligible`: an accessor, a method, a prototype setter, a binding that is annotated or
+    // read again, a key that is not proven selected) grades every key as a maybe-key: held evidence is a warning, never
+    // a stronger lower bound
+    const unproven = !eligible(object, access) || unprovenKey(object, access) !== undefined
     const sent = new Map<string, Presence>()
     sets.push(sent)
     for (const p of object.node.properties as Node[]) {
       if (p.type !== 'Property') {
-        // a spread may write any key or none, over the keys before it. Precision loss: what it spreads is not read
+        // a spread may write any key or none, over the keys before it: what it is found to write is a candidate
+        // (`objectKeys`). Precision loss: no key it writes is established
         for (const [k, v] of sent) if (v === 'sure') sent.set(k, 'maybe')
+        for (const k of objectKeys(p.argument as Node, object.scope, found.budget).keys) {
+          sent.set(k, 'maybe')
+        }
         every.push('maybe')
         spread = true
         open = true
         continue
       }
-      if (p.computed && classify(p.key as Node, object.scope, access).kind === 'changed') {
+      // a computed key is discovered once, for its grade and its names alike
+      const keyFound = p.computed ? discover(p.key as Node, object.scope) : undefined
+      if (keyFound && classify(p.key as Node, object.scope, access, keyFound).kind === 'changed') {
         unstable ??= p.key as Node
       }
       // `__proto__: v` is no own property, so the request never sends it, yet the consumer reads it as a key of the type: a
@@ -1627,10 +1792,14 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
         unstable ??= p.value as Node
         continue
       }
-      // a getter or a method is not a value the scanner reads
-      const value =
-        p.kind === 'init' && !p.method ? classify(p.value as Node, object.scope, access) : undefined
-      const unsent = p.method === true || (value !== undefined && callable(value.node, value.scope))
+      // a getter or a method is not a value the scanner reads; a value is discovered once, for its grade and its hooks
+      const valueFound =
+        p.kind === 'init' && !p.method ? discover(p.value as Node, object.scope) : undefined
+      const value = valueFound && classify(p.value as Node, object.scope, access, valueFound)
+      const unsent =
+        p.method === true ||
+        (valueFound !== undefined &&
+          callable(p.value as Node, object.scope, 'own', new Map(), valueFound))
       const state = unproven ? 'maybe' : presence(value, unsent)
       // a held source is a warning where the value is read out of it: a member is what the holder may have replaced, even
       // where it is written as a literal, and a value that may be `undefined` is not what the key says. It is one where the
@@ -1646,7 +1815,7 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
         unstable ??= p.value as Node
       }
       every.push(state)
-      const key = propertyKey(p, object.scope)
+      const key = keyFound ? undefined : writtenKey(p, object.scope)
       if (key !== undefined) {
         // a numeric key is an own key of the request, and a key the consumer's types do not name as a string (`keyof A &
         // string` leaves the number out): it is planned with and without it unless it is written `undefined`, and the use
@@ -1658,10 +1827,23 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
         sent.set(key, numeric ? 'maybe' : state)
         continue
       }
-      // a computed key discovery names (`discoverStrings`) may write each of its strings, over what was written before
-      const names = discoverStrings(p.key as Node, object.scope)
-      if (!names.complete) open = true
-      if (names.values.length === 0) unnamed = true
+      if (!keyFound) continue
+      // a computed key discovery names may write each of its strings, over what was written before; one that names one
+      // string for sure (`oneName`) is the last write of it
+      const names = stringsOf(keyFound)
+      const one = oneName(keyFound, names)
+      if (one !== undefined) {
+        sent.set(one, state)
+        continue
+      }
+      if (!names.complete) {
+        // a key that may name more may write any key, over each written before (precision loss: each is a maybe-key),
+        // and the candidates it is found to name are a guess of what it sends
+        open = true
+        for (const [k, v] of sent) if (v !== state) sent.set(k, 'maybe')
+        if (names.values.length > 0) guessed ??= p.key as Node
+        else unnamed = true
+      }
       for (const k of names.values) {
         const before = sent.get(k) ?? 'absent'
         sent.set(k, before === state ? state : 'maybe')
@@ -1670,7 +1852,11 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
   }
   // the object with a spread is unstable as a whole, as one with keys that cannot be named is
   if (spread) unstable = node
-  if (unnamed) {
+  // the interval of the alternatives: established where every one establishes a key, a candidate where any sends it
+  const keys = [
+    ...new Set(sets.flatMap((sent) => [...sent].filter(([, v]) => v !== 'absent').map(([k]) => k))),
+  ]
+  if (unnamed && keys.length === 0) {
     const sends = every.every((v) => v === 'absent')
       ? 'none'
       : every.every((v) => v === 'sure')
@@ -1678,10 +1864,6 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
         : 'maybe'
     return { keys: null, maybe: [], sends, ...(unstable ? { unstable } : {}) }
   }
-  // the interval of the alternatives: established where every one establishes a key, a candidate where any sends it
-  const keys = [
-    ...new Set(sets.flatMap((sent) => [...sent].filter(([, v]) => v !== 'absent').map(([k]) => k))),
-  ]
   // an open argument with no candidate key is the unknown key set alone, which covers the empty one
   if (open && keys.length === 0) return { ...unknown, ...(unstable ? { unstable } : {}) }
   const sure = keys.filter((k) => sets.every((sent) => sent.get(k) === 'sure'))
@@ -1689,8 +1871,54 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     keys: keys.sort(),
     maybe: keys.filter((k) => !sure.includes(k)).sort(),
     ...(unstable ? { unstable } : {}),
+    ...(guessed ? { guessed } : {}),
     ...(open ? { open: true } : {}),
   }
+}
+
+/**
+ * The keys an object may write, over every object literal it may be (`discover`), and those its spreads are found to
+ * write in turn (bounded by `SPREAD_DEPTH`): a key written as such, and every string a computed key may name
+ * (`discoverStrings`). `complete` says whether they are all its keys: an alternative that is no object literal (in a
+ * spread, `undefined` writes nothing), a spread past the bound and a key that may name more are not. `__proto__: v` is
+ * no own key.
+ */
+export function objectKeys(
+  node: Node,
+  scope: Scope,
+  budget: Budget = { left: MAX_DISCOVERY_STATES },
+  depth = 0
+): { keys: string[]; complete: boolean; lost: boolean } {
+  const found = discover(node, scope, new Set(), budget)
+  const keys = new Set<string>()
+  const out = { complete: found.complete, lost: found.lost }
+  const add = (r: { keys: string[]; complete: boolean; lost: boolean }): void => {
+    for (const k of r.keys) keys.add(k)
+    out.complete &&= r.complete
+    out.lost ||= r.lost
+  }
+  for (const { node: n, scope: s, absent } of found.alternatives) {
+    if (absent && depth > 0) continue
+    if (n.type !== 'ObjectExpression') {
+      out.complete = false
+      continue
+    }
+    for (const p of n.properties as Node[]) {
+      if (p.type === 'SpreadElement') {
+        if (depth < SPREAD_DEPTH) add(objectKeys(p.argument as Node, s, budget, depth + 1))
+        else out.complete = false
+      } else if (p.type !== 'Property') {
+        out.complete = false
+      } else if (p.computed && inlineString(p.key as Node) === undefined) {
+        const names = discoverStrings(p.key as Node, s, new Set(), budget)
+        add({ keys: names.values, complete: names.complete, lost: names.lost })
+      } else {
+        const k = writtenKey(p, s)
+        if (k !== undefined) keys.add(k)
+      }
+    }
+  }
+  return { keys: [...keys].sort(), ...out }
 }
 
 /**
@@ -1789,6 +2017,7 @@ export function plainContainer(node: Node, scope: Scope, depth = 0): boolean {
           a.holders.every(
             (b) => b.init !== undefined && plainContainer(b.init, b.scope, depth + 1)
           ) &&
+          a.containers.every((c) => plainContainer(c.node, c.scope, depth + 1)) &&
           plainContainer(a.node, a.scope, depth + 1)
       )
     )

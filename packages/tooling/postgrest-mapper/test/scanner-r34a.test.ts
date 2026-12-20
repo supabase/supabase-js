@@ -250,7 +250,9 @@ describe('F4: a harmless read of an argument object is a warning, not a failure'
     // round 36: the warned request gets no discarded-widening finding, so the keys come from the recorded target
     const target = r.selects[0]?.target
     expect(target).toMatchObject({ kind: 'f', keys: ['p'], method: 'GET' })
-    expect(target?.kind === 'f' ? target.maybe : null).toBeUndefined()
+    // round 66 (conf65 F5): holding the argument never strengthens its lower bound: `args` is read again, so its key is
+    // not established
+    expect(target?.kind === 'f' ? target.maybe : null).toEqual(['p'])
     expect(failing(r)).toEqual([])
     expect(escaped(r)).toEqual([3])
   })
