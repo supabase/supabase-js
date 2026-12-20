@@ -29,6 +29,11 @@
             "reason": "runtime test: a JSON path order column cast past the types"
           },
           {
+            "file": "test/execution-snapshot-r32s.test.ts",
+            "kind": "discarded-widening",
+            "reason": "runtime test: a builder is changed in place after its request started, to check that the started request keeps reading its response the way it was sent"
+          },
+          {
             "file": "test/fetch-errors.test.ts",
             "kind": "unresolved-function",
             "reason": "runtime test: an rpc name cast past the types to reach a mocked fetch"
