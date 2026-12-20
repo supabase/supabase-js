@@ -113,13 +113,18 @@ describe('F8: the format of a consumed explain behind an opaque container', () =
     expect(escaped(r)).toHaveLength(1)
   })
 
+  // round 58 F8: a format that a computed key names warns as the absence of one does (`plainContainer`: only written keys
+  // are evidence), which a key alias of a literal was exempt from
+  it('warns for a format key that an alias of a literal names', () => {
+    expect(escaped(explain('{ [key]: "json" }', ['  const key = "format"']))).toHaveLength(1)
+  })
+
   it.each([
     [
       'a member bag of literals',
       'config.options',
       ['  const config = { options: { format: "json" } } as const'],
     ],
-    ['a key alias of a literal', '{ [key]: "json" }', ['  const key = "format"']],
     ['a member of a parameter', '{ format: opts.format }', []],
   ])('stays quiet for %s', (_, options, setup) => {
     expect(escaped(explain(options, setup))).toEqual([])
