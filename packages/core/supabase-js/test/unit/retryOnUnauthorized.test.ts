@@ -745,6 +745,10 @@ describe('global.retryOnUnauthorized', () => {
     const holdOldReq = new Promise<void>((resolve) => {
       releaseOldReq = resolve
     })
+    let resolveOldReqDispatched!: () => void
+    const oldReqDispatched = new Promise<void>((resolve) => {
+      resolveOldReqDispatched = resolve
+    })
     const concFetch = jest.fn().mockImplementation(async (input: RequestInfo | URL, init) => {
       const urlStr =
         typeof input === 'string' ? input : input instanceof Request ? input.url : input.href
@@ -760,11 +764,15 @@ describe('global.retryOnUnauthorized', () => {
           headers: { 'content-type': 'application/json' },
         })
       }
-      if (new Headers(init?.headers).get('Authorization') === 'Bearer tok-new') {
+      const authHeader = new Headers(init?.headers).get('Authorization')
+      if (authHeader === 'Bearer tok-new') {
         return new Response(JSON.stringify([{ id: 3 }]), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         })
+      }
+      if (authHeader === 'Bearer tok-old') {
+        resolveOldReqDispatched()
       }
       await holdOldReq
       return new Response(JSON.stringify({ message: 'expired' }), {
@@ -789,9 +797,9 @@ describe('global.retryOnUnauthorized', () => {
         concSubStatus = res.status
       }
     })
-    // Send tok-old request first so it reads tok-old before refresh updates storage
-    const oldReqPromise = concClient.from('items').select('*')
-    await Promise.resolve()
+    // Execute tok-old request first so fetch receives tok-old before refresh updates storage
+    const oldReqPromise = Promise.resolve(concClient.from('items').select('*'))
+    await oldReqDispatched
     const explicitConcurrentRefresh = concClient.auth.refreshSession()
     await subEntered
     // Let tok-old receive 401 while subscriber is paused inside TOKEN_REFRESHED
@@ -836,6 +844,10 @@ describe('global.retryOnUnauthorized', () => {
     const holdPreReq = new Promise<void>((resolve) => {
       releasePreReq = resolve
     })
+    let resolveHeldDispatched!: () => void
+    const heldDispatched = new Promise<void>((resolve) => {
+      resolveHeldDispatched = resolve
+    })
     const deadlockFetch = jest.fn().mockImplementation(async (input: RequestInfo | URL, init) => {
       const urlStr =
         typeof input === 'string' ? input : input instanceof Request ? input.url : input.href
@@ -853,6 +865,9 @@ describe('global.retryOnUnauthorized', () => {
         })
       }
       if (urlStr.includes('/rest/v1/held_table')) {
+        if (auth === 'Bearer tok-dead-0') {
+          resolveHeldDispatched()
+        }
         await holdPreReq
       }
       return new Response(JSON.stringify({ message: 'expired' }), {
@@ -865,7 +880,8 @@ describe('global.retryOnUnauthorized', () => {
       global: { fetch: deadlockFetch, retryOnUnauthorized: true },
     })
     // Dispatched before refresh with tok-dead-0; waits until TOKEN_REFRESHED releases it
-    const heldPromise = deadlockClient.from('held_table').select('*')
+    const heldPromise = Promise.resolve(deadlockClient.from('held_table').select('*'))
+    await heldDispatched
     deadlockClient.auth.onAuthStateChange(async (event) => {
       if (event === 'TOKEN_REFRESHED') {
         releasePreReq()
