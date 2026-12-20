@@ -651,5 +651,88 @@ describe('global.retryOnUnauthorized', () => {
     const outerRes = await client.from('items').select('*')
     expect(outerRes.status).toBe(200)
     expect(subscriberStatus).toBe(401)
+
+    // 6. When refreshSession() returns the SAME token and subscriber gets 401 on it, no deadlock occurs
+    const sameStorage = createMemoryStorage(makeSessionPayload('tok-same', 'r-0'))
+    const sameFetch = jest.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const urlStr =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.href
+      if (urlStr.includes('/auth/v1/token')) {
+        return new Response(JSON.stringify(makeSessionPayload('tok-same', 'r-1')), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ message: 'still denied' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    const sameClient = createClient(URL, KEY, {
+      auth: { autoRefreshToken: false, storage: sameStorage, persistSession: true },
+      global: { fetch: sameFetch, retryOnUnauthorized: true },
+    })
+    let sameSubscriberStatus: number | undefined
+    sameClient.auth.onAuthStateChange(async (event) => {
+      if (event === 'TOKEN_REFRESHED') {
+        const res = await sameClient.from('subscriber_table').select('*')
+        sameSubscriberStatus = res.status
+      }
+    })
+    const sameOuterRes = await sameClient.from('items').select('*')
+    expect(sameOuterRes.status).toBe(401)
+    expect(sameSubscriberStatus).toBe(401)
+
+    // 7. Explicit auth.refreshSession() triggering subscriber 401 on the newly issued token does not deadlock
+    const explicitStorage = createMemoryStorage(makeSessionPayload('tok-a', 'r-a'))
+    let tokenSeq = 0
+    const explicitFetch = jest.fn().mockImplementation(async (input: RequestInfo | URL, init) => {
+      const urlStr =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.href
+      if (urlStr.includes('/auth/v1/token')) {
+        tokenSeq += 1
+        return new Response(
+          JSON.stringify(makeSessionPayload(`tok-b-${tokenSeq}`, `r-b-${tokenSeq}`)),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }
+        )
+      }
+      if (urlStr.includes('/rest/v1/subscriber_table')) {
+        return new Response(JSON.stringify({ message: 'denied' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      const auth = new Headers(init?.headers).get('Authorization')
+      if (auth === 'Bearer tok-b-2') {
+        return new Response(JSON.stringify([{ id: 2 }]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ message: 'expired' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    const explicitClient = createClient(URL, KEY, {
+      auth: { autoRefreshToken: false, storage: explicitStorage, persistSession: true },
+      global: { fetch: explicitFetch, retryOnUnauthorized: true },
+    })
+    let explicitSubStatus: number | undefined
+    explicitClient.auth.onAuthStateChange(async (event) => {
+      if (event === 'TOKEN_REFRESHED' && tokenSeq === 1) {
+        const res = await explicitClient.from('subscriber_table').select('*')
+        explicitSubStatus = res.status
+      }
+    })
+    const refreshResult = await explicitClient.auth.refreshSession()
+    expect(refreshResult.data.session?.access_token).toBe('tok-b-1')
+    expect(explicitSubStatus).toBe(401)
+    // Subsequent 401 on tok-b-1 after explicit refresh finishes still triggers a normal retry
+    const afterExplicitRes = await explicitClient.from('items').select('*')
+    expect(afterExplicitRes.status).toBe(200)
   })
 })

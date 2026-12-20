@@ -100,7 +100,6 @@ export default class SupabaseClient<
   protected headers: Record<string, string>
   protected settings?: ResolvedSupabaseClientOptions<SchemaName>
   private _unauthorizedRefreshPromise: Promise<string | null> | null = null
-  private _unauthorizedRefreshFailedToken: string | null = null
   private _refreshIssuedToken: string | null = null
   private _authGeneration = 0
   private _authUserId?: string
@@ -676,20 +675,14 @@ export default class SupabaseClient<
     if (!failedToken || failedToken === this.supabaseKey) {
       return Promise.resolve(null)
     }
+    if (this._refreshIssuedToken !== null && failedToken === this._refreshIssuedToken) {
+      return Promise.resolve(null)
+    }
     if (this._unauthorizedRefreshPromise) {
-      if (
-        this._refreshIssuedToken !== null &&
-        failedToken !== null &&
-        failedToken !== this._unauthorizedRefreshFailedToken &&
-        failedToken === this._refreshIssuedToken
-      ) {
-        return Promise.resolve(null)
-      }
       return this._unauthorizedRefreshPromise
     }
 
     const startGeneration = this._authGeneration
-    this._unauthorizedRefreshFailedToken = failedToken
     this._refreshIssuedToken = null
     let refreshPromise: Promise<string | null> | null = null
     refreshPromise = (async () => {
@@ -727,7 +720,6 @@ export default class SupabaseClient<
       } finally {
         if (this._unauthorizedRefreshPromise === refreshPromise) {
           this._unauthorizedRefreshPromise = null
-          this._unauthorizedRefreshFailedToken = null
           this._refreshIssuedToken = null
         }
       }
@@ -809,21 +801,32 @@ export default class SupabaseClient<
       this._authGeneration += 1
       this._authUserId = undefined
       this._unauthorizedRefreshPromise = null
-      this._unauthorizedRefreshFailedToken = null
       this._refreshIssuedToken = null
     } else if (event === 'SIGNED_IN') {
       if (this._authUserId !== undefined && userId !== this._authUserId) {
         this._authGeneration += 1
         this._unauthorizedRefreshPromise = null
-        this._unauthorizedRefreshFailedToken = null
         this._refreshIssuedToken = null
       }
       if (userId !== undefined) {
         this._authUserId = userId
       }
     } else if (event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
-      if (event === 'TOKEN_REFRESHED' && this._unauthorizedRefreshPromise) {
-        this._refreshIssuedToken = token ?? null
+      if (event === 'TOKEN_REFRESHED') {
+        const refreshingPromise = (
+          this.auth as unknown as { refreshingDeferred?: { promise?: Promise<unknown> } | null }
+        )?.refreshingDeferred?.promise
+        if (this._unauthorizedRefreshPromise || refreshingPromise) {
+          const issued = token ?? null
+          this._refreshIssuedToken = issued
+          if (refreshingPromise) {
+            void refreshingPromise.finally(() => {
+              if (this._refreshIssuedToken === issued && !this._unauthorizedRefreshPromise) {
+                this._refreshIssuedToken = null
+              }
+            })
+          }
+        }
       }
       if (userId !== undefined) {
         this._authUserId = userId
