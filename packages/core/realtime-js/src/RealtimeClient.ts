@@ -338,7 +338,14 @@ export default class RealtimeClient {
           this._pendingOnlineReconnect = true
           return
         }
-        originalReconnect()
+        try {
+          originalReconnect()
+        } catch (error) {
+          if (!this._manuallyDisconnected && !this._isOffline()) {
+            timer.scheduleTimeout()
+          }
+          throw error
+        }
       }
     }
 
@@ -835,6 +842,9 @@ export default class RealtimeClient {
           }
         } catch (error) {
           this._pendingOnlineReconnect = true
+          if (!this._manuallyDisconnected && !this._isOffline()) {
+            socket.reconnectTimer.scheduleTimeout()
+          }
           throw error
         }
       }

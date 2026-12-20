@@ -754,9 +754,54 @@ describe('Shared connectivity signal', () => {
       listeners.forEach((cb) => cb())
       expect(connectSpy).toHaveBeenCalledTimes(1)
       expect((client.realtime as any)._pendingOnlineReconnect).toBe(true)
+      const timer = (client.realtime as any).socketAdapter.getSocket().reconnectTimer
+      expect(timer.timer).toBeDefined()
     } finally {
       await client.realtime.disconnect()
       errorSpy.mockRestore()
+    }
+  })
+
+  it('preserves options.realtime.accessToken on httpSend online and after offline wait', async () => {
+    let externalStatus: 'online' | 'offline' = 'offline'
+    const listeners = new Set<() => void>()
+    let rtToken = 'rt-custom-1'
+    const fetchMock = jest.fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>(
+      async () => new Response(null, { status: 202 })
+    )
+    const client = createClient('https://example.supabase.co', 'anon-key', {
+      auth: { autoRefreshToken: false, persistSession: false },
+      accessToken: async () => 'client-level-token',
+      realtime: {
+        accessToken: async () => rtToken,
+      },
+      global: { fetch: fetchMock },
+      connectivity: {
+        getSnapshot: () => externalStatus,
+        subscribe: (cb) => {
+          listeners.add(cb)
+          return () => listeners.delete(cb)
+        },
+      },
+    })
+
+    try {
+      await new Promise((r) => setTimeout(r, 0))
+      const ch = client.channel('room-custom')
+      const sendPromise = ch.httpSend('msg', { hello: 'rt' })
+      await Promise.resolve()
+      expect(fetchMock).not.toHaveBeenCalled()
+
+      rtToken = 'rt-custom-2'
+      externalStatus = 'online'
+      listeners.forEach((cb) => cb())
+
+      const res = await sendPromise
+      expect(res).toEqual({ success: true })
+      const sentHeaders = new Headers(fetchMock.mock.calls[0][1]?.headers)
+      expect(sentHeaders.get('Authorization')).toBe('Bearer rt-custom-2')
+    } finally {
+      await client.realtime.disconnect()
     }
   })
 

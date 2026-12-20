@@ -416,20 +416,28 @@ export default class SupabaseClient<
     const hasCustomAuthHeader = Object.keys(this.headers).some(
       (key) => key.toLowerCase() === 'authorization'
     )
-    const baseFetch = this.fetch
+    const realtimeAccessToken = settings.realtime?.accessToken ?? this._getAccessToken.bind(this)
+    const realtimeHttpFetch = fetchWithAuth(
+      supabaseKey,
+      supabaseUrl,
+      async () => (await realtimeAccessToken()) ?? null,
+      settings.global.fetch,
+      settings.tracePropagation,
+      { connectivity: this._connectivityManager }
+    )
     const realtimeFetch: Fetch = !hasCustomAuthHeader
       ? (input, init) => {
           const isManualToken = (
             this.realtime as unknown as { _isManualToken?: () => boolean } | undefined
           )?._isManualToken?.()
           if (isManualToken || !init?.headers) {
-            return baseFetch(input, init)
+            return realtimeHttpFetch(input, init)
           }
           const headers = new Headers(init.headers)
           headers.delete('Authorization')
-          return baseFetch(input, { ...init, headers })
+          return realtimeHttpFetch(input, { ...init, headers })
         }
-      : baseFetch
+      : realtimeHttpFetch
     this.realtime = this._initRealtimeClient({
       headers: this.headers,
       accessToken: this._getAccessToken.bind(this),
