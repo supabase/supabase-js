@@ -173,12 +173,8 @@ describe('a function body that sets its own search_path, through the generator',
   }
 
   test('keeps what the table proves when the path still reaches it', async () => {
-    expect(await rowWith(null)).toContain(
-      "username: string;"
-    )
-    expect(await rowWith('public, extensions')).toContain(
-      "username: string;"
-    )
+    expect(await rowWith(null)).toContain('username: string;')
+    expect(await rowWith('public, extensions')).toContain('username: string;')
   }, 180_000)
 
   test('proves nothing from a table another schema of the path may shadow', async () => {
@@ -208,12 +204,8 @@ describe('a function body that sets no search_path, through the generator', () =
   }
 
   test('keeps what the table proves when the request path reaches it before any schema it knows nothing about', async () => {
-    expect(await rowWith('public,extensions')).toBe(
-      "PgrstObject<{ id: number }>"
-    )
-    expect(await rowWith('public,private')).toBe(
-      "PgrstObject<{ id: number }>"
-    )
+    expect(await rowWith('public,extensions')).toBe('PgrstObject<{ id: number }>')
+    expect(await rowWith('public,private')).toBe('PgrstObject<{ id: number }>')
   }, 180_000)
 
   test('proves nothing from a table a schema of the request path that is not exposed may shadow', async () => {

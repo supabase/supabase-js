@@ -148,8 +148,6 @@ describe('materialized views (F5)', () => {
     // the materialized view and a view over it prove nothing
     expect(row('docs_mv')).toContain(`id: number | null`)
     expect(row('docs_mv')).toContain(`data: Json | null`)
-    expect(row('docs_over_mv')).toContain(
-      `id: number | null`
-    )
+    expect(row('docs_over_mv')).toContain(`id: number | null`)
   })
 })

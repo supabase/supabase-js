@@ -58,12 +58,8 @@ const host = hostFor(supplementary)
 describe('relations whose qualified names look alike', () => {
   it('prints both, each with its own columns', async () => {
     const text = await generateText(acquired, 'export {}', { createHost: () => host })
-    expect(text).toMatch(
-      /'a\.b': \{\s+Row: \{\s+left_id: number/
-    )
-    expect(text).toMatch(
-      /'public\.a': \{\s+Tables: \{\s+b: \{\s+Row: \{\s+right_name: string/
-    )
+    expect(text).toMatch(/'a\.b': \{\s+Row: \{\s+left_id: number/)
+    expect(text).toMatch(/'public\.a': \{\s+Tables: \{\s+b: \{\s+Row: \{\s+right_name: string/)
   })
 })
 
@@ -146,9 +142,7 @@ describe('views and checked JSON columns whose qualified names look alike', () =
       new RegExp(`${table}: \\{\\s+Row: \\{([^}]*)\\}`).exec(text)?.[1] ?? ''
     const left = rowOf("'docs\\.left'")
     expect(left).toMatch(/doc: string\s/)
-    expect(left).toMatch(
-      /only_left: boolean\s/
-    )
+    expect(left).toMatch(/only_left: boolean\s/)
     expect(rowOf('left')).toMatch(/doc: number\s/)
   })
 })
@@ -243,8 +237,6 @@ describe('select entries over a relation whose name has a dot', () => {
     // traced to its base column and proven non-null, not the view's own nullable column
     expect(text).toMatch(/id: number;/)
     // the JSON path is typed against the column's planned type (`text` here), not the `jsonb` fallback
-    expect(text).toContain(
-      "PgrstJson<string, [{ op: '->'; key: 'a' }]>"
-    )
+    expect(text).toContain("PgrstJson<string, [{ op: '->'; key: 'a' }]>")
   })
 })
