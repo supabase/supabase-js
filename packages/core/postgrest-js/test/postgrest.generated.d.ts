@@ -3009,7 +3009,7 @@ declare global {
             id: number
             far: string
             near: string
-            short?: string
+            short: string
           }
           Update: {
             id?: number

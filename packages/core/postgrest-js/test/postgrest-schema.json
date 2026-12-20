@@ -7209,7 +7209,7 @@
         "searchPath": null,
         "siblings": 0,
         "signature": "public.\"s15_OrgPlans\"(public.s15_orgs)",
-        "source": " SELECT * FROM public.s15_subscriptions WHERE org_id = org.id LIMIT 1; ",
+        "source": "\n  SELECT * FROM public.s15_subscriptions WHERE org_id = org.id LIMIT 1;\n",
         "strict": false,
         "volatility": "s"
       },
@@ -27319,7 +27319,7 @@
         "searchPath": "\"\"",
         "siblings": 0,
         "signature": "public.s91_never_scalar(public.s91_never)",
-        "source": " SELECT NULL::pg_catalog.int4 ",
+        "source": "\n  SELECT NULL::pg_catalog.int4\n",
         "strict": false,
         "volatility": "s"
       },
@@ -47819,7 +47819,7 @@
           {
             "attnum": 4,
             "generated": null,
-            "hasDefault": true,
+            "hasDefault": false,
             "identity": null,
             "name": "short",
             "notNull": true,
@@ -108058,7 +108058,7 @@
               "colType": "text"
             },
             "short": {
-              "colDefault": "'a'::text",
+              "colDefault": null,
               "colDescription": null,
               "colEnum": [],
               "colMaxLen": null,
