@@ -400,6 +400,13 @@ export interface ObjectFacts {
   lost: boolean
   /** An alternative may be any object (the coverage of an unknown argument is kept: `open`) */
   open: boolean
+  /** An alternative is the empty object, which sends no key (conf69 F3: the reader matrix's `conditional empty`) */
+  empty?: boolean
+  /**
+   * An alternative is no object the program writes (an opaque value, a caller's default, `undefined`): keys of its own
+   * the scanner does not see, whatever holds or loses the object (the reader matrix's `match`)
+   */
+  opaque?: boolean
 }
 
 export interface BuiltObject {
@@ -435,49 +442,52 @@ export function wrapObject(
   }
 }
 
-export const OBJECT_SHAPES: Record<string, (b: BuiltObject, n: number) => BuiltObject | undefined> =
-  {
-    alias: (b, n) => wrapObject(b, [`const w${n} = ${b.expr}`], `w${n}`, {}),
-    conditional: (b, n) =>
-      wrapObject(b, [], `(flag ? ${b.expr} : { a: ${n} })`, {
-        cands: [...new Set([...b.facts.cands, 'a'])],
-        sure: b.facts.sure.filter((k) => k === 'a'),
-      }),
-    // conf67 F4: an alternative that is no object literal establishes nothing
-    'conditional opaque': (b) =>
-      wrapObject(b, [], `(flag ? ${b.expr} : base)`, { sure: [], open: true }),
-    default: (b, n) =>
-      b.inBody
-        ? undefined
-        : {
-            ...b,
-            params: [...b.params, `w${n}: object = ${b.expr}`],
-            expr: `w${n}`,
-            inBody: true,
-            facts: { ...b.facts, sure: [], open: true },
-          },
-    // precision loss (conf67 §6): no key a spread writes is established
-    spread: (b) => wrapObject(b, [], `{ ...${b.expr} }`, { sure: [], open: true }),
-    held: (b, n) =>
-      wrapObject(b, [`const h${n} = ${b.expr}`, `touch(h${n})`], `h${n}`, { sure: [], held: true }),
-    // the object assigned is dropped, and may be any object: its coverage is kept (conf69 F10)
-    unsourced: (b, n) =>
-      wrapObject(b, [`let u${n} = ${b.expr}`, `u${n} = base`], `u${n}`, {
-        sure: [],
-        lost: true,
-        open: true,
-      }),
-    'optional nullish': (b) =>
-      wrapObject(b, [], `(flag ? ${b.expr} : undefined)`, { sure: [], open: true }),
-  }
+export type ObjectShape = (b: BuiltObject, n: number) => BuiltObject | undefined
 
-export function objectCases(): { name: string; built: BuiltObject }[] {
+export const OBJECT_SHAPES: Record<string, ObjectShape> = {
+  alias: (b, n) => wrapObject(b, [`const w${n} = ${b.expr}`], `w${n}`, {}),
+  conditional: (b, n) =>
+    wrapObject(b, [], `(flag ? ${b.expr} : { a: ${n} })`, {
+      cands: [...new Set([...b.facts.cands, 'a'])],
+      sure: b.facts.sure.filter((k) => k === 'a'),
+    }),
+  // conf67 F4: an alternative that is no object literal establishes nothing
+  'conditional opaque': (b) =>
+    wrapObject(b, [], `(flag ? ${b.expr} : base)`, { sure: [], open: true, opaque: true }),
+  default: (b, n) =>
+    b.inBody
+      ? undefined
+      : {
+          ...b,
+          params: [...b.params, `w${n}: object = ${b.expr}`],
+          expr: `w${n}`,
+          inBody: true,
+          facts: { ...b.facts, sure: [], open: true, opaque: true },
+        },
+  // precision loss (conf67 §6): no key a spread writes is established
+  spread: (b) => wrapObject(b, [], `{ ...${b.expr} }`, { sure: [], open: true }),
+  held: (b, n) =>
+    wrapObject(b, [`const h${n} = ${b.expr}`, `touch(h${n})`], `h${n}`, { sure: [], held: true }),
+  // the object assigned is dropped, and may be any object: its coverage is kept (conf69 F10)
+  unsourced: (b, n) =>
+    wrapObject(b, [`let u${n} = ${b.expr}`, `u${n} = base`], `u${n}`, {
+      sure: [],
+      lost: true,
+      open: true,
+    }),
+  'optional nullish': (b) =>
+    wrapObject(b, [], `(flag ? ${b.expr} : undefined)`, { sure: [], open: true, opaque: true }),
+}
+
+export function objectCases(
+  shapes: Record<string, ObjectShape> = OBJECT_SHAPES
+): { name: string; built: BuiltObject }[] {
   const out: { name: string; built: BuiltObject }[] = []
-  for (const [inner, s1] of Object.entries(OBJECT_SHAPES)) {
+  for (const [inner, s1] of Object.entries(shapes)) {
     const one = s1(OBJECT, 1)
     if (!one) continue
     out.push({ name: `${inner}(object)`, built: one })
-    for (const [outer, s2] of Object.entries(OBJECT_SHAPES)) {
+    for (const [outer, s2] of Object.entries(shapes)) {
       const two = s2(one, 2)
       if (two) out.push({ name: `${outer}(${inner}(object))`, built: two })
     }

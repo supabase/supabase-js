@@ -397,8 +397,10 @@ describe('operands', () => {
         ...tree,
       ])
     `)
+    // conf69 F7: the conditions of a locally written tree a spread reads are planned
     expect(operands(r)).toEqual([
       'r|*|t|a|k',
+      'r|*|t|a|l',
       'r|*|t|a|m',
       'r|*|t|a|n',
       'r|*|t|a|x',

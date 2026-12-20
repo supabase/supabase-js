@@ -700,7 +700,9 @@ function optionsEvidence(
   if (!options || provenUndefined(options, scope, access)) {
     return { methods: ['POST'], unstable: false, head: false, get: false, unseenGet: false }
   }
-  const object = classify(options, scope, access)
+  // the one discovery of the options, for their grade and their keys alike (conf69 F13)
+  const found = discover(options, scope)
+  const object = classify(options, scope, access, found)
   const widenedObject = object.via !== 'inline' && !object.asConst
   // what a flag is proven to hold, `'absent'` when the object proves it is not written; `widened` when TypeScript widens
   // it to `boolean` (only the types of the strict consumer see that, not the request)
@@ -749,7 +751,7 @@ function optionsEvidence(
   return {
     methods: [...methods].sort(),
     unstable:
-      argumentKeys(options, scope, access).unstable !== undefined ||
+      argumentKeys(options, scope, access, found).unstable !== undefined ||
       !written('head') ||
       !written('count'),
     // the request is sent HEAD when a literal `head: true` is written, as it is for the SDK whatever the types widen:
@@ -823,13 +825,15 @@ function refTableOf(
   let held = false
   /**
    * Reads `name` out of one object, the tables it names collected: whether it may be `undefined` there, or
-   * `'unresolved'` where only a value that does not resolve may be (its fallback is read, the root is not planned)
+   * `'unresolved'` where only a value that does not resolve, or evidence that is held or lost, may make it so (its
+   * fallback is read, the root is not planned)
    */
   const unset = (bag: Alternative, name: string): boolean | 'unresolved' => {
     // the candidates: what is written, whatever the object has become (`tableStable` asks whether it is proven)
     const read = propertyRead(options, name)
     const found = discoverMember(bag, name, read, bags.budget)
-    if (classify(read, scope, access, found).kind === 'changed') held = true
+    const changed = classify(read, scope, access, found).kind === 'changed'
+    if (changed) held = true
     const state = { complete: found.complete }
     // an object discovery does not read into, or one it lost a value of, may name any table
     if (found.lost) unknown = true
@@ -852,7 +856,10 @@ function refTableOf(
       }
     }
     if (!state.complete) partial = true
-    return none
+    // what is held or lost may be `undefined` by the time the request is sent: the fallback is read beside the tables
+    // found (conf69 F5). Precision loss: the root is not planned for it (held evidence warns, lost evidence plans it as
+    // unknown options do)
+    return none === false && (changed || found.lost) ? 'unresolved' : none
   }
   for (const bag of bags.alternatives) {
     if (bag.absent || isUndefinedLiteral(bag.node, bag.scope)) root = true
@@ -913,21 +920,31 @@ function columnAt(condition: Node): Node | undefined {
  * to, `discoverElement`, conf67 F13), so that a column keeps what holds the containers it is read out of and their
  * uncertainty (`complete`). Every column a condition may name is a candidate. A column with no candidate that something
  * else holds is kept, with none (it warns). `lost` where a value written into the tree is dropped before any column of
- * it is located, `held` where something else holds a tree none is located in (conf67 F14): the use of the tree warns.
- * Precision loss: a column with no candidate otherwise, a spread and a part discovery does not see (a call, a
- * parameter) are skipped, as an `or(filters)` is no tree.
+ * it is located, `held` where something else holds a tree none is located in (conf67 F14), each kept for every part
+ * of it that locates none whatever a sibling locates (`cause`, conf69 F7): the use of the tree warns. The conditions a
+ * spread of the tree writes are read where discovery finds them. Precision loss: a column with no candidate otherwise,
+ * and a part discovery does not see (a call, a parameter, a spread of one) are skipped, as an `or(filters)` is no tree.
  */
 function treeColumns(
   tree: Node,
   scope: Scope,
   access: Access
-): { columns: TreeColumn[]; lost: boolean; held: boolean } {
+): {
+  columns: TreeColumn[]
+  lost: boolean
+  held: boolean
+  /** The first part held or lost evidence of which locates no column: where the tree warns (conf69 F7) */
+  cause?: { node: Node; scope: Scope }
+} {
   const top = discover(tree, scope)
   const columns: TreeColumn[] = []
   const seen = new Set<Node>()
   let lost = false
-  // the columns located in the parts of one container, which is whole when it and those it is read out of are
-  const visit = (parts: Discovery, outer: boolean): number => {
+  let held = false
+  let cause: { node: Node; scope: Scope } | undefined
+  // the columns located in the parts of one container `read`, which is whole when it and those it is read out of are;
+  // one that locates none keeps its own held or lost evidence, whatever a sibling locates (conf69 F7)
+  const visit = (parts: Discovery, outer: boolean, read: Node, at: Scope): number => {
     const whole = outer && parts.complete && !parts.lost
     let located = 0
     for (const alt of parts.alternatives) {
@@ -937,13 +954,24 @@ function treeColumns(
       seen.add(n)
       if (n.type === 'ArrayExpression') {
         for (const e of n.elements as (Node | null)[]) {
-          if (e && e.type !== 'SpreadElement') {
-            located += visit(discoverElement(alt, e, top.budget), whole)
-          }
+          if (!e) continue
+          // the conditions a spread writes are read where discovery finds them written (conf69 F7); a spread of a part
+          // discovery does not see is skipped, as before
+          located +=
+            e.type === 'SpreadElement'
+              ? visit(
+                  discover(e.argument as Node, alt.scope, undefined, top.budget),
+                  whole,
+                  e.argument as Node,
+                  alt.scope
+                )
+              : visit(discoverElement(alt, e, top.budget), whole, e, alt.scope)
         }
       } else if (n.type === 'ObjectExpression') {
-        for (const key of ['and', 'or', 'not'])
-          located += visit(discoverMember(alt, key, propertyRead(n, key), top.budget), whole)
+        for (const key of ['and', 'or', 'not']) {
+          const member = propertyRead(n, key)
+          located += visit(discoverMember(alt, key, member, top.budget), whole, member, alt.scope)
+        }
         const found = discoverMember(alt, 'column', propertyRead(n, 'column'), top.budget)
         // a substitution's loss is the column's (`StringsState.lost`)
         const state: StringsState = {
@@ -952,6 +980,8 @@ function treeColumns(
         }
         const parts: string[][] = []
         for (const a of found.alternatives) {
+          // the absence a spread found to write the column leaves is no column the strings miss (conf69 F2)
+          if (a.unproven) continue
           const strings = a.absent ? undefined : alternativeStrings(a, new Set(), state, top.budget)
           if (strings) parts.push(strings)
           else state.complete = false
@@ -959,11 +989,15 @@ function treeColumns(
         const values = union(parts) ?? []
         const held =
           classify(propertyRead(n, 'column'), alt.scope, access, found).kind === 'changed'
+        const written = columnAt(n)
         if (values.length === 0 && !held) {
-          if (state.lost) lost = true
+          // a column whose value is lost warns where it is written (conf69 F7, F12), not at the tree
+          if (state.lost) {
+            lost = true
+            cause ??= { node: written ?? n, scope: alt.scope }
+          }
           continue
         }
-        const written = columnAt(n)
         const at = written
           ? { node: written, scope: alt.scope }
           : (found.alternatives.find((a) => !a.absent) ?? { node: n, scope: alt.scope })
@@ -971,12 +1005,18 @@ function treeColumns(
         located++
       }
     }
-    if (parts.lost && located === 0) lost = true
+    if (located === 0) {
+      const changed =
+        parts.alternatives.some((a) => !a.absent) &&
+        classify(read, at, access, parts).kind === 'changed'
+      if (changed) held = true
+      if (parts.lost) lost = true
+      if (changed || parts.lost) cause ??= { node: read, scope: at }
+    }
     return located
   }
-  const located = visit(top, true)
-  const held = located === 0 && classify(tree, scope, access, top).kind === 'changed'
-  return { columns, lost, held }
+  visit(top, true, tree, scope)
+  return { columns, lost, held, ...(cause ? { cause } : {}) }
 }
 
 // ---------------------------------------------------------------- per-file scan
@@ -1266,10 +1306,11 @@ export class FileScanner {
     const unproven =
       written === undefined && provenString(property, scope, this.access, discovery) === undefined
     // a key that something else holds may name another export by the time the use runs. Precision loss: only where the
-    // member receives a builder method is that export taken to be a builder; read as a value, the value warns of itself
+    // member is consumed as a request (awaited, or the receiver of a builder or result method) is that export taken to
+    // be a builder; read as a value, the value warns of itself
     const held =
       discovery !== undefined &&
-      this.receivesBuilderMethod(member) &&
+      this.consumesBuilder(member) &&
       classify(property, scope, this.access, discovery).kind === 'changed'
     // a key the program writes a name into that discovery drops (`lost`), or one that something else holds, may name a
     // builder: it warns, never silently
@@ -2330,8 +2371,12 @@ export class FileScanner {
     if (REFERENCED_TABLE_METHOD_SET.has(name)) {
       const at = OPTIONS_ARG_INDEX[name as ReferencedTableMethod]
       const options = args[at]
-      if (spreadUpTo(args, at) || (options && !this.tableStable(options, scope))) return undefined
-      const ref = refTableOf(options, scope, this.access)
+      // the one discovery of the options, for their proof and their tables alike (conf69 F13)
+      const found = options && discover(options, scope)
+      if (spreadUpTo(args, at) || (options && !this.tableStable(options, scope, found))) {
+        return undefined
+      }
+      const ref = refTableOf(options, scope, this.access, found)
       if ('tables' in ref) {
         return {
           reason: `\`${name}\` with referencedTable changes the request, not the builder's type`,
@@ -2566,32 +2611,26 @@ export class FileScanner {
       if (spread) warn(spread, 'a spread may hold the referencedTable option or move it')
       else if (options && !this.refStable(read, scope)) {
         warn(options, differs('the referencedTable option'))
-      } else if (
-        name === 'order' &&
-        args[0] &&
-        'tables' in ref &&
-        ref.tables.length > 0 &&
-        classify(args[0], scope, this.access, operand?.found).kind === 'changed'
-      ) {
-        // the consumer keeps the embedded row only if the order entry for this column removes none (`OrderFacts`): the
-        // column it is planned for is the one written, which the object that something else holds may have changed
-        this.warn(
-          args[0],
-          by,
-          'the column of `order` may differ from what is written: it is read out of an object that something else holds, and the consumer keeps the embedded rows on it'
-        )
-      } else if (
+      }
+      // the column of an order is a cause of its own beside its options: each warns where it is written (conf69 F12)
+      if (
         name === 'order' &&
         args[0] &&
         args[0].type !== 'SpreadElement' &&
         classify(args[0], scope, this.access, operand?.found).kind === 'changed'
       ) {
-        // a root order is no filter, but the consumer looks up the entry of the column it sees (`channels(id)` is an embed's
-        // column): the one planned is the one written, which the object that something else holds may have changed
+        // the consumer keeps the embedded row only if the order entry for this column removes none (`OrderFacts`); a root
+        // order is no filter, but the consumer looks up the entry of the column it sees (`channels(id)` is an embed's
+        // column): the column it is planned for is the one written, which the object that something else holds may have
+        // changed
         this.warn(
           args[0],
           by,
-          'the column of `order` may differ from what is written: it is read out of an object that something else holds, and the consumer looks up the order entry of the column it sees'
+          `the column of \`order\` may differ from what is written: it is read out of an object that something else holds, and the consumer ${
+            'tables' in ref && ref.tables.length > 0
+              ? 'keeps the embedded rows on it'
+              : 'looks up the order entry of the column it sees'
+          }`
         )
       }
     }
@@ -3153,17 +3192,21 @@ export class FileScanner {
   }
 
   /** A `.from()` / `.rpc()` whose result is used as something other than a builder (`.from(x).pipe(...)`) is not one. */
-  /** Whether `node` is the receiver of a builder method (`qs[key].select(...)`), through what is transparent */
-  private receivesBuilderMethod(node: Node): boolean {
+  /**
+   * Whether `node` is consumed as a request, through what is transparent: awaited (`await qs[key]`), or the receiver of
+   * a builder or result method (`qs[key].select(...)`, `qs[key].then(...)`), conf69 F6
+   */
+  private consumesBuilder(node: Node): boolean {
     let child = node
     let parent = this.parents.get(child)
     while (parent && TRANSPARENT.has(parent.type)) {
       child = parent
       parent = this.parents.get(child)
     }
+    if (parent?.type === 'AwaitExpression') return true
     if (parent?.type !== 'MemberExpression' || parent.object !== child) return false
     const used = memberName(parent)
-    return used !== undefined && BUILDER_METHODS.has(used)
+    return used !== undefined && (BUILDER_METHODS.has(used) || RESULT_METHODS.has(used))
   }
 
   private isBuilderUse(call: Node): boolean {
@@ -3444,7 +3487,7 @@ export class FileScanner {
       }
       if (tree.lost || tree.held) {
         this.warn(
-          args[0],
+          tree.cause?.scope.file === this.fileName ? tree.cause.node : args[0],
           recv.request,
           `the tree may hold a condition the scanner does not see: ${tree.lost ? 'a value written into it is lost' : 'it is read out of something else that holds it'}, and the columns it finds are planned`,
           effect

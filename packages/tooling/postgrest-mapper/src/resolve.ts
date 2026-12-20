@@ -96,6 +96,12 @@ export interface Alternative {
    * Precision loss: the property stays a maybe-write, and what an absence of it would select is planned beside it.
    */
   unproven?: true
+  /**
+   * A value written before a spread found to write the property in every alternative, a write that is no proof
+   * (`construct`): it is kept beside what the spread writes, no value the program is shown to select (`exported`,
+   * conf69 F9). Precision loss: one written before a computed key that names the property is not marked.
+   */
+  kept?: true
 }
 
 /**
@@ -852,6 +858,7 @@ interface State {
   defaults: number[]
   /** In the discovery of a spread (`construct`), the depth where the property the spread may write is read */
   optional?: number
+  kept?: true
 }
 
 /** One run of the engine: a discovery, and, for a spread (`construct`), whether it may not write the property. */
@@ -896,6 +903,7 @@ function signature(s: State): string {
     s.member,
     s.defaults.join(','),
     s.optional ?? '',
+    s.kept ? 1 : 0,
   ].join('|')
 }
 
@@ -1058,6 +1066,7 @@ function alternative(s: State, absent?: true): Alternative {
     bound: s.segment,
     containers: s.containers,
     ...(absent ? { absent } : {}),
+    ...(s.kept ? { kept: s.kept } : {}),
   }
 }
 
@@ -1191,6 +1200,7 @@ function select(s: State, active: Set<Binding>, budget: Budget, depth: number, o
   const property = member.property as Node
   const key = staticKey(member)
   let keys = s.keys
+  let kept: Kept | undefined
   let read: Pick<Select, 'names' | 'index' | 'loop'>
   if (member.loop && namespace === undefined) read = { loop: true }
   else if (key !== undefined) read = { names: [key] }
@@ -1215,9 +1225,14 @@ function select(s: State, active: Set<Binding>, budget: Budget, depth: number, o
       gap(out, namespace === undefined ? 'key' : 'unsupported', member, s.scope, { key: k })
     if (namespace !== undefined && found.values.length === 0) return opaque(s, out)
     read = { names: found.values, ...(found.complete ? {} : { partial: true as const }) }
+    if (namespace !== undefined && keyFound.alternatives.some((a) => a.kept)) {
+      const shown = { ...keyFound, alternatives: keyFound.alternatives.filter((a) => !a.kept) }
+      const selected = stringsOf(shown, path).values
+      kept = { key: k, names: found.values.filter((v) => !selected.includes(v)) }
+    }
   }
   if (namespace !== undefined)
-    return exported({ ...s, keys }, namespace, read.names ?? [], active, budget, depth, out)
+    return exported({ ...s, keys }, namespace, read.names ?? [], active, budget, depth, out, kept)
   const sel: Select = { ...read, member, scope: s.scope, segment: s.segment }
   return [
     {
@@ -1231,7 +1246,16 @@ function select(s: State, active: Set<Binding>, budget: Budget, depth: number, o
   ]
 }
 
-/** The exports `ns.name` may read, each a binding expanded as a name's is (`expand`). */
+/** The names a namespace key holds only as values kept before a spread (`Alternative.kept`), and the key. */
+interface Kept {
+  key: Key
+  names: string[]
+}
+
+/**
+ * The exports `ns.name` may read, each a binding expanded as a name's is (`expand`). A name no export is selects what does
+ * not resolve, unless the key holds it only as a kept value (`kept`): that is a loss at the key (conf69 F9).
+ */
 function exported(
   s: State,
   namespace: string,
@@ -1239,13 +1263,15 @@ function exported(
   active: Set<Binding>,
   budget: Budget,
   depth: number,
-  out: Run
+  out: Run,
+  kept?: Kept
 ): State[] {
   const next: State[] = []
   for (const name of names) {
     const b = s.scope.host?.exportOf(namespace, name)
     if (!b || active.has(b) || s.followed.includes(b)) {
-      gap(out, 'unsupported', s.node, s.scope, b ? { binding: b } : {})
+      const lost = !b && kept?.names.includes(name) ? { key: kept.key } : {}
+      gap(out, 'unsupported', s.node, s.scope, b ? { binding: b } : lost)
       continue
     }
     const values = expand(s, b, active, budget, depth, out)
@@ -1454,6 +1480,13 @@ function construct(
     // write it: what survives them depends on what they hold, conditions and holders of it (`held` reads a held one)
     let passed: Key[] = []
     let passedHolders: Binding[] = []
+    const keep = (): void => {
+      writes = writes.map((w) => ({
+        ...w,
+        states: w.states.map((x) => ({ ...x, kept: true as const })),
+        alternatives: w.alternatives.map((a) => ({ ...a, kept: true as const })),
+      }))
+    }
     const write = (w: Write, definite: boolean): void => {
       if (definite) {
         writes = [w]
@@ -1491,6 +1524,9 @@ function construct(
           const proven =
             argument.type === 'ObjectExpression' &&
             typeof provenProperty(argument, s.scope, name) === 'object'
+          const everywhere = !missing && !sub.opaque && sub.complete
+          // what is written before a spread found to write the property wherever it is read is kept (no proof)
+          if (everywhere && !proven) keep()
           write(
             {
               states: [],
@@ -1498,7 +1534,7 @@ function construct(
               provenance: sub.provenance,
               gaps: sub.gaps,
             },
-            proven && !missing && !sub.opaque && sub.complete
+            proven && everywhere
           )
           if (!sub.opaque && sub.missing.every((a) => a.unproven)) unproven = true
         } else {
@@ -1644,8 +1680,9 @@ export interface Sent {
   unstable?: Node
   /**
    * Whether anything is sent, whatever the keys are named (`{ [f()]: v }`, or a computed key that is no proven string and
-   * so names each candidate as a maybe-key): what every property is written to send (`presence`) says it. Absent where
-   * the keys are not known otherwise.
+   * so names each candidate as a maybe-key): what every property of an alternative is written to send (`presence`) says
+   * it for that alternative, and it is sure or none only where every alternative is (an empty object sends nothing).
+   * Absent where the keys are not known otherwise.
    */
   sends?: 'none' | 'maybe' | 'sure'
   /**
@@ -1836,12 +1873,15 @@ export function argumentKeys(
   let spread = false
   let unnamed = false
   let guessed: Node | undefined
-  const every: Presence[] = []
   // an alternative that is no object literal (a parameter, `undefined`) establishes no key: what it sends is not known
   const sets: Map<string, Presence>[] = found.alternatives
     .filter((a) => a.absent || a.node.type !== 'ObjectExpression')
     .map(() => new Map())
+  // whether each alternative sends anything, established for each before they are combined (conf69 F3: an empty object
+  // sends nothing); one that is no object literal may send anything or nothing
+  const sending: NonNullable<Sent['sends']>[] = sets.map(() => 'maybe')
   for (const object of objects) {
+    const every: Presence[] = []
     // what the grammar does not read (`eligible`: an accessor, a method, a prototype setter, a binding that is annotated or
     // read again, a key that is not proven selected) grades every key as a maybe-key: held evidence is a warning, never
     // a stronger lower bound
@@ -1932,6 +1972,13 @@ export function argumentKeys(
         sent.set(k, before === state ? state : 'maybe')
       }
     }
+    sending.push(
+      every.every((v) => v === 'absent')
+        ? 'none'
+        : every.every((v) => v === 'sure')
+          ? 'sure'
+          : 'maybe'
+    )
   }
   // the object with a spread is unstable as a whole, as one with keys that cannot be named is
   if (spread) unstable = node
@@ -1939,9 +1986,9 @@ export function argumentKeys(
   const keys = [
     ...new Set(sets.flatMap((sent) => [...sent].filter(([, v]) => v !== 'absent').map(([k]) => k))),
   ]
-  const sends = every.every((v) => v === 'absent')
+  const sends = sending.every((v) => v === 'none')
     ? 'none'
-    : every.every((v) => v === 'sure')
+    : sending.every((v) => v === 'sure')
       ? 'sure'
       : 'maybe'
   if (unnamed && keys.length === 0) {
