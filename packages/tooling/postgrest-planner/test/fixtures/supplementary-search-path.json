@@ -7,6 +7,11 @@
         },
         {
             "method": "f",
+            "source": "boolean",
+            "target": "extensions.citext"
+        },
+        {
+            "method": "f",
             "source": "bytea",
             "target": "extensions.geography"
         },
@@ -14,6 +19,16 @@
             "method": "f",
             "source": "bytea",
             "target": "extensions.geometry"
+        },
+        {
+            "method": "f",
+            "source": "character",
+            "target": "extensions.citext"
+        },
+        {
+            "method": "b",
+            "source": "character varying",
+            "target": "extensions.citext"
         },
         {
             "method": "f",
@@ -39,6 +54,21 @@
             "method": "f",
             "source": "extensions.box3d",
             "target": "extensions.geometry"
+        },
+        {
+            "method": "b",
+            "source": "extensions.citext",
+            "target": "character"
+        },
+        {
+            "method": "b",
+            "source": "extensions.citext",
+            "target": "character varying"
+        },
+        {
+            "method": "b",
+            "source": "extensions.citext",
+            "target": "text"
         },
         {
             "method": "f",
@@ -117,6 +147,11 @@
         },
         {
             "method": "f",
+            "source": "inet",
+            "target": "extensions.citext"
+        },
+        {
+            "method": "f",
             "source": "path",
             "target": "extensions.geometry"
         },
@@ -172,8 +207,28 @@
         },
         {
             "method": "f",
+            "source": "s81_private.span",
+            "target": "s81_private.span_multirange"
+        },
+        {
+            "method": "f",
+            "source": "s81_private.tagged",
+            "target": "text"
+        },
+        {
+            "method": "b",
+            "source": "text",
+            "target": "extensions.citext"
+        },
+        {
+            "method": "f",
             "source": "text",
             "target": "extensions.geometry"
+        },
+        {
+            "method": "i",
+            "source": "text",
+            "target": "public.s82_wrap"
         }
     ],
     "types": [
@@ -285,6 +340,13 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_citext",
+            "schema": "extensions",
+            "element": "extensions.citext"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_geography",
             "schema": "extensions",
             "element": "extensions.geography"
@@ -384,6 +446,13 @@
             "base": null,
             "kind": "b",
             "name": "box3d",
+            "schema": "extensions",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "citext",
             "schema": "extensions",
             "element": null
         },
@@ -946,6 +1015,41 @@
             "name": "_return_only_amount",
             "schema": "public",
             "element": "public.return_only_amount"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s104_user_row",
+            "schema": "public",
+            "element": "public.s104_user_row"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s105_dotted",
+            "schema": "public",
+            "element": "public.s105_dotted"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s105_ref",
+            "schema": "public",
+            "element": "public.s105_ref"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s109_dotted",
+            "schema": "public",
+            "element": "public.s109_dotted"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s109_ref",
+            "schema": "public",
+            "element": "public.s109_ref"
         },
         {
             "base": null,
@@ -2784,6 +2888,440 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s80_distinct_builtin_view",
+            "schema": "public",
+            "element": "public.s80_distinct_builtin_view"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s80_distinct_view",
+            "schema": "public",
+            "element": "public.s80_distinct_view"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s81_boxes",
+            "schema": "public",
+            "element": "public.s81_boxes"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s81_pair",
+            "schema": "public",
+            "element": "public.s81_pair"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s81_span",
+            "schema": "public",
+            "element": "public.s81_span"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s81_tagged",
+            "schema": "public",
+            "element": "public.s81_tagged"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s82_distinct_int_view",
+            "schema": "public",
+            "element": "public.s82_distinct_int_view"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s82_distinct_text_view",
+            "schema": "public",
+            "element": "public.s82_distinct_text_view"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s82_hidden_ids",
+            "schema": "public",
+            "element": "public.s82_hidden_ids"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s82_plain_wrap",
+            "schema": "public",
+            "element": "public.s82_plain_wrap"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s82_wrap",
+            "schema": "public",
+            "element": "public.s82_wrap"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s83_amounts",
+            "schema": "public",
+            "element": "public.s83_amounts"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s83_amt",
+            "schema": "public",
+            "element": "public.s83_amt"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s83_money",
+            "schema": "public",
+            "element": "public.s83_money"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s83_no_rows",
+            "schema": "public",
+            "element": "public.s83_no_rows"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s83_one_row",
+            "schema": "public",
+            "element": "public.s83_one_row"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s84_dur",
+            "schema": "public",
+            "element": "public.s84_dur"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s84_durations",
+            "schema": "public",
+            "element": "public.s84_durations"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s85_day_row",
+            "schema": "public",
+            "element": "public.s85_day_row"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s85_empty_view",
+            "schema": "public",
+            "element": "public.s85_empty_view"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s85_plain_row",
+            "schema": "public",
+            "element": "public.s85_plain_row"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s85_spans",
+            "schema": "public",
+            "element": "public.s85_spans"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s86_day_spans",
+            "schema": "public",
+            "element": "public.s86_day_spans"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s87_empty_mv",
+            "schema": "public",
+            "element": "public.s87_empty_mv"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s87_pair",
+            "schema": "public",
+            "element": "public.s87_pair"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s90_box",
+            "schema": "public",
+            "element": "public.s90_box"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s90_literal_view",
+            "schema": "public",
+            "element": "public.s90_literal_view"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s90_missed_view",
+            "schema": "public",
+            "element": "public.s90_missed_view"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s90_pair",
+            "schema": "public",
+            "element": "public.s90_pair"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s90_required",
+            "schema": "public",
+            "element": "public.s90_required"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s90_solo",
+            "schema": "public",
+            "element": "public.s90_solo"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s91_never",
+            "schema": "public",
+            "element": "public.s91_never"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s91_only_null",
+            "schema": "public",
+            "element": "public.s91_only_null"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s94_char_parent",
+            "schema": "public",
+            "element": "public.s94_char_parent"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s94_same_child",
+            "schema": "public",
+            "element": "public.s94_same_child"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s94_same_parent",
+            "schema": "public",
+            "element": "public.s94_same_parent"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s94_text_child",
+            "schema": "public",
+            "element": "public.s94_text_child"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s95_ci_child",
+            "schema": "public",
+            "element": "public.s95_ci_child"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s95_ci_parent",
+            "schema": "public",
+            "element": "public.s95_ci_parent"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s95_same_child",
+            "schema": "public",
+            "element": "public.s95_same_child"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s95_same_parent",
+            "schema": "public",
+            "element": "public.s95_same_parent"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_big_child",
+            "schema": "public",
+            "element": "public.s96_big_child"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_big_child_view",
+            "schema": "public",
+            "element": "public.s96_big_child_view"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_big_parent",
+            "schema": "public",
+            "element": "public.s96_big_parent"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_nest_child",
+            "schema": "public",
+            "element": "public.s96_nest_child"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_nest_root",
+            "schema": "public",
+            "element": "public.s96_nest_root"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_ops_child",
+            "schema": "public",
+            "element": "public.s96_ops_child"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_ops_other",
+            "schema": "public",
+            "element": "public.s96_ops_other"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_ops_parent",
+            "schema": "public",
+            "element": "public.s96_ops_parent"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_same_child_renamed",
+            "schema": "public",
+            "element": "public.s96_same_child_renamed"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_text_child_renamed",
+            "schema": "public",
+            "element": "public.s96_text_child_renamed"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_text_child_view",
+            "schema": "public",
+            "element": "public.s96_text_child_view"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_vc_child",
+            "schema": "public",
+            "element": "public.s96_vc_child"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_vc_other",
+            "schema": "public",
+            "element": "public.s96_vc_other"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s96_vc_parent",
+            "schema": "public",
+            "element": "public.s96_vc_parent"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s97_big_child",
+            "schema": "public",
+            "element": "public.s97_big_child"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s97_big_parent",
+            "schema": "public",
+            "element": "public.s97_big_parent"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s97_small_child",
+            "schema": "public",
+            "element": "public.s97_small_child"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s97_small_parent",
+            "schema": "public",
+            "element": "public.s97_small_parent"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s98_nest_view",
+            "schema": "public",
+            "element": "public.s98_nest_view"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s99_inh_child",
+            "schema": "public",
+            "element": "public.s99_inh_child"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s99_inh_parent",
+            "schema": "public",
+            "element": "public.s99_inh_parent"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -3373,6 +3911,41 @@
             "base": "integer",
             "kind": "d",
             "name": "return_only_amount",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.users",
+            "kind": "d",
+            "name": "s104_user_row",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s105_dotted",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s105_ref",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s109_dotted",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s109_ref",
             "schema": "public",
             "element": null
         },
@@ -5213,6 +5786,440 @@
         {
             "base": null,
             "kind": "c",
+            "name": "s80_distinct_builtin_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s80_distinct_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s81_boxes",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "s81_private.pair",
+            "kind": "d",
+            "name": "s81_pair",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "s81_private.span",
+            "kind": "d",
+            "name": "s81_span",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "s81_private.tagged",
+            "kind": "d",
+            "name": "s81_tagged",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s82_distinct_int_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s82_distinct_text_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s82_hidden_ids",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s82_plain_wrap",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s82_wrap",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s83_amounts",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "numeric(10,-2)",
+            "kind": "d",
+            "name": "s83_amt",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s83_money",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s83_no_rows",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s83_one_row",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "interval day to second",
+            "kind": "d",
+            "name": "s84_dur",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s84_durations",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s85_day_row",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s85_empty_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s85_plain_row",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s85_spans",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s86_day_spans",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s87_empty_mv",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s87_pair",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s90_box",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s90_literal_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s90_missed_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s90_pair",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "text",
+            "kind": "d",
+            "name": "s90_required",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s90_solo",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "integer",
+            "kind": "d",
+            "name": "s91_never",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "integer",
+            "kind": "d",
+            "name": "s91_only_null",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s94_char_parent",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s94_same_child",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s94_same_parent",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s94_text_child",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s95_ci_child",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s95_ci_parent",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s95_same_child",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s95_same_parent",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_big_child",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_big_child_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_big_parent",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_nest_child",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_nest_root",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_ops_child",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_ops_other",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_ops_parent",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_same_child_renamed",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_text_child_renamed",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_text_child_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_vc_child",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_vc_other",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s96_vc_parent",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s97_big_child",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s97_big_parent",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s97_small_child",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s97_small_parent",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s98_nest_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s99_inh_child",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s99_inh_parent",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
             "name": "shops",
             "schema": "public",
             "element": null
@@ -5715,6 +6722,21 @@
             "returns": {
                 "kind": "composite",
                 "type": "public.messages",
+                "setof": true
+            },
+            "argTypes": [
+                "public.users"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "columns",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
                 "setof": true
             },
             "argTypes": [
@@ -7496,6 +8518,611 @@
                 "setof": false
             },
             "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s100_insert_detail",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.channel_details",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
+            "name": "s100_reload_detail",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.channel_details",
+                "setof": true
+            },
+            "argTypes": [
+                "public.channel_details"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
+            "name": "s100_stable_detail",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.channel_details",
+                "setof": true
+            },
+            "argTypes": [
+                "public.channel_details"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s101_empty_values",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+                "public.users[]"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s101_poly_values",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+                "anyelement"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s101_single_channel",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.channels",
+                "setof": false
+            },
+            "argTypes": [
+                "public.channel_details"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s103_delete_detail",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.channel_details",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
+            "name": "s104_empty_values",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+                "public.s104_user_row"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s106_pick",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.users",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s106_pick",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.users",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s107_jsons",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "jsonb",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s107_user_arrays",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.users[]",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s112_search",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.users",
+                "setof": true
+            },
+            "argTypes": [
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s112_search",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.users",
+                "setof": true
+            },
+            "argTypes": [
+                "text"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s114_both",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s114_both",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+                "text"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s114_search",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.users",
+                "setof": true
+            },
+            "argTypes": [
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer"
+            ],
+            "defaults": 7,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s114_search",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.users",
+                "setof": true
+            },
+            "argTypes": [
+                "text"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s114_variadic",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer[]"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s115_mixed",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "text"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s115_mixed",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s115_nested",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "jsonb",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s115_null_arrays",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer[]",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s116_body",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "jsonb"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s116_body",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+                "text"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s119_amb",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer"
+            ],
+            "defaults": 8,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s119_amb",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "text"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s119_amb",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "text",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s119_wide",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer"
+            ],
+            "defaults": 9,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s119_wide",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "jsonb"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s120_msgs",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.messages",
+                "setof": true
+            },
+            "argTypes": [
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer"
+            ],
+            "defaults": 8,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s120_msgs",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.messages",
+                "setof": true
+            },
+            "argTypes": [
+                "text"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s120_msgs",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.messages",
+                "setof": true
+            },
+            "argTypes": [
+                "text",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s120_shadow",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.messages",
+                "setof": true
+            },
+            "argTypes": [
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer",
+                "integer[]"
+            ],
+            "defaults": 9,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s120_shadow",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.messages",
+                "setof": true
+            },
+            "argTypes": [
+                "text",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text[]"
+            ],
+            "defaults": 9,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s120_shadow",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.messages",
+                "setof": true
+            },
+            "argTypes": [
+                "bigint",
+                "bigint"
             ],
             "defaults": 0,
             "outColumns": null,
@@ -16876,6 +18503,4212 @@
             "volatility": "s"
         },
         {
+            "name": "s77_distinct_builtin_union",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s77_distinct_enum",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "boolean",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "differs",
+                    "type": "boolean"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s77_distinct_union",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s77_fetch_union",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s77_limited_null_first",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s77_limited_outer_join",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s77_limited_union",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s77_limited_values",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s77_offset_union",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s77_ordered_union",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s78_collide",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "column1",
+                    "type": "integer"
+                },
+                {
+                    "name": "column1",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s78_collide_late_null",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "column1",
+                    "type": "integer"
+                },
+                {
+                    "name": "column1",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s78_collide_single",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "column1",
+                    "type": "integer"
+                },
+                {
+                    "name": "column1",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s78_exposed_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.vo_orgs",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s78_named",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "a",
+                    "type": "integer"
+                },
+                {
+                    "name": "b",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s78_org_private_projects",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "view_origin_private.projects",
+                "setof": true
+            },
+            "argTypes": [
+                "public.vo_orgs"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s78_private_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "view_origin_private.projects",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s78_unnamed_second",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "a",
+                    "type": "integer"
+                },
+                {
+                    "name": "column2",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s80_distinct_builtin_view_union",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s80_distinct_view_union",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s80_limited_arm",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s80_limited_arm_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s80_limited_except",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "x",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s80_partition_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.inh_part_projects_low",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s80_partitioned_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.inh_part_projects",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s80_unlimited_except",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "x",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s82_collide_equal",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "column1",
+                    "type": "text"
+                },
+                {
+                    "name": "column1",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s82_collide_equal_late_null",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "column1",
+                    "type": "text"
+                },
+                {
+                    "name": "column1",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s82_distinct_int_view_union",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s82_distinct_text_view_union",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s82_hidden_count",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "n",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s82_hidden_count_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "n",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s82_limited_cte",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s82_limited_subquery",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s82_plain_wrapped",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s82_plain_wrap",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s82_unlimited_subquery",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s82_wrapped_row",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s82_wrap",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s82_wrapped_text",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s82_wrap",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s83_amount_count",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s83_limited_input",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s83_limited_view",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s83_money_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s83_money",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s83_null_box",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s82_plain_wrap",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s83_unlimited_input",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s83_unlimited_view",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s84_case_true",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s82_plain_wrap",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s84_duration_count",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s84_empty_union",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s84_intersect_limited",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s84_intersect_unlimited",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s84_null_limit0",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s82_plain_wrap",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s84_union_survivor",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s84_unlimited_union",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s85_cte_unread",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s85_cte_unread_survivor",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s85_day_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s85_day_row",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s85_dur_text",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s85_plain_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s85_plain_row",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s85_view_unread",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s85_whole_case_true",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s74_r9",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s85_whole_null",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s74_r9",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s85_whole_null_limit0",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s74_r9",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s86_day_span_text",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s86_series_empty",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s86_union_lost",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                },
+                {
+                    "name": "duration",
+                    "type": "interval"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s86_values_lost",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                },
+                {
+                    "name": "duration",
+                    "type": "interval"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s86_values_lost_text",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                },
+                {
+                    "name": "duration",
+                    "type": "interval"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s86_view_hidden",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s86_view_hidden_survivor",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s86_whole_case_values",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s74_r9",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s86_whole_null",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s74_r9",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s86_whole_where_false",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s74_r9",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s87_alias_width",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_case_const_scalar",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s87_case_const_table",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_case_const_text",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_case_data_scalar",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s87_case_data_table",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_composite_first",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s87_pair",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s87_composite_null",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s87_pair",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s87_empty_survivor",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_filter_interval",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_filter_interval_direct",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_filter_interval_none",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_filter_other_side",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_intersect_empty",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_intersect_same_tuple",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                },
+                {
+                    "name": "n",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_intersect_tuples",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                },
+                {
+                    "name": "n",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_matview",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_ordered_scalar",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s87_scalar_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s87_star_composite",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_tablesample",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_target_srf",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_union_both_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_union_partial_row",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_union_partial_row_func",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_using_filter",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_using_preserved",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_values_partial_row",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_values_star_composite",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_values_star_relation",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s87_where_false",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_case_count_scalar",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s88_case_count_table",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_case_key_table",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_case_tag_table",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_cte_cycle",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_cte_plain",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_cte_search",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_distinct_on",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_distinct_on_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_distinct_plain",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_except_keeps",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_except_same",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_except_top",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "n",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_filter_is_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_filter_join_not_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_filter_keeps",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_filter_not_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_filter_not_null_keeps",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_filter_or",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_filter_probe",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_intersect_columns",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_join_count",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_join_lateral",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_join_limit",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_join_on_data",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_join_table",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_name_alias",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_name_cast_chain",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_name_single_cast",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_srf_column",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_srf_column_keeps",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_srf_constant",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_union_fallback_table",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_union_like_join",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s88_union_one_column",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s89_cte_backward",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s89_cte_forward",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s89_cte_plain",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s89_star_sublink",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s89_star_sublink_alias",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_boxes",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s90_box",
+                "setof": true
+            },
+            "argTypes": [
+                "public.s74_owner"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_boxes_missed",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s90_box",
+                "setof": true
+            },
+            "argTypes": [
+                "public.s74_owner"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_conversion_barrier",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "t",
+                    "type": "time without time zone"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_cte_instances",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "xid",
+                    "type": "integer"
+                },
+                {
+                    "name": "yid",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_cte_limited",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_cte_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_derived_filtered",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_derived_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_domain_cast",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.s90_required",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "public.s90_required"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_inherited_join",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_lateral_recovered",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "maybe",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_lateral_unfiltered",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "maybe",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_missed_set",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_no_boxes",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s90_box",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_null_box",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s90_box",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_null_box_table",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_null_boxes",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s90_box",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_null_pair",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s90_pair",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_null_pair_table",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "a",
+                    "type": "integer"
+                },
+                {
+                    "name": "b",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_null_pairs",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s90_pair",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_null_solos",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s90_solo",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_ordered_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_pair_one_row",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s90_pair",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_pair_ordered",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s90_pair",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_scalar_one_row",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_scalar_ordered",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_scalar_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_set_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s90_union_literals",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s90_values_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s91_array_arg",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer[]"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s91_box_arg",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s90_box",
+                "setof": true
+            },
+            "argTypes": [
+                "public.s90_box"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s91_domain_array_arg",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "public.s91_only_null[]"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s91_int_arg",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s91_json_alias",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s91_json_name",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s91_lateral_alias",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s91_lateral_shadow",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s91_never_scalar",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s91_never"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s91_no_args",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s91_pair_arg",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "public.s90_pair"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s91_scalar_arg",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "text"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s91_strict_boxes",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s90_box",
+                "setof": true
+            },
+            "argTypes": [
+                "public.s91_only_null"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s91_strict_set",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "public.s91_only_null"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s91_strict_table",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "public.s91_only_null"
+            ],
+            "defaults": 1,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s92_call_shadow",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s92_empty_keys",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "record"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s92_exists_column",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "boolean",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "boolean"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s92_exists_shadow",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "boolean",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "boolean"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s92_gts",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "gtsvector"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s92_gts_array",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "gtsvector[]"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s92_json_star_alias",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s92_ovl",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s92_ovl",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer",
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s92_ovl_t",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s92_ovl_t",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer",
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s92_single",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s92_star_alias_shadow",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s92_using_alias",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s92_using_plain",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s92_wrap",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "record"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s93_cte_outer",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s93_expression_name",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s93_json_table_name",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s93_mix",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s93_outer_qualifier",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s93_probe",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "boolean",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "boolean"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s93_reach",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s93_reach",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "text"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s93_sole",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s93_xmltable_name",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s94_cte_char_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s94_cte_s73_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s94_direct_char_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s94_same_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s95_ci_direct_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s95_ci_except_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s95_except_s73_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s95_except_same_children",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s95_same_child",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s95_except_same_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s95_except_text_children",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s94_text_child",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s96_big_children",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s96_big_child",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s96_big_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s96_ops_except_children",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s96_ops_child",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s96_ops_except_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s96_vc_except_children",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s96_vc_child",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s96_vc_except_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s97_small_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s98_nest_children",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s96_nest_child",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s99_channel_marker",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.channels",
+                "setof": true
+            },
+            "argTypes": [
+                "public.channels"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s99_detail_channel",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.channels",
+                "setof": true
+            },
+            "argTypes": [
+                "public.channel_details"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -18087,6 +23920,70 @@
                 {
                     "name": "status",
                     "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s105_dotted",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "s105_ref.id",
+                    "attnum": 2
+                },
+                {
+                    "name": "ref_id",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s105_ref",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s109_dotted",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "s109_ref.id",
+                    "attnum": 2
+                },
+                {
+                    "name": "s109_colⒶ",
+                    "attnum": 3
+                },
+                {
+                    "name": "ref_id",
+                    "attnum": 4
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s109_ref",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
                 }
             ]
         },
@@ -21671,6 +27568,592 @@
             ]
         },
         {
+            "kind": "v",
+            "name": "s80_distinct_builtin_view",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "b",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s80_distinct_view",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "b",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s81_boxes",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "span",
+                    "attnum": 2
+                },
+                {
+                    "name": "pair",
+                    "attnum": 3
+                },
+                {
+                    "name": "tagged",
+                    "attnum": 4
+                },
+                {
+                    "name": "raw",
+                    "attnum": 5
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s82_distinct_int_view",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "b",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s82_distinct_text_view",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "b",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s82_hidden_ids",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s83_amounts",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "amount",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s83_no_rows",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "v",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s83_one_row",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "v",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s84_durations",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "duration",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s85_empty_view",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "generate_series",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s85_spans",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "d",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s86_day_spans",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "d",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "m",
+            "name": "s87_empty_mv",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "n",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s90_box",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s90_literal_view",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s90_missed_view",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s94_char_parent",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s94_same_child",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "parent_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s94_same_parent",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s94_text_child",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "parent_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s95_ci_child",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "parent_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s95_ci_parent",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s95_same_child",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "parent_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s95_same_parent",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s96_big_child",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "parent_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s96_big_child_view",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "parent_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s96_big_parent",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s96_nest_child",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "root_id",
+                    "attnum": 1
+                },
+                {
+                    "name": "parent_id",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s96_nest_root",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s96_ops_child",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "parent_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s96_ops_other",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "parent_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s96_ops_parent",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s96_same_child_renamed",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "pid",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s96_text_child_renamed",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "pid",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s96_text_child_view",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "parent_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s96_vc_child",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "parent_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s96_vc_other",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "parent_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s96_vc_parent",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s97_big_child",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "parent_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s97_big_parent",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s97_small_child",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "parent_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s97_small_parent",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s98_nest_view",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "root_id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s99_inh_child",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s99_inh_parent",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
             "kind": "r",
             "name": "shops",
             "schema": "public",
@@ -22098,6 +28581,22 @@
                 "public.users"
             ],
             "defaults": 0
+        },
+        {
+            "name": "max",
+            "schema": "extensions",
+            "argTypes": [
+                "extensions.citext"
+            ],
+            "defaults": 0
+        },
+        {
+            "name": "min",
+            "schema": "extensions",
+            "argTypes": [
+                "extensions.citext"
+            ],
+            "defaults": 0
         }
     ],
     "composites": [
@@ -22151,6 +28650,114 @@
                     "name": "s72_near",
                     "type": "text",
                     "attnum": 3
+                }
+            ]
+        },
+        {
+            "name": "s82_plain_wrap",
+            "schema": "public",
+            "attributes": [
+                {
+                    "name": "k",
+                    "type": "text",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "name": "s82_wrap",
+            "schema": "public",
+            "attributes": [
+                {
+                    "name": "k",
+                    "type": "text",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "name": "s83_money",
+            "schema": "public",
+            "attributes": [
+                {
+                    "name": "amount",
+                    "type": "numeric(10,-2)",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "name": "s85_day_row",
+            "schema": "public",
+            "attributes": [
+                {
+                    "name": "id",
+                    "type": "integer",
+                    "attnum": 1
+                },
+                {
+                    "name": "d",
+                    "type": "interval day",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "name": "s85_plain_row",
+            "schema": "public",
+            "attributes": [
+                {
+                    "name": "id",
+                    "type": "integer",
+                    "attnum": 1
+                },
+                {
+                    "name": "d",
+                    "type": "interval",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "name": "s87_pair",
+            "schema": "public",
+            "attributes": [
+                {
+                    "name": "v",
+                    "type": "text",
+                    "attnum": 1
+                },
+                {
+                    "name": "n",
+                    "type": "integer",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "name": "s90_pair",
+            "schema": "public",
+            "attributes": [
+                {
+                    "name": "a",
+                    "type": "integer",
+                    "attnum": 1
+                },
+                {
+                    "name": "b",
+                    "type": "text",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "name": "s90_solo",
+            "schema": "public",
+            "attributes": [
+                {
+                    "name": "a",
+                    "type": "integer",
+                    "attnum": 1
                 }
             ]
         }
@@ -22290,6 +28897,20 @@
             "constraint": "product_categories_product_id_fkey"
         },
         {
+            "table": "s105_dotted",
+            "schema": "public",
+            "validated": true,
+            "comparable": true,
+            "constraint": "s105_dotted_ref_id_fkey"
+        },
+        {
+            "table": "s109_dotted",
+            "schema": "public",
+            "validated": true,
+            "comparable": true,
+            "constraint": "s109_dotted_ref_id_fkey"
+        },
+        {
             "table": "s15_subscriptions",
             "schema": "public",
             "validated": true,
@@ -22381,6 +29002,97 @@
             "constraint": "s74_item_owner_id_fkey"
         },
         {
+            "table": "s94_same_child",
+            "schema": "public",
+            "validated": true,
+            "comparable": true,
+            "constraint": "s94_same_child_parent_id_fkey"
+        },
+        {
+            "table": "s94_text_child",
+            "schema": "public",
+            "validated": true,
+            "comparable": false,
+            "constraint": "s94_text_child_parent_id_fkey"
+        },
+        {
+            "table": "s95_ci_child",
+            "schema": "public",
+            "validated": true,
+            "comparable": false,
+            "constraint": "s95_ci_child_parent_id_fkey"
+        },
+        {
+            "table": "s95_same_child",
+            "schema": "public",
+            "validated": true,
+            "comparable": true,
+            "constraint": "s95_same_child_parent_id_fkey"
+        },
+        {
+            "table": "s96_big_child",
+            "schema": "public",
+            "validated": true,
+            "comparable": true,
+            "constraint": "s96_big_child_parent_id_fkey"
+        },
+        {
+            "table": "s96_nest_child",
+            "schema": "public",
+            "validated": true,
+            "comparable": false,
+            "constraint": "s96_nest_child_parent_id_fkey"
+        },
+        {
+            "table": "s96_nest_child",
+            "schema": "public",
+            "validated": true,
+            "comparable": true,
+            "constraint": "s96_nest_child_root_id_fkey"
+        },
+        {
+            "table": "s96_ops_child",
+            "schema": "public",
+            "validated": true,
+            "comparable": false,
+            "constraint": "s96_ops_child_parent_id_fkey"
+        },
+        {
+            "table": "s96_vc_child",
+            "schema": "public",
+            "validated": true,
+            "comparable": false,
+            "constraint": "s96_vc_child_parent_id_fkey"
+        },
+        {
+            "table": "s97_big_child",
+            "schema": "public",
+            "validated": true,
+            "comparable": false,
+            "constraint": "s97_big_child_parent_id_fkey"
+        },
+        {
+            "table": "s97_small_child",
+            "schema": "public",
+            "validated": true,
+            "comparable": false,
+            "constraint": "s97_small_child_parent_id_fkey"
+        },
+        {
+            "table": "s99_inh_child",
+            "schema": "public",
+            "validated": true,
+            "comparable": true,
+            "constraint": "s99_inh_child_id_fkey"
+        },
+        {
+            "table": "s99_inh_parent",
+            "schema": "public",
+            "validated": true,
+            "comparable": true,
+            "constraint": "s99_inh_parent_id_fkey"
+        },
+        {
             "table": "user_profiles",
             "schema": "public",
             "validated": true,
@@ -22409,9 +29121,95 @@
             "target": "bigint"
         }
     ],
+    "referencedEnums": [
+        {
+            "name": "int4",
+            "labels": [
+                "hello"
+            ],
+            "schema": "extensions"
+        },
+        {
+            "name": "_mood",
+            "labels": [
+                "ok"
+            ],
+            "schema": "und_a"
+        }
+    ],
+    "referencedTypes": [
+        {
+            "base": null,
+            "kind": "c",
+            "name": "jsonb",
+            "schema": "s27_personal",
+            "element": null,
+            "notNull": false
+        },
+        {
+            "base": "text",
+            "kind": "d",
+            "name": "a.b",
+            "schema": "s50_d",
+            "element": null,
+            "notNull": false
+        },
+        {
+            "base": "text",
+            "kind": "d",
+            "name": "label_value",
+            "schema": "s50_private",
+            "element": null,
+            "notNull": false
+        },
+        {
+            "base": "public.user_status",
+            "kind": "d",
+            "name": "status_value",
+            "schema": "s50_private",
+            "element": null,
+            "notNull": false
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "pair",
+            "schema": "s81_private",
+            "element": null,
+            "notNull": false
+        },
+        {
+            "base": null,
+            "kind": "r",
+            "name": "span",
+            "schema": "s81_private",
+            "element": null,
+            "notNull": false
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "tagged",
+            "schema": "s81_private",
+            "element": null,
+            "notNull": false
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "projects",
+            "schema": "view_origin_private",
+            "element": null,
+            "notNull": false
+        }
+    ],
     "inheritanceParents": [
         {
             "name": "inh_projects",
+            "schema": "public"
+        },
+        {
+            "name": "s99_inh_parent",
             "schema": "public"
         }
     ],

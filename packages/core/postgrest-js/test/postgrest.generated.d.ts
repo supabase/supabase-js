@@ -1516,6 +1516,89 @@ declare global {
           FactColumns: 'amt' | 'id'
           Relationships: []
         }
+        s105_dotted: {
+          Row: {
+            id: number
+            's105_ref.id': number | null
+            ref_id: number
+          }
+          Insert: {
+            id: number
+            's105_ref.id'?: number | null
+            ref_id: number
+          }
+          Update: {
+            id?: number
+            's105_ref.id'?: number | null
+            ref_id?: number
+          }
+          FactColumns: 'id' | 'ref_id' | 's105_ref.id'
+          Relationships: [
+            {
+              foreignKeyName: 's105_dotted_ref_id_fkey'
+              columns: ['ref_id']
+              isOneToOne: false
+              referencedRelation: 's105_ref'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s105_ref: {
+          Row: {
+            id: number
+          }
+          Insert: {
+            id: number
+          }
+          Update: {
+            id?: number
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
+        s109_dotted: {
+          Row: {
+            id: number
+            's109_ref.id': string | null
+            's109_colⒶ': string | null
+            ref_id: number
+          }
+          Insert: {
+            id: number
+            's109_ref.id'?: string | null
+            's109_colⒶ'?: string | null
+            ref_id: number
+          }
+          Update: {
+            id?: number
+            's109_ref.id'?: string | null
+            's109_colⒶ'?: string | null
+            ref_id?: number
+          }
+          FactColumns: 'id' | 'ref_id' | 's109_colⒶ' | 's109_ref.id'
+          Relationships: [
+            {
+              foreignKeyName: 's109_dotted_ref_id_fkey'
+              columns: ['ref_id']
+              isOneToOne: false
+              referencedRelation: 's109_ref'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s109_ref: {
+          Row: {
+            id: number
+          }
+          Insert: {
+            id: number
+          }
+          Update: {
+            id?: number
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
         s14_orgs: {
           Row: {
             id: number
@@ -2961,6 +3044,13 @@ declare global {
               isOneToOne: false
               referencedRelation: 's74_owner'
               referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's74_item_owner_id_fkey'
+              columns: ['owner_id']
+              isOneToOne: false
+              referencedRelation: 's90_missed_view'
+              referencedColumns: ['id']
             }
           ]
         }
@@ -2979,6 +3069,553 @@ declare global {
           }
           FactColumns: 'id' | 'label'
           Relationships: []
+        }
+        s81_boxes: {
+          Row: {
+            id: number
+            span: unknown
+            pair: unknown
+            tagged: unknown
+            raw: unknown
+          }
+          Insert: {
+            id: number
+            span: unknown
+            pair: unknown
+            tagged: unknown
+            raw: unknown
+          }
+          Update: {
+            id?: number
+            span?: unknown
+            pair?: unknown
+            tagged?: unknown
+            raw?: unknown
+          }
+          FactColumns: 'id' | 'pair' | 'raw' | 'span' | 'tagged'
+          Relationships: []
+        }
+        s83_amounts: {
+          Row: {
+            id: number
+            amount: number | null
+          }
+          Insert: {
+            id: number
+            amount?: number | null
+          }
+          Update: {
+            id?: number
+            amount?: number | null
+          }
+          FactColumns: 'amount' | 'id'
+          Relationships: []
+        }
+        s84_durations: {
+          Row: {
+            id: number
+            duration: unknown | null
+          }
+          Insert: {
+            id: number
+            duration?: unknown | null
+          }
+          Update: {
+            id?: number
+            duration?: unknown | null
+          }
+          FactColumns: 'duration' | 'id'
+          Relationships: []
+        }
+        s85_spans: {
+          Row: {
+            id: number
+            d: unknown
+          }
+          Insert: {
+            id: number
+            d: unknown
+          }
+          Update: {
+            id?: number
+            d?: unknown
+          }
+          FactColumns: 'd' | 'id'
+          Relationships: []
+        }
+        s86_day_spans: {
+          Row: {
+            d: unknown
+          }
+          Insert: {
+            d: unknown
+          }
+          Update: {
+            d?: unknown
+          }
+          FactColumns: 'd'
+          Relationships: []
+        }
+        s90_box: {
+          Row: {
+            id: number | null
+            label: string | null
+          }
+          Insert: {
+            id?: number | null
+            label?: string | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s94_char_parent: {
+          Row: {
+            id: string
+            label: string
+          }
+          Insert: {
+            id: string
+            label: string
+          }
+          Update: {
+            id?: string
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s94_same_child: {
+          Row: {
+            parent_id: string
+          }
+          Insert: {
+            parent_id: string
+          }
+          Update: {
+            parent_id?: string
+          }
+          FactColumns: 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's94_same_child_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's94_same_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s94_same_parent: {
+          Row: {
+            id: string
+            label: string
+          }
+          Insert: {
+            id: string
+            label: string
+          }
+          Update: {
+            id?: string
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s94_text_child: {
+          Row: {
+            parent_id: string
+          }
+          Insert: {
+            parent_id: string
+          }
+          Update: {
+            parent_id?: string
+          }
+          FactColumns: 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's94_text_child_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's94_char_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s95_ci_child: {
+          Row: {
+            parent_id: string
+          }
+          Insert: {
+            parent_id: string
+          }
+          Update: {
+            parent_id?: string
+          }
+          FactColumns: 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's95_ci_child_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's95_ci_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s95_ci_parent: {
+          Row: {
+            id: string
+            label: string
+          }
+          Insert: {
+            id: string
+            label: string
+          }
+          Update: {
+            id?: string
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s95_same_child: {
+          Row: {
+            parent_id: string
+          }
+          Insert: {
+            parent_id: string
+          }
+          Update: {
+            parent_id?: string
+          }
+          FactColumns: 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's95_same_child_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's95_same_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s95_same_parent: {
+          Row: {
+            id: string
+            label: string
+          }
+          Insert: {
+            id: string
+            label: string
+          }
+          Update: {
+            id?: string
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s96_big_child: {
+          Row: {
+            parent_id: number
+          }
+          Insert: {
+            parent_id: number
+          }
+          Update: {
+            parent_id?: number
+          }
+          FactColumns: 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's96_big_child_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's96_big_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s96_big_parent: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s96_nest_child: {
+          Row: {
+            root_id: number
+            parent_id: string
+          }
+          Insert: {
+            root_id: number
+            parent_id: string
+          }
+          Update: {
+            root_id?: number
+            parent_id?: string
+          }
+          FactColumns: 'parent_id' | 'root_id'
+          Relationships: [
+            {
+              foreignKeyName: 's96_nest_child_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's94_char_parent'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's96_nest_child_root_id_fkey'
+              columns: ['root_id']
+              isOneToOne: false
+              referencedRelation: 's96_nest_root'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s96_nest_root: {
+          Row: {
+            id: number
+          }
+          Insert: {
+            id: number
+          }
+          Update: {
+            id?: number
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
+        s96_ops_child: {
+          Row: {
+            parent_id: string
+          }
+          Insert: {
+            parent_id: string
+          }
+          Update: {
+            parent_id?: string
+          }
+          FactColumns: 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's96_ops_child_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's96_ops_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s96_ops_other: {
+          Row: {
+            parent_id: string
+          }
+          Insert: {
+            parent_id: string
+          }
+          Update: {
+            parent_id?: string
+          }
+          FactColumns: 'parent_id'
+          Relationships: []
+        }
+        s96_ops_parent: {
+          Row: {
+            id: string
+            label: string
+          }
+          Insert: {
+            id: string
+            label: string
+          }
+          Update: {
+            id?: string
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s96_vc_child: {
+          Row: {
+            parent_id: string
+          }
+          Insert: {
+            parent_id: string
+          }
+          Update: {
+            parent_id?: string
+          }
+          FactColumns: 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's96_vc_child_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's96_vc_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s96_vc_other: {
+          Row: {
+            parent_id: string
+          }
+          Insert: {
+            parent_id: string
+          }
+          Update: {
+            parent_id?: string
+          }
+          FactColumns: 'parent_id'
+          Relationships: []
+        }
+        s96_vc_parent: {
+          Row: {
+            id: string
+            label: string
+          }
+          Insert: {
+            id: string
+            label: string
+          }
+          Update: {
+            id?: string
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s97_big_child: {
+          Row: {
+            parent_id: number
+          }
+          Insert: {
+            parent_id: number
+          }
+          Update: {
+            parent_id?: number
+          }
+          FactColumns: 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's97_big_child_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's97_small_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s97_big_parent: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s97_small_child: {
+          Row: {
+            parent_id: number
+          }
+          Insert: {
+            parent_id: number
+          }
+          Update: {
+            parent_id?: number
+          }
+          FactColumns: 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's97_small_child_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's97_big_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s97_small_parent: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s99_inh_child: {
+          Row: {
+            id: number
+          }
+          Insert: {
+            id: number
+          }
+          Update: {
+            id?: number
+          }
+          FactColumns: 'id'
+          Relationships: [
+            {
+              foreignKeyName: 's99_inh_child_id_fkey'
+              columns: ['id']
+              isOneToOne: false
+              referencedRelation: 'channels'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s99_inh_parent: {
+          Row: {
+            id: number
+          }
+          Insert: {
+            id: number
+          }
+          Update: {
+            id?: number
+          }
+          FactColumns: 'id'
+          Relationships: [
+            {
+              foreignKeyName: 's99_inh_parent_id_fkey'
+              columns: ['id']
+              isOneToOne: true
+              referencedRelation: 'channels'
+              referencedColumns: ['id']
+            }
+          ]
         }
         shops: {
           Row: {
@@ -6274,6 +6911,196 @@ declare global {
           FactColumns: 'k' | 'kept'
           Relationships: []
         }
+        s80_distinct_builtin_view: {
+          Row: {
+            b: boolean | null
+          }
+          FactColumns: 'b'
+          Relationships: []
+        }
+        s80_distinct_view: {
+          Row: {
+            b: boolean | null
+          }
+          FactColumns: 'b'
+          Relationships: []
+        }
+        s82_distinct_int_view: {
+          Row: {
+            b: boolean | null
+          }
+          FactColumns: 'b'
+          Relationships: []
+        }
+        s82_distinct_text_view: {
+          Row: {
+            b: boolean
+          }
+          FactColumns: 'b'
+          Relationships: []
+        }
+        s82_hidden_ids: {
+          Row: {
+            id: number
+          }
+          Insert: {
+            id?: number
+          }
+          Update: {
+            id?: number
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
+        s83_no_rows: {
+          Row: {
+            v: string | null
+          }
+          FactColumns: 'v'
+          Relationships: []
+        }
+        s83_one_row: {
+          Row: {
+            v: string | null
+          }
+          FactColumns: 'v'
+          Relationships: []
+        }
+        s85_empty_view: {
+          Row: {
+            generate_series: number | null
+          }
+          FactColumns: 'generate_series'
+          Relationships: []
+        }
+        s87_empty_mv: {
+          Row: {
+            n: number | null
+          }
+          FactColumns: 'n'
+          Relationships: []
+        }
+        s90_literal_view: {
+          Row: {
+            id: number
+            label: string | null
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s90_missed_view: {
+          Row: {
+            id: number
+            label: string | null
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s96_big_child_view: {
+          Row: {
+            parent_id: number
+          }
+          Insert: {
+            parent_id?: number
+          }
+          Update: {
+            parent_id?: number
+          }
+          FactColumns: 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's96_big_child_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's96_big_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s96_same_child_renamed: {
+          Row: {
+            pid: string
+          }
+          Insert: {
+            pid?: string
+          }
+          Update: {
+            pid?: string
+          }
+          FactColumns: 'pid'
+          Relationships: [
+            {
+              foreignKeyName: 's95_same_child_parent_id_fkey'
+              columns: ['pid']
+              isOneToOne: false
+              referencedRelation: 's95_same_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s96_text_child_renamed: {
+          Row: {
+            pid: string
+          }
+          Insert: {
+            pid?: string
+          }
+          Update: {
+            pid?: string
+          }
+          FactColumns: 'pid'
+          Relationships: [
+            {
+              foreignKeyName: 's94_text_child_parent_id_fkey'
+              columns: ['pid']
+              isOneToOne: false
+              referencedRelation: 's94_char_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s96_text_child_view: {
+          Row: {
+            parent_id: string
+          }
+          Insert: {
+            parent_id?: string
+          }
+          Update: {
+            parent_id?: string
+          }
+          FactColumns: 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's94_text_child_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's94_char_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s98_nest_view: {
+          Row: {
+            root_id: number
+          }
+          Insert: {
+            root_id?: number
+          }
+          Update: {
+            root_id?: number
+          }
+          FactColumns: 'root_id'
+          Relationships: [
+            {
+              foreignKeyName: 's96_nest_child_root_id_fkey'
+              columns: ['root_id']
+              isOneToOne: false
+              referencedRelation: 's96_nest_root'
+              referencedColumns: ['id']
+            }
+          ]
+        }
         trigger_writable_view: {
           Row: {
             username: string
@@ -7982,6 +8809,529 @@ declare global {
             isScalar: true
           }
         }
+        s100_insert_detail: {
+          Args: Record<string, never>
+          Returns: { id: number | null; details: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'channel_details'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s103_delete_detail: {
+          Args: Record<string, never>
+          Returns: { id: number | null; details: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'channel_details'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s106_pick: 
+          | {
+            Args: Record<string, never>
+            Returns: {
+              username: string | null
+              data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
+              age_range: unknown | null
+              status: SupabaseDatabase['public']['Enums']['user_status'] | null
+              catchphrase: unknown | null
+            }
+          }
+          | {
+            Args: {
+              p: number | null
+            }
+            Returns: {
+              username: string
+              data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
+              age_range: unknown | null
+              status: SupabaseDatabase['public']['Enums']['user_status'] | null
+              catchphrase: unknown | null
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: 'users'
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: false
+            }
+          }
+        s107_jsons: {
+          Args: Record<string, never>
+          Returns: Json[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s107_user_arrays: {
+          Args: Record<string, never>
+          Returns: (({ username: string | null; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null })[] | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s112_search: 
+          | {
+            Args: {
+              a: number | null
+              b: number | null
+              c: number | null
+              d: number | null
+              e: number | null
+              f: number | null
+              z?: number | null
+            }
+            Returns: {
+              username: string
+              data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
+              age_range: unknown | null
+              status: SupabaseDatabase['public']['Enums']['user_status'] | null
+              catchphrase: unknown | null
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: 'users'
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: false
+            }
+          }
+          | {
+            Args: {
+              term: string | null
+            }
+            Returns: {
+              username: string
+              data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
+              age_range: unknown | null
+              status: SupabaseDatabase['public']['Enums']['user_status'] | null
+              catchphrase: unknown | null
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: 'users'
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: false
+            }
+          }
+        s114_both: 
+          | {
+            Args: {
+              a?: number | null
+            }
+            Returns: (number | null)[]
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: true
+            }
+          }
+          | {
+            Args: {
+              b?: string | null
+            }
+            Returns: (string | null)[]
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: true
+            }
+          }
+        s114_search: 
+          | {
+            Args: {
+              a?: number | null
+              b?: number | null
+              c?: number | null
+              d?: number | null
+              e?: number | null
+              f?: number | null
+              g?: number | null
+            }
+            Returns: {
+              username: string
+              data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
+              age_range: unknown | null
+              status: SupabaseDatabase['public']['Enums']['user_status'] | null
+              catchphrase: unknown | null
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: 'users'
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: false
+            }
+          }
+          | {
+            Args: {
+              x: string | null
+            }
+            Returns: {
+              username: string
+              data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
+              age_range: unknown | null
+              status: SupabaseDatabase['public']['Enums']['user_status'] | null
+              catchphrase: unknown | null
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: 'users'
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: false
+            }
+          }
+        s114_variadic: {
+          Args: {
+            tags: number[] | null
+          }
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s115_mixed: 
+          | {
+            Args: {
+              b: number | null
+            }
+            Returns: number | null
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
+          }
+          | {
+            Args: {
+              a: string | null
+            }
+            Returns: number[]
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: true
+            }
+          }
+        s115_nested: {
+          Args: Record<string, never>
+          Returns: Json
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s115_null_arrays: {
+          Args: Record<string, never>
+          Returns: (number[] | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s116_body: 
+          | {
+            Args: {
+              '': JsonIn
+            }
+            Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
+          }
+          | {
+            Args: {
+              ''?: string
+            }
+            Returns: (string | null)[]
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: true
+            }
+          }
+        s119_amb: 
+          | {
+            Args: {
+              a: number | null
+              k1?: number | null
+              k2?: number | null
+              k3?: number | null
+              k4?: number | null
+              k5?: number | null
+              k6?: number | null
+              k7?: number | null
+              k8?: number | null
+            }
+            Returns: number | null
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
+          }
+          | {
+            Args: {
+              a: string | null
+            }
+            Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
+          }
+          | {
+            Args: {
+              a: string | null
+              k1: string | null
+              k2: string | null
+              k3: string | null
+              k4: string | null
+              k5: string | null
+              k6: string | null
+              k7: string | null
+              k8: string | null
+            }
+            Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
+          }
+        s119_wide: 
+          | {
+            Args: {
+              a: number | null
+              k1?: number | null
+              k2?: number | null
+              k3?: number | null
+              k4?: number | null
+              k5?: number | null
+              k6?: number | null
+              k7?: number | null
+              k8?: number | null
+              n?: number | null
+            }
+            Returns: number | null
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
+          }
+          | {
+            Args: {
+              '': JsonIn
+            }
+            Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
+          }
+        s120_msgs: 
+          | {
+            Args: {
+              a: number | null
+              k1?: number | null
+              k2?: number | null
+              k3?: number | null
+              k4?: number | null
+              k5?: number | null
+              k6?: number | null
+              k7?: number | null
+              k8?: number | null
+            }
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: false
+            }
+          }
+          | {
+            Args: {
+              a: string | null
+            }
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: false
+            }
+          }
+          | {
+            Args: {
+              a: string | null
+              k1: string | null
+              k2: string | null
+              k3: string | null
+              k4: string | null
+              k5: string | null
+              k6: string | null
+              k7: string | null
+              k8: string | null
+            }
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: false
+            }
+          }
+        s120_shadow: 
+          | {
+            Args: {
+              a: number | null
+              z: number | null
+            }
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: false
+            }
+          }
+          | {
+            Args: {
+              a: number | null
+              k1?: number | null
+              k2?: number | null
+              k3?: number | null
+              k4?: number | null
+              k5?: number | null
+              k6?: number | null
+              k7?: number | null
+              k8?: number | null
+              tags?: number[] | null
+            }
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: false
+            }
+          }
+          | {
+            Args: {
+              a: string | null
+              k1?: string | null
+              k2?: string | null
+              k3?: string | null
+              k4?: string | null
+              k5?: string | null
+              k6?: string | null
+              k7?: string | null
+              k8?: string | null
+              tags?: string[] | null
+            }
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: false
+            }
+          }
         s14_active_bypassing_view: {
           Args: Record<string, never>
           Returns: {
@@ -9887,7 +11237,7 @@ declare global {
           Args: {
             s: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
-          Returns: boolean
+          Returns: boolean | null
           SetofOptions: {
             from: '*'
             to: ''
@@ -13732,7 +15082,7 @@ declare global {
         s73_distinct_user_equality: {
           Args: Record<string, never>
           Returns: {
-            differs: boolean
+            differs: boolean | null
           }[]
           SetofOptions: {
             from: '*'
@@ -13980,6 +15330,2906 @@ declare global {
             isScalar: false
           }
         }
+        s77_distinct_builtin_union: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s77_distinct_enum: {
+          Args: Record<string, never>
+          Returns: {
+            differs: boolean
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s77_distinct_union: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s77_fetch_union: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s77_limited_null_first: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s77_limited_outer_join: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s77_limited_union: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s77_limited_values: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s77_offset_union: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s77_ordered_union: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s78_collide: {
+          Args: Record<string, never>
+          Returns: {
+            column1: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s78_collide_late_null: {
+          Args: Record<string, never>
+          Returns: {
+            column1: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s78_collide_single: {
+          Args: Record<string, never>
+          Returns: {
+            column1: string | null
+          }
+        }
+        s78_exposed_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            slug: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 'vo_orgs'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s78_named: {
+          Args: Record<string, never>
+          Returns: {
+            a: number | null
+            b: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s78_private_rows: {
+          Args: Record<string, never>
+          Returns: Record<string, unknown>[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s78_unnamed_second: {
+          Args: Record<string, never>
+          Returns: {
+            a: number | null
+            column2: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s80_distinct_builtin_view_union: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s80_distinct_view_union: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s80_limited_arm: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s80_limited_arm_null: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s80_limited_except: {
+          Args: Record<string, never>
+          Returns: {
+            x: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s80_partition_rows: {
+          Args: Record<string, never>
+          Returns: Record<string, unknown>[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s80_partitioned_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            org_id: number
+            name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 'inh_part_projects'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s80_unlimited_except: {
+          Args: Record<string, never>
+          Returns: {
+            x: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s82_collide_equal: {
+          Args: Record<string, never>
+          Returns: {
+            column1: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s82_collide_equal_late_null: {
+          Args: Record<string, never>
+          Returns: {
+            column1: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s82_distinct_int_view_union: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s82_distinct_text_view_union: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s82_hidden_count: {
+          Args: Record<string, never>
+          Returns: {
+            n: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s82_hidden_count_label: {
+          Args: Record<string, never>
+          Returns: {
+            n: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s82_limited_cte: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s82_limited_subquery: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s82_plain_wrapped: {
+          Args: Record<string, never>
+          Returns: {
+            k: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s82_unlimited_subquery: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s82_wrapped_row: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s82_wrap'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s82_wrapped_text: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s82_wrap'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s83_amount_count: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s83_limited_input: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s83_limited_view: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s83_money_rows: {
+          Args: Record<string, never>
+          Returns: {
+            amount: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s83_null_box: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s82_plain_wrap'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s83_unlimited_input: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s83_unlimited_view: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s84_case_true: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s82_plain_wrap'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s84_duration_count: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s84_empty_union: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s84_intersect_limited: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s84_intersect_unlimited: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s84_null_limit0: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s82_plain_wrap'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s84_union_survivor: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s84_unlimited_union: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s85_cte_unread: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s85_cte_unread_survivor: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s85_day_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            d: unknown
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s85_dur_text: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s85_plain_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            d: unknown
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s85_view_unread: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s85_whole_case_true: {
+          Args: Record<string, never>
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's74_item'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s85_whole_null: {
+          Args: Record<string, never>
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's74_item'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s85_whole_null_limit0: {
+          Args: Record<string, never>
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's74_item'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s86_day_span_text: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s86_series_empty: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s86_union_lost: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+            duration: unknown | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s86_values_lost: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+            duration: unknown | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s86_values_lost_text: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+            duration: unknown | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s86_view_hidden: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s86_view_hidden_survivor: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s86_whole_case_values: {
+          Args: Record<string, never>
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's74_item'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s86_whole_null: {
+          Args: Record<string, never>
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's74_item'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s86_whole_where_false: {
+          Args: Record<string, never>
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's74_item'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_alias_width: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_case_const_scalar: {
+          Args: Record<string, never>
+          Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s87_case_const_table: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_case_const_text: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_case_data_scalar: {
+          Args: Record<string, never>
+          Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s87_case_data_table: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_composite_first: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s87_pair']
+        }
+        s87_composite_null: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s87_pair']
+        }
+        s87_empty_survivor: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_filter_interval: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_filter_interval_direct: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_filter_interval_none: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_filter_other_side: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_intersect_empty: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_intersect_same_tuple: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_intersect_tuples: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_matview: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_ordered_scalar: {
+          Args: Record<string, never>
+          Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s87_scalar_null: {
+          Args: Record<string, never>
+          Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s87_star_composite: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_tablesample: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_target_srf: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_union_both_null: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_union_partial_row: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_union_partial_row_func: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_using_filter: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_using_preserved: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_values_partial_row: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_values_star_composite: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_values_star_relation: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s87_where_false: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_case_count_scalar: {
+          Args: Record<string, never>
+          Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s88_case_count_table: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_case_key_table: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_case_tag_table: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_cte_cycle: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_cte_plain: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_cte_search: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_distinct_on: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_distinct_on_null: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_distinct_plain: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_except_keeps: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_except_same: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_except_top: {
+          Args: Record<string, never>
+          Returns: {
+            n: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_filter_is_null: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_filter_join_not_null: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_filter_keeps: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_filter_not_null: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_filter_not_null_keeps: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_filter_or: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_filter_probe: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_intersect_columns: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_join_count: {
+          Args: Record<string, never>
+          Returns: {
+            n: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_join_lateral: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_join_limit: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_join_on_data: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_join_table: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_name_alias: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_name_cast_chain: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_name_single_cast: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_srf_column: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_srf_column_keeps: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_srf_constant: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_union_fallback_table: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_union_like_join: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s88_union_one_column: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s89_cte_backward: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s89_cte_forward: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s89_cte_plain: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s89_star_sublink: {
+          Args: {
+            r?: number | null
+          }
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s89_star_sublink_alias: {
+          Args: {
+            r?: number | null
+          }
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_boxes: {
+          Args: {
+            o: { id: number | null; label: string | null } | null
+          }
+          Returns: { id: number | null; label: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's90_box'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_boxes_missed: {
+          Args: {
+            o: { id: number | null; label: string | null } | null
+          }
+          Returns: { id: number | null; label: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's90_box'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_conversion_barrier: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            t: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_cte_instances: {
+          Args: Record<string, never>
+          Returns: {
+            xid: number
+            yid: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_cte_limited: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_cte_null: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_derived_filtered: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_derived_null: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_domain_cast: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_inherited_join: {
+          Args: Record<string, never>
+          Returns: {
+            name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_lateral_recovered: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            maybe: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_lateral_unfiltered: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            maybe: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_missed_set: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_no_boxes: {
+          Args: Record<string, never>
+          Returns: { id: number | null; label: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's90_box'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_null_box: {
+          Args: Record<string, never>
+          Returns: { id: number | null; label: string | null }
+        }
+        s90_null_box_table: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_null_boxes: {
+          Args: Record<string, never>
+          Returns: { id: number | null; label: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's90_box'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_null_pair: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s90_pair']
+        }
+        s90_null_pair_table: {
+          Args: Record<string, never>
+          Returns: {
+            a: number | null
+            b: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_null_pairs: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s90_pair'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_null_solos: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s90_solo'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_ordered_null: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_pair_one_row: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s90_pair']
+        }
+        s90_pair_ordered: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s90_pair']
+        }
+        s90_scalar_one_row: {
+          Args: Record<string, never>
+          Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s90_scalar_ordered: {
+          Args: Record<string, never>
+          Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s90_scalar_rows: {
+          Args: Record<string, never>
+          Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s90_set_rows: {
+          Args: Record<string, never>
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s90_union_literals: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s90_values_null: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s91_array_arg: {
+          Args: {
+            a?: number[] | null
+          }
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s91_box_arg: {
+          Args: {
+            b?: { id: number | null; label: string | null } | null
+          }
+          Returns: { id: number | null; label: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's90_box'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s91_domain_array_arg: {
+          Args: {
+            p?: number[] | null
+          }
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s91_int_arg: {
+          Args: {
+            a?: number | null
+          }
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s91_json_alias: {
+          Args: Record<string, never>
+          Returns: {
+            v: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s91_json_name: {
+          Args: {
+            text?: number | null
+          }
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s91_lateral_alias: {
+          Args: Record<string, never>
+          Returns: {
+            v: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s91_lateral_shadow: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s91_never_scalar: {
+          Args: {
+            p?: number | null
+          }
+          Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s91_no_args: {
+          Args: Record<string, never>
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s91_pair_arg: {
+          Args: {
+            p?: SupabaseDatabase['public']['CompositeTypes']['s90_pair'] | null
+          }
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s91_scalar_arg: {
+          Args: {
+            a?: string | null
+          }
+          Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
+        }
+        s91_strict_boxes: {
+          Args: {
+            p?: number | null
+          }
+          Returns: { id: number | null; label: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's90_box'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s91_strict_set: {
+          Args: {
+            p?: number | null
+          }
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s91_strict_table: {
+          Args: {
+            p?: number | null
+          }
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s92_call_shadow: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s92_exists_column: {
+          Args: Record<string, never>
+          Returns: {
+            v: boolean
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s92_exists_shadow: {
+          Args: Record<string, never>
+          Returns: {
+            v: boolean | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s92_gts: {
+          Args: {
+            p?: unknown | null
+          }
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s92_gts_array: {
+          Args: {
+            p?: unknown[] | null
+          }
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s92_json_star_alias: {
+          Args: {
+            text?: number | null
+          }
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s92_ovl: 
+          | {
+            Args: {
+              p: number | null
+            }
+            Returns: (number | null)[]
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: true
+            }
+          }
+          | {
+            Args: {
+              p: number | null
+              extra?: number | null
+            }
+            Returns: number[]
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: true
+            }
+          }
+        s92_ovl_t: 
+          | {
+            Args: {
+              p: number | null
+            }
+            Returns: {
+              v: number | null
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: false
+            }
+          }
+          | {
+            Args: {
+              p: number | null
+              extra?: number | null
+            }
+            Returns: {
+              v: number
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: false
+            }
+          }
+        s92_single: {
+          Args: {
+            p?: number | null
+          }
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s92_star_alias_shadow: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s92_using_alias: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s92_using_plain: {
+          Args: Record<string, never>
+          Returns: {
+            v: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s93_cte_outer: {
+          Args: Record<string, never>
+          Returns: {
+            v: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s93_expression_name: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s93_json_table_name: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s93_mix: {
+          Args: Record<string, never>
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s93_outer_qualifier: {
+          Args: Record<string, never>
+          Returns: {
+            v: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s93_probe: {
+          Args: {
+            s92_empty_keys?: number | null
+          }
+          Returns: {
+            v: boolean | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s93_reach: 
+          | {
+            Args: {
+              p: number | null
+            }
+            Returns: (number | null)[]
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: true
+            }
+          }
+          | {
+            Args: {
+              p: string | null
+            }
+            Returns: number[]
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: true
+              isScalar: true
+            }
+          }
+        s93_sole: {
+          Args: Record<string, never>
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: true
+          }
+        }
+        s93_xmltable_name: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s94_cte_char_label: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s94_cte_s73_label: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s94_direct_char_label: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s94_same_label: {
+          Args: Record<string, never>
+          Returns: {
+            label: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s95_ci_direct_label: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s95_ci_except_label: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s95_except_s73_label: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s95_except_same_children: {
+          Args: Record<string, never>
+          Returns: {
+            parent_id: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's95_same_child'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s95_except_same_label: {
+          Args: Record<string, never>
+          Returns: {
+            label: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s95_except_text_children: {
+          Args: Record<string, never>
+          Returns: {
+            parent_id: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's94_text_child'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s96_big_children: {
+          Args: Record<string, never>
+          Returns: {
+            parent_id: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's96_big_child'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s96_big_label: {
+          Args: Record<string, never>
+          Returns: {
+            label: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s96_ops_except_children: {
+          Args: Record<string, never>
+          Returns: {
+            parent_id: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's96_ops_child'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s96_ops_except_label: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s96_vc_except_children: {
+          Args: Record<string, never>
+          Returns: {
+            parent_id: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's96_vc_child'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s96_vc_except_label: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s97_small_label: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
+        s98_nest_children: {
+          Args: Record<string, never>
+          Returns: {
+            root_id: number
+            parent_id: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's96_nest_child'
+            isOneToOne: false
+            isSetofReturn: true
+            isScalar: false
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -14109,6 +18359,34 @@ declare global {
           s72_name: string | null
           s72_near: string | null
         }
+        s82_plain_wrap: {
+          k: string | null
+        }
+        s82_wrap: {
+          k: string | null
+        }
+        s83_money: {
+          amount: number | null
+        }
+        s85_day_row: {
+          id: number | null
+          d: unknown | null
+        }
+        s85_plain_row: {
+          id: number | null
+          d: unknown | null
+        }
+        s87_pair: {
+          v: string | null
+          n: number | null
+        }
+        s90_pair: {
+          a: number | null
+          b: string | null
+        }
+        s90_solo: {
+          a: number | null
+        }
       }
     }
   }
@@ -14169,14 +18447,14 @@ declare global {
           allowed: 'payload'
           method: 'GET'
           form: 'single-scalar'
-          row: string | null
+          row: unknown
           source: never
         },
         {
           allowed: 'payload'
           method: 'POST'
           form: 'single-scalar'
-          row: string | null
+          row: unknown
           source: never
         },
       ]
@@ -14187,14 +18465,14 @@ declare global {
           allowed: 'payload'
           method: 'GET'
           form: 'single-scalar'
-          row: string | null
+          row: unknown
           source: never
         },
         {
           allowed: 'payload'
           method: 'POST'
           form: 'single-scalar'
-          row: string | null
+          row: unknown
           source: never
         },
       ]
@@ -14260,7 +18538,7 @@ declare global {
           allowed: 'param'
           method: 'GET'
           form: 'single-scalar'
-          row: null
+          row: unknown
           source: never
         },
       ]
@@ -14271,7 +18549,7 @@ declare global {
           allowed: 'param'
           method: 'GET'
           form: 'single-scalar'
-          row: null
+          row: unknown
           source: never
         },
       ]
@@ -14675,13 +18953,6 @@ declare global {
           source: never
         },
         {
-          keys: 'cid'
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number; data: Json | null; message: string | null; username: string; channel_id: number }>
-          source: { row: PgrstObject<{ id: number; data: Json | null; message: string | null; username: string; channel_id: number }>; sources: { id: 'id'; message: 'message'; username: 'username'; channel_id: 'channel_id' } }
-        },
-        {
           keys: 'cid' | 'search'
           method: 'POST'
           form: 'rows'
@@ -14815,6 +19086,7 @@ declare global {
           method: 'POST'
           form: 'rows'
           row: number
+          scalar: true
           source: never
         },
       ]
@@ -14826,6 +19098,7 @@ declare global {
           method: 'POST'
           form: 'rows'
           row: string | null
+          scalar: true
           source: never
         },
       ]
@@ -14925,6 +19198,7 @@ declare global {
           method: 'POST'
           form: 'rows'
           row: number | null
+          scalar: true
           source: never
         },
       ]
@@ -15238,7 +19512,7 @@ declare global {
       base: 'inherit'
       sources: { channel_id: 'id' }
       embeds: {
-        messages: { path: ['messages']; outputs: [['id'], ['message']]; join: 'left'; cardinality: 'many' }
+        messages: { path: ['messages']; outputs: [['id'], ['message']]; spread: true; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|channels|id': {
@@ -15252,7 +19526,7 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        channel_details: { path: ['channel_details']; outputs: [['details']]; join: 'left'; cardinality: 'one' }
+        channel_details: { path: ['channel_details']; outputs: [['details']]; spread: true; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|channels|id, all_channels_messages:get_messages(*)': {
@@ -15417,7 +19691,7 @@ declare global {
       sources: { id: 'id' }
       embeds: {
         channels: { path: ['channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
-        'channels.channel_details': { path: ['channels', 'channel_details']; outputs: [['channels', 'details_id'], ['channels', 'details']]; join: 'left'; cardinality: 'one' }
+        'channels.channel_details': { path: ['channels', 'channel_details']; outputs: [['channels', 'details_id'], ['channels', 'details']]; spread: true; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|messages|id, channels(slug)': {
@@ -15449,7 +19723,9 @@ declare global {
       row: PgrstObject<{ message: string | null }>
       base: 'inherit'
       sources: { message: 'message' }
-      embeds: {}
+      embeds: {
+        users: { path: ['users']; outputs: []; join: 'left'; cardinality: 'one' }
+      }
     }
     'r|public|messages|message, users.count(), casted_message:message::int4, casted_count:users.count()::text': {
       row: PgrstObject<{ message: string | null; count: number; casted_message: number | null; casted_count: string }>
@@ -15956,7 +20232,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        messages: { path: ['messages']; outputs: [['channels']]; join: 'left'; cardinality: 'many' }
+        messages: { path: ['messages']; outputs: [['channels']]; spread: true; join: 'left'; cardinality: 'many' }
         'messages.channels': { path: ['messages', 'channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
         'messages.channels.channel_details': { path: ['messages', 'channels', 'channel_details']; outputs: [['channels', 'channel_details']]; join: 'left'; cardinality: 'one' }
         'messages.channels.channel_details.channels': { path: ['messages', 'channels', 'channel_details', 'channels']; outputs: [['channels', 'channel_details', 'channels']]; join: 'left'; cardinality: 'one' }
@@ -15967,7 +20243,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        messages: { path: ['messages']; outputs: [['channels']]; join: 'left'; cardinality: 'many' }
+        messages: { path: ['messages']; outputs: [['channels']]; spread: true; join: 'left'; cardinality: 'many' }
         'messages.channels': { path: ['messages', 'channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
       }
     }
@@ -16011,7 +20287,7 @@ declare global {
       embeds: {
         messages: { path: ['messages']; outputs: [['messages']]; join: 'left'; cardinality: 'many' }
         'messages.channels': { path: ['messages', 'channels']; outputs: [['messages', 'channels']]; join: 'left'; cardinality: 'one' }
-        'messages.channels.channel_details': { path: ['messages', 'channels', 'channel_details']; outputs: [['messages', 'channels', 'id'], ['messages', 'channels', 'details']]; join: 'left'; cardinality: 'one' }
+        'messages.channels.channel_details': { path: ['messages', 'channels', 'channel_details']; outputs: [['messages', 'channels', 'id'], ['messages', 'channels', 'details']]; spread: true; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|users|username, messages(channels(count(), ...channel_details(details)))': {
@@ -16021,7 +20297,7 @@ declare global {
       embeds: {
         messages: { path: ['messages']; outputs: [['messages']]; join: 'left'; cardinality: 'many' }
         'messages.channels': { path: ['messages', 'channels']; outputs: [['messages', 'channels']]; join: 'left'; cardinality: 'one' }
-        'messages.channels.channel_details': { path: ['messages', 'channels', 'channel_details']; outputs: [['messages', 'channels', 'details']]; join: 'left'; cardinality: 'one' }
+        'messages.channels.channel_details': { path: ['messages', 'channels', 'channel_details']; outputs: [['messages', 'channels', 'details']]; spread: true; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|users|username, messages(channels(count))': {
@@ -16049,7 +20325,7 @@ declare global {
       embeds: {
         messages: { path: ['messages']; outputs: [['messages']]; join: 'left'; cardinality: 'many' }
         'messages.channels': { path: ['messages', 'channels']; outputs: [['messages', 'channels']]; join: 'left'; cardinality: 'one' }
-        'messages.channels.channel_details': { path: ['messages', 'channels', 'channel_details']; outputs: [['messages', 'channels', 'details']]; join: 'left'; cardinality: 'one' }
+        'messages.channels.channel_details': { path: ['messages', 'channels', 'channel_details']; outputs: [['messages', 'channels', 'details']]; spread: true; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|users|username, messages(channels(id.sum(), ...channel_details(details_sum:id.sum(), details)))': {
@@ -16059,7 +20335,7 @@ declare global {
       embeds: {
         messages: { path: ['messages']; outputs: [['messages']]; join: 'left'; cardinality: 'many' }
         'messages.channels': { path: ['messages', 'channels']; outputs: [['messages', 'channels']]; join: 'left'; cardinality: 'one' }
-        'messages.channels.channel_details': { path: ['messages', 'channels', 'channel_details']; outputs: [['messages', 'channels', 'details_sum'], ['messages', 'channels', 'details']]; join: 'left'; cardinality: 'one' }
+        'messages.channels.channel_details': { path: ['messages', 'channels', 'channel_details']; outputs: [['messages', 'channels', 'details_sum'], ['messages', 'channels', 'details']]; spread: true; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|users|username, messages(count)': {
@@ -16789,7 +21065,7 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        channels: { path: ['channels']; outputs: [['copy']]; join: 'left'; cardinality: 'one' }
+        channels: { path: ['channels']; outputs: [['copy']]; spread: true; join: 'left'; cardinality: 'one' }
         chan: { path: ['chan']; rels: ['channels']; outputs: [['chan']]; join: 'left'; cardinality: 'one' }
       }
     }
@@ -17429,7 +21705,7 @@ declare global {
     'order@messages|r|public|users|username, messages(channels(id.sum(), ...channel_details(details_sum:id.sum(), details)))|id': { ok: true }
     'order@messages|r|public|users|username, messages(id), user_profiles(id)|id': { ok: true }
     'order@messages|r|public|users|username, messages(id)|blurb_message': { ok: true }
-    'order@messages|r|public|users|username, messages(id)|ctid': { ok: true }
+    'order@messages|r|public|users|username, messages(id)|ctid': { ok: true; removes: true }
     'order@messages|r|public|users|username, messages(id)|id': { ok: true }
     'order@messages|r|public|users|username, messages(id)|status': { error: "unresolved order column `status`: no column or computed field status on public.messages" }
     'order@messages|r|public|users|username, messages(id, channels(id, slug))|id': { ok: true }

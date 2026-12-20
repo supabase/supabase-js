@@ -156,12 +156,26 @@ declare global {
             author_id: number | null
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         excerpt: {
           Args: {
             p: { id: number | null; author_id: number | null; editor_id: number | null; title: string | null; slug: string | null; body: string | null; status: SupabaseDatabase['public']['Enums']['post_status'] | null; views: number | null; rating: number | null; metadata: JsonIn | null; published_at: string | null; created_at: string | null } | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         find_posts: 
           | {
@@ -179,6 +193,7 @@ declare global {
               to: ''
               isOneToOne: false
               isSetofReturn: true
+              isScalar: false
             }
           }
           | {
@@ -204,6 +219,7 @@ declare global {
               to: 'posts'
               isOneToOne: false
               isSetofReturn: true
+              isScalar: false
             }
           }
         posts_matching: {
@@ -229,6 +245,7 @@ declare global {
             to: 'posts'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
         recent_posts: {
@@ -254,6 +271,7 @@ declare global {
             to: 'posts'
             isOneToOne: false
             isSetofReturn: true
+            isScalar: false
           }
         }
       }
@@ -413,7 +431,7 @@ declare global {
       base: 'inherit'
       sources: { title: 'title' }
       embeds: {
-        authors: { path: ['authors']; outputs: [['name'], ['email']]; join: 'left'; cardinality: 'one' }
+        authors: { path: ['authors']; outputs: [['name'], ['email']]; spread: true; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|posts|title, author:authors!author_id(name)': {
