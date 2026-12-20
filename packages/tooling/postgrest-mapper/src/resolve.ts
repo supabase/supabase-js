@@ -74,25 +74,58 @@ export function memberKeys(member: Node, scope: Scope, active?: Set<Binding>): s
 }
 
 /**
- * The export `b` of a namespace import `a` that `a.b` names, whatever it is, when the member names one (`memberKeys`: a
- * key that may name several is no one export).
+ * The export of a namespace import `a` that each name `a.b` may read stands for (`memberKeys`), `undefined` where the module
+ * exports none. The one resolution of a computed namespace member that every reader shares (`exportedBinding`,
+ * `exportsNamed`: `resolveFollowed`, `heldSource`, `callable`), so what a reader learns of the exports a key names it
+ * learns of every one of them.
  */
-function exportedBinding(member: Node, scope: Scope, active?: Set<Binding>): Binding | undefined {
-  if (member.type !== 'MemberExpression') return undefined
+function namedExports(member: Node, scope: Scope, active?: Set<Binding>): (Binding | undefined)[] {
+  if (member.type !== 'MemberExpression') return []
   const object = unwrapValue(member.object as Node)
   const namespace = object.type === 'Identifier' ? scope.resolve(object.name)?.namespace : undefined
-  if (namespace === undefined) return undefined
-  const [key, ...others] = memberKeys(member, scope, active)
-  return key === undefined || others.length > 0 ? undefined : scope.host?.exportOf(namespace, key)
+  if (namespace === undefined) return []
+  return memberKeys(member, scope, active).map((key) => scope.host?.exportOf(namespace, key))
 }
 
-/** The export `b` of a namespace import `a` that `a.b` names, when it is a `const` that carries a literal type. */
+/** The exports `a.b` may name, each that exists: a key that may name several is each of them, which no reader skips. */
+function exportsNamed(member: Node, scope: Scope, active?: Set<Binding>): Binding[] {
+  return namedExports(member, scope, active).filter((b): b is Binding => b !== undefined)
+}
+
+/**
+ * The export `b` of a namespace import `a` that `a.b` names, whatever it is, when the member names one name (`memberKeys`: a
+ * key that may name several is no one export, whichever of them exist: `exportsNamed` reads each).
+ */
+function exportedBinding(member: Node, scope: Scope, active?: Set<Binding>): Binding | undefined {
+  const named = namedExports(member, scope, active)
+  return named.length === 1 ? named[0] : undefined
+}
+
+/**
+ * Whether a computed key is held (`heldSource`: something may have changed what it names since it was written), which
+ * `classify` asks of the keys the chain it follows chooses a namespace export by.
+ */
+type HeldKey = (key: Node, scope: Scope) => boolean
+
+/**
+ * The export `b` of a namespace import `a` that `a.b` names, when it is a `const` that carries a literal type. A key that
+ * is held chooses none: it may select another export than the one it resolves to, so the member ends the chain as it did
+ * where a computed key was not resolved at all, and what is read of it is as uncertain as before (`classify`).
+ */
 function namespaceExport(
   member: Node,
   scope: Scope,
   active: Set<Binding>,
-  annotated: boolean
+  annotated: boolean,
+  held?: HeldKey
 ): Binding | undefined {
+  if (
+    member.computed &&
+    staticKey(member) === undefined &&
+    held?.(member.property as Node, scope)
+  ) {
+    return undefined
+  }
   const b = exportedBinding(member, scope, active)
   return b?.init && (annotated || !b.annotated) ? b : undefined
 }
@@ -101,13 +134,15 @@ function namespaceExport(
  * What `a.b` stands for: the property of an object literal `a` follows to, or the export `b` of a namespace import
  * `a` (`target`; absent when it is neither), the bindings followed to find out, and, when a property of an object literal
  * was read (`member`), whether the object is `as const`. A namespace's export is a binding: nothing reads it out of an
- * object that holds it.
+ * object that holds it, and it is followed once up the stack, as a `const` is (`a.x = flag ? b.y : 'a'` of two modules
+ * that read each other has no end).
  */
 function followMember(
   member: Node,
   scope: Scope,
   active: Set<Binding>,
-  annotated: boolean
+  annotated: boolean,
+  held?: HeldKey
 ): {
   target?: { node: Node; scope: Scope }
   followed: Binding[]
@@ -116,7 +151,9 @@ function followMember(
 } {
   const object = unwrapValue(member.object as Node)
   if (object.type === 'Identifier' && scope.resolve(object.name)?.namespace !== undefined) {
-    const exported = namespaceExport(member, scope, active, annotated)
+    const found = namespaceExport(member, scope, active, annotated, held)
+    const exported = found && !active.has(found) ? found : undefined
+    if (exported) active.add(exported)
     return {
       ...(exported ? { target: { node: exported.init as Node, scope: exported.scope } } : {}),
       followed: exported ? [exported] : [],
@@ -158,13 +195,15 @@ export interface Followed {
  * and static members (`T.posts`, `ns.list`), with the scope it is evaluated in. A binding in `active` is being
  * resolved up the stack, so it stops the chain; the bindings followed are added to it and returned. `annotated`
  * follows an annotated `const` too (`const read: true = true`), which keeps no literal type: the candidate it was
- * initialized with, for a caller that only discovers (`optionsEvidence`), never one that proves.
+ * initialized with, for a caller that only discovers (`optionsEvidence`), never one that proves. `held` is the caller's
+ * test of a computed key that something holds, which chooses no export (`namespaceExport`).
  */
 export function followConst(
   node: Node,
   scope: Scope,
   active = new Set<Binding>(),
-  annotated = false
+  annotated = false,
+  held?: HeldKey
 ): Followed {
   const followed: Binding[] = []
   const members = new Set<Node>()
@@ -178,7 +217,7 @@ export function followConst(
       // `const a = { x: a.x }` has no end
       if (members.has(node)) return end()
       members.add(node)
-      const m = followMember(node, scope, active, annotated)
+      const m = followMember(node, scope, active, annotated, held)
       followed.push(...m.followed)
       if (!m.target) return end()
       if (m.member) {
@@ -282,7 +321,12 @@ export interface Classified {
 }
 
 export function classify(node: Node, scope: Scope, access: Access): Classified {
-  const followed = followConst(node, scope)
+  // a value reached through a computed key that is held ends at the member: the key may select another export, so it is
+  // read as it was where the key was not resolved, with the key's own state (`heldSource`). Resolving more never drops what
+  // the path that resolves less carried
+  const followed = followConst(node, scope, undefined, false, (key, s) =>
+    heldSource(key, s, access, undefined)
+  )
   const { node: end, scope: endScope, via, asConst } = followed
   // the object an expression ends at has its own values read one by one (`argumentKeys`): its presence is not theirs
   const own = end.type === 'ObjectExpression' ? end : undefined
@@ -431,18 +475,28 @@ function heldSource(
 ): boolean {
   const next = (n: Node, d?: string): boolean => heldSource(n, scope, access, own, seen, d)
   // the variable's initializer at run time (`Binding.source`), not the one the proof follows: an annotated `const`, one
-  // with literal types, a `let`, a destructured name and `as T` are no proof, and are as held as any other
-  const b = node.type === 'Identifier' ? scope.resolve(node.name) : exportedBinding(node, scope)
-  if (b?.source) {
-    const demands = seen.get(b) ?? new Set<string | undefined>()
-    seen.set(b, demands)
-    if (demands.has(demand)) return false
-    demands.add(demand)
-    const init = b.source
-    return (
-      (access(b) !== 'once' && mayBeObject(init, b.scope)) ||
-      heldSource(init, b.scope, access, own, seen, demand)
-    )
+  // with literal types, a `let`, a destructured name and `as T` are no proof, and are as held as any other. A namespace
+  // member is each export its key names (`exportsNamed`)
+  const named = node.type === 'Identifier' ? [scope.resolve(node.name)] : exportsNamed(node, scope)
+  const sourced = named.filter((b): b is Binding => b?.source !== undefined)
+  if (sourced.length > 0) {
+    // A value reached through a computed key carries the key as well as the value: a key that is held may select another
+    // export than the one it resolves to, whatever the exports hold. Every reader of a computed member walks its key
+    // (here) and reads each export it names (`exportsNamed`), so the key's state is never lost where the member resolves
+    if (node.type === 'MemberExpression' && node.computed && staticKey(node) === undefined) {
+      if (next(node.property as Node)) return true
+    }
+    return sourced.some((b) => {
+      const demands = seen.get(b) ?? new Set<string | undefined>()
+      seen.set(b, demands)
+      if (demands.has(demand)) return false
+      demands.add(demand)
+      const init = b.source as Node
+      return (
+        (access(b) !== 'once' && mayBeObject(init, b.scope)) ||
+        heldSource(init, b.scope, access, own, seen, demand)
+      )
+    })
   }
   // a wrapper reads its expression, a type is no value
   if (
@@ -615,6 +669,26 @@ function resolveFollowed(n: Node, s: Scope, active: Set<Binding>): string[] | un
       const a = resolveStrings(n.consequent, s, active)
       const b = a && resolveStrings(n.alternate, s, active)
       return a && b ? union([a, b]) : undefined
+    }
+    // a namespace member whose key names several exports (`followConst` follows one): the strings of each of them, as
+    // those of the alternatives of a conditional. Precision loss: one that is no string, or none, leaves it unresolved
+    case 'MemberExpression': {
+      const named = namedExports(n, s, active)
+      if (named.length < 2) return undefined
+      const values: string[][] = []
+      for (const b of named) {
+        const found = b?.init && !b.annotated && !active.has(b) ? b : undefined
+        if (!found) return undefined
+        active.add(found)
+        try {
+          const strings = resolveStrings(found.init as Node, found.scope, active)
+          if (!strings) return undefined
+          values.push(strings)
+        } finally {
+          active.delete(found)
+        }
+      }
+      return union(values)
     }
     default:
       return undefined
@@ -810,11 +884,23 @@ function callable(
         : p.type === 'Property' &&
           (isProtoSetter(p)
             ? way !== 'copy' && callable(p.value as Node, s, 'inherit', seen)
-            : propertyKey(p, s) === 'toJSON')
+            : mayBeHook(p, s))
     )
   }
-  const b = n.type === 'Identifier' ? s.resolve(n.name) : exportedBinding(n, s)
-  return b?.source !== undefined && callable(b.source, b.scope, way, seen)
+  // a name is read at what it holds, a namespace member at each export its key names
+  const named = n.type === 'Identifier' ? [s.resolve(n.name)] : exportsNamed(n, s)
+  return named.some((b) => b?.source !== undefined && callable(b.source, b.scope, way, seen))
+}
+
+/**
+ * Whether a property may be named `toJSON`: it is written so, or a computed key may name it (`resolveStrings`: any of the
+ * finite alternatives of the key, not only a key that names exactly one string, which `propertyKey` requires). Hook
+ * detection only: the visible evidence of a hook is a warning, whichever alternative the key holds.
+ */
+function mayBeHook(p: Node, scope: Scope): boolean {
+  return p.computed
+    ? (resolveStrings(p.key as Node, scope)?.includes('toJSON') ?? false)
+    : propertyKey(p, scope) === 'toJSON'
 }
 
 /**

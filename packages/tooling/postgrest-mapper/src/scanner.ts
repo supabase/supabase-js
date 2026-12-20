@@ -126,48 +126,42 @@ interface Chain {
   held?: number | 'foreign' | 'walked'
 }
 /**
- * Whether an argument is `undefined` by what it follows to (`followConst`), proven or not: the candidate of an argument
- * that is the default, which a proof withheld (a member of an object with a method) does not take away.
- */
-function isUndefinedCandidate(arg: Node, scope: Scope): boolean {
-  const { node, scope: s } = followConst(arg, scope)
-  return isUndefinedLiteral(node, s)
-}
-
-/**
- * Whether a select argument is `undefined` in some alternative (an arm of a conditional) by what it follows to, where the
- * proof of it is withheld (`opaque`): the star is planned for it (`selectValues`), and the request depends on the proof.
- */
-function unprovenDefault(arg: Node, scope: Scope, access: Access): boolean {
-  const { node, scope: s } = followConst(arg, scope)
-  if (node.type === 'ConditionalExpression') {
-    return (
-      unprovenDefault(node.consequent as Node, s, access) ||
-      unprovenDefault(node.alternate as Node, s, access)
-    )
-  }
-  return isUndefinedCandidate(arg, scope) && classify(arg, scope, access).kind === 'opaque'
-}
-
-/**
  * The select strings an argument stands for. No argument, or one that is `undefined` (an alias of it too), selects the
  * star, as the SDK does: the candidate, whether or not it is proven (`provenUndefined`), so that withholding the proof
- * never loses it; `apply` warns where the request depends on the proof. A column list (`.select(['id', 'name'] as
- * const)`, a parameter annotated with a list of literals) selects plain columns of the relation, so it plans like the
- * star: nothing in it names an embed, a cast or a JSON path. The same holds for each alternative of a conditional.
+ * never loses it; `apply` warns where the request depends on the proof (`unprovenSelect`). A column list
+ * (`.select(['id', 'name'] as const)`, a parameter annotated with a list of literals) selects plain columns of the
+ * relation, so it plans like the star: nothing in it names an embed, a cast or a JSON path. The same holds for each
+ * alternative of a conditional. An annotated alias is followed too (`const columns: 'id' | undefined = flag ? 'id' :
+ * undefined`): what it was initialized with is a candidate, never a proof. `active` is the stack of aliases followed up
+ * to here, so a conditional that names itself (`const columns = true ? 'id' : columns`) ends, where independent
+ * alternatives that read one alias each (`flag ? base : base`) still resolve.
  */
-function selectValues(arg: Node | undefined, scope: Scope): string[] | undefined {
-  if (!arg || isUndefinedCandidate(arg, scope)) return ['*']
-  const { node, scope: s } = followConst(arg, scope)
-  if (node.type === 'ArrayExpression' || node.type === COLUMN_LIST) return ['*']
-  // each alternative of a conditional is a selection of its own, `undefined` (the star) and a list of columns included:
-  // read here, not in `resolveStrings`, where `undefined` is no string
-  if (node.type === 'ConditionalExpression') {
-    const a = selectValues(node.consequent as Node, s)
-    const b = a && selectValues(node.alternate as Node, s)
-    return a && b ? union([a, b]) : undefined
+function selectValues(
+  arg: Node | undefined,
+  scope: Scope,
+  active = new Set<Binding>()
+): string[] | undefined {
+  if (!arg) return ['*']
+  const { node, scope: s, followed } = followConst(arg, scope, active, true)
+  try {
+    if (
+      isUndefinedLiteral(node, s) ||
+      node.type === 'ArrayExpression' ||
+      node.type === COLUMN_LIST
+    ) {
+      return ['*']
+    }
+    // each alternative of a conditional is a selection of its own, `undefined` (the star) and a list of columns included:
+    // read here, not in `resolveStrings`, where `undefined` is no string
+    if (node.type === 'ConditionalExpression') {
+      const a = selectValues(node.consequent as Node, s, active)
+      const b = a && selectValues(node.alternate as Node, s, active)
+      return a && b ? union([a, b]) : undefined
+    }
+    return resolveStrings(node, s, active)
+  } finally {
+    for (const b of followed) active.delete(b)
   }
-  return resolveStrings(arg, scope)
 }
 
 const EMPTY: Chain = { schemas: undefined, root: undefined, select: ['*'], request: undefined }
@@ -594,13 +588,12 @@ function optionsEvidence(
   const head = proven('head')
   const get = proven('get')
   // the `get` the options are written with where the proof is withheld (the object, or the object the flag is read from,
-  // has a method, or the `const` that holds the flag is annotated): its candidate, which resolves as `true`, is not lost
-  // with it. Precision loss: an annotated `const read: boolean = true` is the candidate `true` too, and warns
+  // has a method, or the `const` that holds the flag is annotated, destructured or a `let`): its candidate, which
+  // resolves as `true`, is not lost with it. Precision loss: an annotated `const read: boolean = true` is the candidate
+  // `true` too, and so is a destructured or `let` name written `true`: each warns
   const candidate = objectProperty(options, scope, 'get', true)
   const candidateNode =
-    typeof candidate === 'object'
-      ? followConst(candidate.value, candidate.scope, new Set(), true).node
-      : undefined
+    typeof candidate === 'object' ? writtenValue(candidate.value, candidate.scope) : undefined
   return {
     methods: [...methods].sort(),
     unstable:
@@ -617,6 +610,22 @@ function optionsEvidence(
       (head === 'absent' || (typeof head === 'object' && !head.value)),
     unseenGet:
       get === undefined && candidateNode?.type === 'Literal' && candidateNode.value === true,
+  }
+}
+
+/**
+ * What a value was written as, for discovery: where `followConst` follows (an annotated `const` too), and from a name it
+ * does not follow (one that is destructured, or a `let`) what it was given (`Binding.source`), whether or not anything
+ * proves it still holds that. A candidate, never a proof.
+ */
+function writtenValue(node: Node, scope: Scope): Node {
+  const seen = new Set<Binding>()
+  let end = followConst(node, scope, new Set(), true)
+  for (;;) {
+    const b = end.node.type === 'Identifier' ? end.scope.resolve(end.node.name) : undefined
+    if (!b?.source || seen.has(b)) return end.node
+    seen.add(b)
+    end = followConst(b.source, b.scope, new Set(), true)
   }
 }
 
@@ -850,8 +859,23 @@ export class FileScanner {
               .reduce<Chain | undefined>((j, next) => j && joinChains(j, next), rooted[0])
       if (!member.unproven || rooted.length === 0) return chain ?? EMPTY
       // builders that are not one are followed by none, and the key warns for them as it does for a key that is not proven
-      const held = this.holdsKey(member.unproven, scope, chain?.held)
-      return chain ? { ...chain, held } : EMPTY
+      const held = this.holdsKey(
+        member.unproven,
+        scope,
+        chain?.held ?? rooted.find((c) => c.held !== undefined)?.held
+      )
+      if (chain) return { ...chain, held }
+      // The key of a module no walk covers (`'foreign'`) warns nowhere, so the use does, as for the request of such a
+      // module: the choice is one request the scan does not read (a relation that does not resolve, the member as its
+      // request), whichever builders it holds. A key that warns elsewhere (`holdsKey`) leaves the chain unfollowed
+      return held === 'foreign'
+        ? {
+            schemas: undefined,
+            root: { type: 'relation', names: undefined, method: 'GET' },
+            select: ['*'],
+            request: e,
+          }
+        : EMPTY
     }
     if (e.type !== 'CallExpression') return EMPTY
     const cached = this.memo.get(e)
@@ -915,8 +939,8 @@ export class FileScanner {
    * warning at the key, and the position the request the chain creates warns from, as for a held name (`holdsName`). The
    * chain keeps the evidence it has of its own (`before`: what the builder the export is holds), which warns apart from
    * the key. A key of another module warns there when that module is walked, and at the use that creates the request
-   * when it is not. Precision loss: where the exports are no one builder (`joinChains`) and the key is of a module that
-   * is not walked, nothing follows the use, and nothing warns.
+   * when it is not. Precision loss: where the exports are no one builder (`joinChains`) none is followed, and the use of
+   * a key of a module that is not walked warns for the choice (`chainOf`).
    */
   private holdsKey(key: Node, scope: Scope, before: Chain['held']): Chain['held'] {
     const file = scope.file
@@ -1090,17 +1114,9 @@ export class FileScanner {
             request,
             'the select string may differ from what is written: it is read out of an object that something else holds'
           )
-        } else if (
-          arg &&
-          scope.file === this.fileName &&
-          unprovenDefault(arg, scope, this.access)
-        ) {
-          // the star is planned (`selectValues`), where the proof that nothing else is selected is withheld
-          this.warn(
-            arg,
-            request,
-            'the select is `undefined` only as far as the scanner sees: its value is not proven (a member of an object with a method), so the default star is planned and what the request selects is not seen'
-          )
+        } else if (arg && scope.file === this.fileName) {
+          const unproven = this.unprovenSelect(arg, scope)
+          if (unproven) this.warn(unproven.at ?? arg, request, unproven.reason, arg.start)
         }
         // each select the request has counts, the ones that follow a filter too: `decideWarnings` asks
         if (mayEmbed(select)) this.embedding.add(request)
@@ -1131,6 +1147,66 @@ export class FileScanner {
       }
       default:
         return recv
+    }
+  }
+
+  /**
+   * Why a select argument is planned where the proof of what it selects is withheld, in the first alternative (an arm of
+   * a conditional) that has such a reason; `selectValues` plans what the argument may be, this is where grading warns.
+   * - `undefined` that is not proven: the star is planned for it, and what the request selects is not seen. Not proven is a
+   *   member of an object with a method (`opaque`), or an alias that is annotated (a candidate of discovery only);
+   * - a string or list that an annotated alias was initialized with (`const columns: string = 'id'`): planned as written,
+   *   the annotation is what the call is typed by;
+   * - a member of a namespace read through a key that names several exports: each is planned, which one is read is not
+   *   seen. The warning is at the key where it is written in this file.
+   * `active` and `withheld` are the path of aliases followed and whether it went through an annotated one, so that a
+   * conditional that names itself ends (`selectValues`).
+   */
+  private unprovenSelect(
+    arg: Node,
+    scope: Scope,
+    active = new Set<Binding>(),
+    withheld = false
+  ): { reason: string; at?: Node } | undefined {
+    const { node, scope: s, followed } = followConst(arg, scope, active, true)
+    try {
+      const annotated = withheld || followed.some((b) => b.annotated)
+      if (node.type === 'ConditionalExpression') {
+        return (
+          this.unprovenSelect(node.consequent as Node, s, active, annotated) ??
+          this.unprovenSelect(node.alternate as Node, s, active, annotated)
+        )
+      }
+      const unseen = isUndefinedLiteral(node, s)
+      if (unseen && (annotated || classify(arg, scope, this.access).kind === 'opaque')) {
+        return {
+          reason:
+            'the select is `undefined` only as far as the scanner sees: its value is not proven (a member of an object with a method, or a typed constant), so the default star is planned and what the request selects is not seen',
+        }
+      }
+      // planning the initializer of an annotated alias must not silence the unresolved select it replaces: the call is
+      // typed by the annotation (`string`), not by the initializer that is planned
+      if (annotated && !unseen && selectValues(node, s, active) !== undefined) {
+        return {
+          reason:
+            'the select is read through a constant with a type annotation: what it was initialized with is planned, which is not the type the call sees',
+        }
+      }
+      // not where an export is no string: the select does not resolve, which is a finding of its own
+      if (
+        node.type === 'MemberExpression' &&
+        (this.namespaceMember(node, s)?.bindings.length ?? 0) > 1 &&
+        resolveStrings(node, s) !== undefined
+      ) {
+        return {
+          reason:
+            'the select is read out of a namespace through a key that names several exports: each is planned as written, which one the key holds is not seen',
+          ...(s.file === this.fileName ? { at: node.property as Node } : {}),
+        }
+      }
+      return undefined
+    } finally {
+      for (const b of followed) active.delete(b)
     }
   }
 
