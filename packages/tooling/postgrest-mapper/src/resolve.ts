@@ -52,7 +52,7 @@ function constBinding(node: Node, scope: Scope): Binding | undefined {
 }
 
 /** A member's key when it is static: `a.b`, `a['b']`, `a['b' as const]`. */
-function staticKey(member: Node): string | undefined {
+export function staticKey(member: Node): string | undefined {
   const p = member.property as Node
   if (!member.computed) return p.type === 'Identifier' ? p.name : undefined
   return inlineString(p)
@@ -643,8 +643,9 @@ function isProtoSetter(p: Node): boolean {
 }
 
 /**
- * The keys of an object literal (following an unannotated `const`), sorted and unique. `undefined` when the object has
- * a spread, a computed key that doesn't resolve, or isn't an object literal at all.
+ * The own keys of an object literal (following an unannotated `const`), sorted and unique. `undefined` when the object has
+ * a spread, a computed key that doesn't resolve, or isn't an object literal at all. `__proto__: v` is no own key, and what
+ * reads the keys (`match`) reads own keys only.
  */
 export function objectKeys(node: Node, scope: Scope): string[] | undefined {
   const { node: n, scope: s } = followConst(node, scope)
@@ -652,6 +653,7 @@ export function objectKeys(node: Node, scope: Scope): string[] | undefined {
   const keys = new Set<string>()
   for (const p of n.properties as Node[]) {
     if (p.type !== 'Property') return undefined
+    if (isProtoSetter(p)) continue
     const k = propertyKey(p, s)
     if (k === undefined) return undefined
     keys.add(k)
@@ -666,10 +668,11 @@ export interface Sent {
   /** The keys of `keys` that may be absent, sorted: a subset */
   maybe: string[]
   /**
-   * The keys of `maybe` whose value is read out of a held source (`changed`) and not a function: before round 43 these were
-   * planned as sent for sure, and the generator keeps the key sets that treatment produced where it cannot list every one
+   * The keys that were maybe-keys before round 43 (`presence` with `prior`), when that is fewer than `maybe`: a value read out
+   * of a held source, or one with a `toJSON`, was a sure key then. The generator keeps the key sets that treatment produced
+   * where it cannot list every one
    */
-  held?: string[]
+  prior?: string[]
   /** Where the object may differ from what is written when the request is sent, if anywhere */
   unstable?: Node
   /**
@@ -719,10 +722,13 @@ function callable(node: Node, scope: Scope, seen = new Set<Node>()): boolean {
  * Precision loss: a member that is not proven (`opts.p` of a held object, a nested member) and a function are planned for
  * both key sets, though the member may be sent as written.
  */
-function presence(value: Classified | undefined, unsent: boolean): Presence {
+function presence(value: Classified | undefined, unsent: boolean, prior = false): Presence {
   if (!value || unsent) return 'maybe'
   if (value.kind !== 'opaque' && isUndefinedLiteral(value.node, value.scope)) return 'absent'
   if (value.kind === 'literal') return 'sure'
+  // `prior`: the treatment before round 43, where a value read out of a held source was sent for sure. Precision loss:
+  // `via` stands for the old notion of a held source (an annotated `const` read through an alias counts as one)
+  if (prior && value.kind === 'changed' && value.via !== 'inline') return 'sure'
   // what is written is sent unless it may be `undefined`. A member read out of an object the scanner does not prove is not
   // what is written there: the property it reads may be undefined
   return (value.kind === 'opaque' && value.via === 'member') || mayBeUndefined(value.node)
@@ -757,8 +763,7 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
   const unknown: Sent = { keys: null, maybe: [], unstable: node }
   if (object.node.type !== 'ObjectExpression') return unknown
   let unstable = object.kind === 'changed' ? node : undefined
-  const sent = new Map<string, Presence>()
-  const held = new Set<string>()
+  const sent = new Map<string, { now: Presence; was: Presence }>()
   const every: Presence[] = []
   let unnamed = false
   for (const p of object.node.properties as Node[]) {
@@ -766,12 +771,28 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     if (p.computed && classify(p.key as Node, object.scope, access).kind === 'changed') {
       unstable ??= p.key as Node
     }
+    // `__proto__: v` is no own property, so the request never sends it, yet the consumer reads it as a key of the type: a
+    // key that may be absent, which plans both key sets. What a prototype that is no primitive holds is inherited (a
+    // `toJSON` replaces the body), so it is unstable. Precision loss: a `match` of nothing else reads as maybe sending
+    if (isProtoSetter(p)) {
+      sent.set('__proto__', { now: 'maybe', was: 'maybe' })
+      if (!isPrimitive(p.value as Node, object.scope)) unstable ??= p.value as Node
+      continue
+    }
     // a getter or a method is not a value the scanner reads
     const value =
       p.kind === 'init' && !p.method ? classify(p.value as Node, object.scope, access) : undefined
     const unsent = p.method === true || (value !== undefined && callable(value.node, value.scope))
     // an object the scanner reads but does not prove (`opaque`) has its keys, each of which may be absent
     const state = object.kind === 'opaque' ? 'maybe' : presence(value, unsent)
+    const was =
+      object.kind === 'opaque'
+        ? 'maybe'
+        : presence(
+            value,
+            p.method === true || (value !== undefined && FUNCTIONS.has(value.node.type)),
+            true
+          )
     // a held source is no warning where the value is the held object (`{ config: shared }` is sent whatever `shared`
     // holds), and is one where the value is read out of it: a member is what the holder may have replaced, even where it
     // is written as a literal, and a value that may be `undefined` is not what the key says
@@ -782,11 +803,7 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     const key = propertyKey(p, object.scope)
     if (key === undefined) unnamed = true
     // the last write of a key wins
-    else {
-      sent.set(key, state)
-      if (!unsent && value?.kind === 'changed' && state === 'maybe') held.add(key)
-      else held.delete(key)
-    }
+    else sent.set(key, { now: state, was })
   }
   if (unnamed) {
     const sends = every.every((v) => v === 'absent')
@@ -796,15 +813,17 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
         : 'maybe'
     return { keys: null, maybe: [], sends, ...(unstable ? { unstable } : {}) }
   }
-  const keysOf = (keep: (v: Presence) => boolean): string[] =>
+  const keysOf = (keep: (v: Presence) => boolean, when: 'now' | 'was' = 'now'): string[] =>
     [...sent]
-      .filter(([, v]) => keep(v))
+      .filter(([, v]) => keep(v[when]))
       .map(([k]) => k)
       .sort()
+  const maybe = keysOf((v) => v === 'maybe')
+  const prior = keysOf((v) => v === 'maybe', 'was')
   return {
     keys: keysOf((v) => v !== 'absent'),
-    maybe: keysOf((v) => v === 'maybe'),
-    ...(held.size > 0 ? { held: [...held].sort() } : {}),
+    maybe,
+    ...(prior.length < maybe.length ? { prior } : {}),
     ...(unstable ? { unstable } : {}),
   }
 }

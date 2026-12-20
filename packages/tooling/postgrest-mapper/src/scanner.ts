@@ -35,6 +35,7 @@ import {
   provenString,
   provenUndefined,
   resolveStrings,
+  staticKey,
   treeColumns,
   unwrapReceiver,
   writtenKey,
@@ -76,7 +77,7 @@ type Root =
       names: string[] | undefined
       keys: string[] | null
       maybe: string[]
-      held: string[]
+      prior?: string[]
       methods: RpcMethod[]
       head?: true
       sentHead?: true
@@ -211,7 +212,7 @@ function targetKey(t: PlanTarget): string {
         t.function,
         t.keys,
         t.maybe ?? [],
-        t.held ?? [],
+        t.prior ?? null,
         t.method,
       ])
     : JSON.stringify([t.kind, scopeKey(t.schemas), t.relation])
@@ -767,7 +768,7 @@ export class FileScanner {
    * use here (`isCaptured`), where an imported name is also compared with the changes made to it in this file.
    */
   private namespaceMember(member: Node, scope: Scope): Binding | undefined {
-    const key = memberName(member)
+    const key = staticKey(member)
     const object = unwrapReceiver(member.object as Node)
     if (key === undefined || object.type !== 'Identifier') return undefined
     const ns = scope.resolve(object.name)
@@ -844,7 +845,7 @@ export class FileScanner {
             names,
             keys: sent.keys,
             maybe: sent.maybe,
-            held: sent.held ?? [],
+            ...(sent.prior ? { prior: sent.prior } : {}),
             methods: options.methods,
             ...(options.head ? { sentHead: true as const } : {}),
           },
@@ -981,7 +982,9 @@ export class FileScanner {
       // warning for the request is all that is done: the same warning text is not given twice
       this.warned.warn(request, request.start)
     } else if (held !== undefined) {
-      this.warned.warn(request, held)
+      // the name took effect before the request was made, wherever the code that makes it stands in the file: a function
+      // declared above the name runs after it
+      this.warned.warn(request, Math.min(held, request.start))
     }
   }
 
@@ -1001,7 +1004,7 @@ export class FileScanner {
           function: fn,
           keys: root.keys ? [...root.keys] : null,
           ...(root.maybe.length > 0 ? { maybe: [...root.maybe] } : {}),
-          ...(root.held.length > 0 ? { held: [...root.held] } : {}),
+          ...(root.prior ? { prior: [...root.prior] } : {}),
           method,
         })
       )
@@ -1088,7 +1091,13 @@ export class FileScanner {
       return
     }
     const chain = this.chainOf(node, scope)
-    if (!chain.root?.names) return
+    if (!chain.root) return
+    // a request of a module the scan does not walk is reported at its use whether or not its names resolve: no walk of that
+    // module does. Any other request whose names do not resolve is reported where it is made (`unresolved-relation`)
+    const file = binding?.scope.file
+    const unwalked = file !== undefined && file !== this.fileName && !this.walked.has(file)
+    if (!chain.root.names && !(unwalked && chain.request)) return
+    const what = chain.root.names?.join(' | ') ?? 'a relation or function the scan does not resolve'
     const how =
       this.escapeContext(node) ??
       (binding && chain.request && this.isCaptured(node, binding)
@@ -1103,7 +1112,7 @@ export class FileScanner {
     this.warn(
       node,
       chain.request,
-      `a builder for ${chain.root.names.join(' | ')} is ${how}: what the receiver adds to it is not seen`,
+      `a builder for ${what} is ${how}: what the receiver adds to it is not seen`,
       this.effectOf(node)
     )
   }

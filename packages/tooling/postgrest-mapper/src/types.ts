@@ -74,8 +74,8 @@ export interface FunctionTarget {
   function: string
   keys: string[] | null
   maybe?: string[]
-  /** The keys of `maybe` read out of a held source (`Sent.held`) */
-  held?: string[]
+  /** The keys that were maybe-keys before round 43, when fewer than `maybe` (`Sent.prior`) */
+  prior?: string[]
   method: RpcMethod
 }
 
