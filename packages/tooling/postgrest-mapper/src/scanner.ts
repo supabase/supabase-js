@@ -2592,10 +2592,10 @@ export class FileScanner {
    * The options of `explain` that change the response, a `format` that may change between a JSON plan and text: the
    * consumer types the body from the `format` the options type names (none: text), where the SDK sends the one the object
    * holds, so a container whose type does not name it may carry another. The positive evidence that it cannot is a bag
-   * the scanner reads whole: none (`provenUndefined`), or an object literal (a `const` of one, a member's) whose `format`
-   * is written or absent and not held. Anything else may conceal one and warns (`warn`: the verdict depends on the
-   * missing evidence): a bag the scanner does not see (a parameter, a call result), a spread or a computed key that no
-   * constant names (it may write `format`), a held bag, a format read out of a held object. The other flags change the
+   * the scanner reads whole: none (`provenUndefined`), or a plain object literal (`plainContainer`: a `const` of one, a
+   * member's) whose `format` is written or absent and not held. Anything else may conceal one and warns (`warn`: the
+   * verdict depends on the missing evidence): a bag the scanner does not see (a parameter, a call result), a spread or a
+   * computed key that is not written (it may write `format`), a held bag, a format read out of a held object. The other flags change the
    * contents of the plan only. Precision loss: a bag whose declared type names the format warns as any other.
    */
   private checkExplain(options: Node | undefined, recv: Chain, scope: Scope): void {
@@ -2605,14 +2605,16 @@ export class FileScanner {
     // the format is read from what the container writes, whether or not the container proves its properties (a bag that a
     // member reaches, a key an alias names): evidence that it is held does not depend on the proof
     const format = objectProperty(options, scope, 'format', true)
+    // one evidence rule for a format that is absent and for one that is present: the container is plain data whose keys
+    // are all written (`plainContainer`), since the consumer's type names a `format` only from a written key (a computed key
+    // a constant or a member names is an index signature, which a spread beside an explicit property drops) and an accessor
+    // or a prototype may write one its text does not show. Precision loss: a container with a method, or a key that a
+    // constant names, warns though it resolves
     const held =
       bag.kind === 'changed' ||
       format === 'unknown' ||
-      // the absence of a format is evidence only of a container that is plain data (`plainContainer`): an accessor or a
-      // prototype of one may write it. Precision loss: a container with a method warns though it never writes a format
-      (format === 'absent'
-        ? !plainContainer(options, scope)
-        : classify(format.value, format.scope, this.access).kind === 'changed')
+      !plainContainer(options, scope) ||
+      (format !== 'absent' && classify(format.value, format.scope, this.access).kind === 'changed')
     if (held) {
       this.warn(
         options,
