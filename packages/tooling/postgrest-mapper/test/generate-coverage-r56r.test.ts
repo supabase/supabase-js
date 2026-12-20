@@ -200,23 +200,28 @@ export type V = Expect<Equal<Data<typeof again>, number | null>>
     ])
   }, 240_000)
 
+  // round 58: `s119_amb`'s range is planned at an interior key set that tells its overloads apart (`representativesOf`),
+  // so the range that stays opaque is one no key set tells apart: `s120_shadow`, the same names for integers and text
   it('leaves a range opaque when no planned key set reaches its overload, and says so', async () => {
     const { result, diagnostics } = await generated(
       `${PRELUDE}${HELD.replace('k1: number; ', '').replace('k1: 1, ', '')}declare const kv: number | undefined
-const r = supabase.rpc('s119_amb', { ${SURE.replace('k1: held.k1, ', '')}, k1: kv })
+const r = supabase.rpc('s120_shadow', { ${SURE.replace('k1: held.k1, ', '')}, k1: kv })
 `
     )
     expect(result.diagnostics).toEqual([])
     // the key set with k1 is ambiguous (PGRST203) on its own: its error wins over the range
     expect(diagnostics).toEqual([expect.stringMatching(/TS2345: .*PGRST203/)])
-    expect(result.text).toMatch(
-      /overload: 'public\.s119_amb\(integer(,integer){8}\)'\n\s*dynamic: true\n/
-    )
-    expect(result.warnings).toEqual([
-      ...ESCAPED,
-      'f|public|s119_amb|*: no planned key set from ["a"] to ["a","k1","k2","k3","k4","k5","k6","k7","k8"] (POST) ' +
-        'reached public.s119_amb(integer,integer,integer,integer,integer,integer,integer,integer,integer), so their ' +
-        'result is unknown',
-    ])
+    for (const type of ['integer', 'text']) {
+      expect(result.text).toMatch(
+        new RegExp(
+          `overload: 'public\\.s120_shadow\\(${type}(,${type}){8},${type}\\[\\]\\)'\\n\\s*dynamic: true\\n`
+        )
+      )
+    }
+    const unknown = (type: string) =>
+      'f|public|s120_shadow|*: no planned key set from ["a"] to ["a","k1","k2","k3","k4","k5","k6","k7","k8"] (POST) ' +
+      `reached public.s120_shadow(${type},${type},${type},${type},${type},${type},${type},${type},${type},${type}[]), ` +
+      'so their result is unknown'
+    expect(result.warnings).toEqual([...ESCAPED, unknown('integer'), unknown('text')])
   }, 240_000)
 })
