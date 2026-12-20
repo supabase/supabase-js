@@ -617,8 +617,10 @@ export default class RealtimeClient {
         headers[configuredAuthKey] = configuredAuthValue
       }
 
+      const batchUrl = new URL(this.httpEndpoint)
+      batchUrl.search = ''
       const response = await Promise.race([
-        this.fetch(this.httpEndpoint, {
+        this.fetch(batchUrl.href, {
           method: 'POST',
           headers,
           body: JSON.stringify({ messages: bodyMessages }),

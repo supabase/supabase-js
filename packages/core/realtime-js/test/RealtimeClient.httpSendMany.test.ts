@@ -219,4 +219,22 @@ describe('RealtimeClient.httpSendMany', () => {
     expect(authEntries).toHaveLength(1)
     expect(authEntries[0][1]).toBe('Bearer preferred-configured')
   })
+
+  test('strips query parameters from the batch broadcast request URL without mutating httpEndpoint', async () => {
+    const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+    const client = new RealtimeClient(
+      'wss://example.supabase.co/realtime/v1/websocket?apikey=query-key&vsn=2.0.0',
+      {
+        params: { apikey: 'anon-key' },
+        fetch: fetchStub,
+      }
+    )
+
+    const beforeHttpEndpoint = client.httpEndpoint
+    await client.httpSendMany([{ topic: 'room', event: 'msg', payload: { ok: true } }])
+
+    expect(fetchStub).toHaveBeenCalledTimes(1)
+    expect(fetchStub.mock.calls[0][0]).toBe('https://example.supabase.co/realtime/v1/api/broadcast')
+    expect(client.httpEndpoint).toBe(beforeHttpEndpoint)
+  })
 })
