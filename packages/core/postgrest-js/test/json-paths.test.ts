@@ -105,7 +105,8 @@ test('a filter on a path takes the declared member as its operand, not the colum
     .eq('data->>en', 'TWO')
     .order('username')
   expect(res.error).toBeNull()
-  expect(res.data?.map((r) => r.username)).toEqual([NAMES[0]])
+  // the filter reads only `en`: the row whose `record` is a JSON null has the same `en`, and the NULL column has none
+  expect(res.data?.map((r) => r.username)).toEqual([NAMES[0], NAMES[1]])
   // 'NOPE' is a text, but not one the declared member allows
   // @ts-expect-error is not assignable to the declared literals of the member
   postgrest.from('users').select(SELECT).eq('data->>en', 'NOPE')
