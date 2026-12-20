@@ -74,5 +74,7 @@ export type UnplannedOperandMessage =
   'not indexed by @supabase/postgrest-mapper: no operand entry for this column in this select. Check the scanner resolved the select, or pass the column as a string'
 export type UnplannedRpcMessage =
   'not indexed by @supabase/postgrest-mapper: no planned call matches this rpc name, argument key set and method'
+export type AmbiguousRpcMessage =
+  'more than one overload of this function takes this rpc argument key set, which PostgREST rejects as ambiguous (PGRST203). Pass the keys of one overload only'
 export type DynamicRpcMessage =
   'cannot tell which planned call this rpc takes: the argument keys are not known (an index signature, or more than 6 optional keys for a function with overloads). Pass an object with a more specific shape'

@@ -1,4 +1,5 @@
 import type {
+  AmbiguousRpcMessage,
   DynamicRpcMessage,
   Strict,
   UnplannedOperandMessage,
@@ -201,6 +202,45 @@ export type PickSig<
   Mth extends string,
 > = SigCall<Cs[number], S, P, Mth>
 
+// The ranges (`range: [Lo, Hi]`, the key sets from `Lo` to `Hi` one overload takes, past the bound the generator lists
+// key sets to) that the key set `K` lies in (non-distributive: `K` is one key set, not each of its keys) by the method
+// `Mth`: the overloads that take it by its names (`F` false), or the body fallback of a POST (`F` true)
+type RangeCall<H, K extends string, Mth extends string, F extends boolean> = H extends {
+  range: [infer Lo extends string, infer Hi extends string]
+  method: infer HM
+}
+  ? [H extends { bodyFallback: true } ? true : false] extends [F]
+    ? [Lo] extends [K]
+      ? [K] extends [Hi]
+        ? [HM] extends [Mth]
+          ? H
+          : never
+        : never
+      : never
+    : never
+  : never
+type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never
+// the ranges a key set lies in answer for it when they name one overload (several of its ranges answer as their union);
+// ranges of two overloads are a call PostgREST rejects as ambiguous (`PGRST203`)
+type FromRanges<R> = [R] extends [never]
+  ? never
+  : true extends IsUnion<R extends { overload: infer O } ? O : never>
+    ? { error: AmbiguousRpcMessage }
+    : R
+// The answer for the key set `K` of a function with several overloads, as PostgREST dispatches it (`REST/Plan.hs`
+// `findProc`): the call of `K` itself (its error too: the planner said so for that key set), else the ranges of the
+// overloads that take it by its names, else the body fallback's, else unplanned
+type PickKeySet<Cs extends readonly unknown[], K extends string, Mth extends string> =
+  NamedCall<Cs[number], K, Mth> extends infer N
+    ? [N] extends [never]
+      ? FromRanges<RangeCall<Cs[number], K, Mth, false>> extends infer O
+        ? [O] extends [never]
+          ? OrUnplanned<FromRanges<RangeCall<Cs[number], K, Mth, true>>>
+          : O
+        : never
+      : N
+    : never
+
 // one call per possible request: the signature's, or else the one of each key set the member can serialize to. A member
 // whose key sets can't be listed (an index signature, or too many maybe-keys) is dynamic: lenient, or an error when
 // the policy holds the unplanned to be errors
@@ -215,7 +255,7 @@ export type PickAll<Cs extends readonly unknown[], KM, Sx extends boolean> = KM 
           ? { error: DynamicRpcMessage }
           : Dynamic
         : KS extends [infer K extends string]
-          ? PickCall<Cs, K, Mth>
+          ? PickKeySet<Cs, K, Mth>
           : never
       : never
     : PickSig<Cs, S, P, Mth>
