@@ -1,3 +1,18 @@
+## 2.121.0 (2026-12-21)
+
+### 🚀 Features
+
+- **auth:** Add ES384 and ES512 JWT support ([#3003](https://github.com/supabase/supabase-js/pull/3003))
+
+### 🩹 Fixes
+
+- **storage:** keep the escapes in the signed URLs the server returns ([#2996](https://github.com/supabase/supabase-js/pull/2996))
+
+### ❤️ Thank You
+
+- Hinata Masaki
+- Lukas Klingsbo
+
 ## 2.120.0 (2026-11-30)
 
 ### 🚀 Features
