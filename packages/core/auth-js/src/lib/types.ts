@@ -2352,7 +2352,7 @@ export type AuthMFAEnrollWebauthnResponse = RequestResult<
 >
 
 export type JwtHeader = {
-  alg: 'RS256' | 'ES256' | 'HS256' | (string & {})
+  alg: 'RS256' | 'ES256' | 'HS256' | 'ES384' | 'ES512' | (string & {})
   kid: string
   typ: string
 }
