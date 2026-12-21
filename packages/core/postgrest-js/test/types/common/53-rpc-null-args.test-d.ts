@@ -17,7 +17,11 @@ const p2 = supabase.rpc('null_sig', { a: 1, b: null, c: 'x' })
 type _53b = Expect<Equal<Data<typeof p2>, 'post'>>
 const p3 = supabase.rpc('null_sig', { a: 1, c: 'x' })
 type _53c = Expect<Equal<Data<typeof p3>, 'post'>>
-const p4 = supabase.rpc('null_sig', { a: nullableText === null ? null : 1, b: nullableText, c: 'x' })
+const p4 = supabase.rpc('null_sig', {
+  a: nullableText === null ? null : 1,
+  b: nullableText,
+  c: 'x',
+})
 type _53d = Expect<Equal<Data<typeof p4>, 'post'>>
 // NULL is no value for a key the function does not take, or for a type that is not the argument's
 // @ts-expect-error Argument of type '[{ a: null; c: string; d: null; }]' is not assignable to parameter of type

@@ -9,54 +9,91 @@ type OverrideSeen<T, S extends unknown[]> = S extends [infer H, ...infer R]
     : OverrideSeen<T, R>
   : false
 
-type OverrideProblem<T, Mode extends 'plain' | 'read' | 'write', D extends unknown[] = [], S extends unknown[] = []> =
-  0 extends 1 & T
-    ? 'any'
-    : unknown extends T
-      ? Mode extends 'write'
-        ? 'unknown'
-        : never
-      : OverrideSeen<T, S> extends true
-        ? never
-        : OverrideMember<T, Mode, D, [...S, T]>
+type OverrideProblem<
+  T,
+  Mode extends 'plain' | 'read' | 'write',
+  D extends unknown[] = [],
+  S extends unknown[] = [],
+> = 0 extends 1 & T
+  ? 'any'
+  : unknown extends T
+    ? Mode extends 'write'
+      ? 'unknown'
+      : never
+    : OverrideSeen<T, S> extends true
+      ? never
+      : OverrideMember<T, Mode, D, [...S, T]>
 
-type OverrideMember<T, Mode extends 'plain' | 'read' | 'write', D extends unknown[], S extends unknown[]> =
-  T extends string | number | boolean | null
-    ? never
-    : T extends undefined
+type OverrideMember<
+  T,
+  Mode extends 'plain' | 'read' | 'write',
+  D extends unknown[],
+  S extends unknown[],
+> = T extends string | number | boolean | null
+  ? never
+  : T extends undefined
+    ? Mode extends 'plain'
+      ? never
+      : 'undefined'
+    : T extends (...args: never[]) => unknown
       ? Mode extends 'plain'
         ? never
-        : 'undefined'
-      : T extends (...args: never[]) => unknown
-        ? Mode extends 'plain'
-          ? never
-          : 'function'
-        : D['length'] extends 12
-          ? 'nested too deep to inspect'
-          : T extends readonly unknown[]
-            ? OverrideElements<number extends T['length'] ? T : Required<T>, Mode, D, S>
-            : T extends object
-              ? [keyof T] extends [never]
-                ? Mode extends 'plain'
-                  ? never
-                  : 'object'
-                : { [K in keyof T]-?: OverrideProblem<Exclude<T[K], undefined>, Mode, [...D, 0], S> }[keyof T]
-                  | OverrideDeclared<T, Mode, D, S>
-              : Mode extends 'plain'
+        : 'function'
+      : D['length'] extends 12
+        ? 'nested too deep to inspect'
+        : T extends readonly unknown[]
+          ? OverrideElements<number extends T['length'] ? T : Required<T>, Mode, D, S>
+          : T extends object
+            ? [keyof T] extends [never]
+              ? Mode extends 'plain'
                 ? never
-                : 'unsupported'
+                : 'object'
+              :
+                  | {
+                      [K in keyof T]-?: OverrideProblem<
+                        Exclude<T[K], undefined>,
+                        Mode,
+                        [...D, 0],
+                        S
+                      >
+                    }[keyof T]
+                  | OverrideDeclared<T, Mode, D, S>
+            : Mode extends 'plain'
+              ? never
+              : 'unsupported'
 
-type OverrideElements<T extends readonly unknown[], Mode extends 'plain' | 'read' | 'write', D extends unknown[], S extends unknown[]> =
-  { [I in keyof T]-?: OverrideProblem<T[I], Mode, [...D, 0], S> }[number]
+type OverrideElements<
+  T extends readonly unknown[],
+  Mode extends 'plain' | 'read' | 'write',
+  D extends unknown[],
+  S extends unknown[],
+> = { [I in keyof T]-?: OverrideProblem<T[I], Mode, [...D, 0], S> }[number]
 
-type OverrideDeclared<T, Mode extends 'plain' | 'read' | 'write', D extends unknown[], S extends unknown[]> =
-  [keyof { [K in keyof T as {} extends Record<K, 1> ? K : never]: 1 }] extends [never]
-    ? never
-    : { [K in keyof T as {} extends Record<K, 1> ? never : K]-?: OverrideProblem<Exclude<T[K], undefined>, Mode, [...D, 0], S> } extends infer M
-      ? M[keyof M]
-      : never
+type OverrideDeclared<
+  T,
+  Mode extends 'plain' | 'read' | 'write',
+  D extends unknown[],
+  S extends unknown[],
+> = [keyof { [K in keyof T as {} extends Record<K, 1> ? K : never]: 1 }] extends [never]
+  ? never
+  : {
+        [K in keyof T as {} extends Record<K, 1> ? never : K]-?: OverrideProblem<
+          Exclude<T[K], undefined>,
+          Mode,
+          [...D, 0],
+          S
+        >
+      } extends infer M
+    ? M[keyof M]
+    : never
 
-type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read extends boolean> = IsJson extends true
+type OverrideResult<
+  Claim extends string,
+  V,
+  B,
+  IsJson extends boolean,
+  Read extends boolean,
+> = IsJson extends true
   ? [OverrideProblem<V, Read extends true ? 'read' : 'write'>] extends [never]
     ? [Json] extends [B]
       ? true
@@ -73,6 +110,22 @@ type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read ext
 type OverrideAssert<T extends true> = T
 
 export type OverrideChecks = [
-  OverrideAssert<OverrideResult<'public.users.data (read)', import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'], Json, true, true>>,
-  OverrideAssert<OverrideResult<'personal.users.data (read)', import('./supabase.overrides.js').Overrides['columns']['personal.users.data']['read']['value'], Json, true, true>>
+  OverrideAssert<
+    OverrideResult<
+      'public.users.data (read)',
+      import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'],
+      Json,
+      true,
+      true
+    >
+  >,
+  OverrideAssert<
+    OverrideResult<
+      'personal.users.data (read)',
+      import('./supabase.overrides.js').Overrides['columns']['personal.users.data']['read']['value'],
+      Json,
+      true,
+      true
+    >
+  >,
 ]

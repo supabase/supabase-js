@@ -1806,10 +1806,7 @@ test('select with no match', async () => {
 })
 
 test('update with no match - return=minimal', async () => {
-  const res = await postgrest
-    .from('users')
-    .update({ data: {} })
-    .eq('username', 'missing')
+  const res = await postgrest.from('users').update({ data: {} }).eq('username', 'missing')
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -1823,11 +1820,7 @@ test('update with no match - return=minimal', async () => {
 })
 
 test('update with no match - return=representation', async () => {
-  const res = await postgrest
-    .from('users')
-    .update({ data: {} })
-    .eq('username', 'missing')
-    .select()
+  const res = await postgrest.from('users').update({ data: {} }).eq('username', 'missing').select()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,

@@ -53,7 +53,10 @@ const release = async () => {
       .from('s22_things')
       .delete()
       .in('id', [...THINGS, ...CHAINED, ...BELOW, ...LAYERED]),
-    await postgrest.from('s24_items').delete().in('id', [...ITEMS, ...S60_ROWS]),
+    await postgrest
+      .from('s24_items')
+      .delete()
+      .in('id', [...ITEMS, ...S60_ROWS]),
     await postgrest.from('s32_things').delete().in('id', BELOW),
     await postgrest.from('s32_checked_rows').delete().in('id', BELOW),
     await postgrest.from('s38_things').delete().in('id', LAYERED),
@@ -975,9 +978,9 @@ describe('the CHECK OPTIONs along the chain a write is rewritten through', () =>
   test('an INSTEAD rule takes the write: the options above it are dropped, and the rule answers with what it stored', async () => {
     const ruled = await postgrest.from('s47_ruled').insert({ id: 9815, note: null }).select()
     expect(ruled.error).toBeNull()
-    expectType<TypeEqual<Exclude<typeof ruled.data, null>, { id: number | null; note: string | null }[]>>(
-      true
-    )
+    expectType<
+      TypeEqual<Exclude<typeof ruled.data, null>, { id: number | null; note: string | null }[]>
+    >(true)
     expect(ruled.data).toEqual([{ id: 9815, note: null }])
 
     const columns = await postgrest
@@ -1096,9 +1099,9 @@ describe('the relations a view an INSTEAD rule takes reads', () => {
       .insert({ id: 9951, note: null })
       .select(['id', 'note'] as const)
     expect(nested.error).toBeNull()
-    expectType<TypeEqual<Exclude<typeof nested.data, null>, { id: number | null; note: string | null }[]>>(
-      true
-    )
+    expectType<
+      TypeEqual<Exclude<typeof nested.data, null>, { id: number | null; note: string | null }[]>
+    >(true)
     expect(nested.data).toEqual([{ id: 9951, note: null }])
 
     const join = await postgrest
@@ -1106,16 +1109,16 @@ describe('the relations a view an INSTEAD rule takes reads', () => {
       .insert({ id: 9952, note: null })
       .select('id, note')
     expect(join.error).toBeNull()
-    expectType<TypeEqual<Exclude<typeof join.data, null>, { id: number | null; note: string | null }[]>>(
-      true
-    )
+    expectType<
+      TypeEqual<Exclude<typeof join.data, null>, { id: number | null; note: string | null }[]>
+    >(true)
     expect(join.data).toEqual([{ id: 9952, note: null }])
 
     const cte = await postgrest.from('s49_ruled_cte').insert({ id: 9953, note: null }).select()
     expect(cte.error).toBeNull()
-    expectType<TypeEqual<Exclude<typeof cte.data, null>, { id: number | null; note: string | null }[]>>(
-      true
-    )
+    expectType<
+      TypeEqual<Exclude<typeof cte.data, null>, { id: number | null; note: string | null }[]>
+    >(true)
     expect(cte.data).toEqual([{ id: 9953, note: null }])
 
     const union = await postgrest
@@ -1123,9 +1126,9 @@ describe('the relations a view an INSTEAD rule takes reads', () => {
       .insert({ id: 9954, note: null })
       .select('id, note')
     expect(union.error).toBeNull()
-    expectType<TypeEqual<Exclude<typeof union.data, null>, { id: number | null; note: string | null }[]>>(
-      true
-    )
+    expectType<
+      TypeEqual<Exclude<typeof union.data, null>, { id: number | null; note: string | null }[]>
+    >(true)
     expect(union.data).toEqual([{ id: 9954, note: null }])
 
     // a read keeps the proofs of the definition: `s43_noted` leaves out the rows without a note
@@ -1151,9 +1154,9 @@ describe('the relations a view an INSTEAD rule takes reads', () => {
       .insert({ id: 9956, note: null })
       .select('id, note')
     expect(join.error).toBeNull()
-    expectType<TypeEqual<Exclude<typeof join.data, null>, { id: number | null; note: string | null }[]>>(
-      true
-    )
+    expectType<
+      TypeEqual<Exclude<typeof join.data, null>, { id: number | null; note: string | null }[]>
+    >(true)
     expect(join.data).toEqual([{ id: 9956, note: null }])
   })
 
@@ -1386,7 +1389,10 @@ describe('a layer an INSTEAD OF trigger takes one statement at, over an INSTEAD 
       .select()
     expect(ruledInserted.error).toBeNull()
     expectType<
-      TypeEqual<Exclude<typeof ruledInserted.data, null>, { id: number | null; note: string | null }[]>
+      TypeEqual<
+        Exclude<typeof ruledInserted.data, null>,
+        { id: number | null; note: string | null }[]
+      >
     >(true)
     expect(ruledInserted.data).toEqual([{ id: 9965, note: null }])
     const ruledStored = await postgrest.from('s43_notes').insert({ id: 9966, note: 'kept' })
@@ -1398,7 +1404,10 @@ describe('a layer an INSTEAD OF trigger takes one statement at, over an INSTEAD 
       .select('id, note')
     expect(ruledUpdated.error).toBeNull()
     expectType<
-      TypeEqual<Exclude<typeof ruledUpdated.data, null>, { id: number | null; note: string | null }[]>
+      TypeEqual<
+        Exclude<typeof ruledUpdated.data, null>,
+        { id: number | null; note: string | null }[]
+      >
     >(true)
     expect(ruledUpdated.data).toEqual([{ id: 9966, note: null }])
   })
@@ -1439,9 +1448,9 @@ describe('the option above a layer an INSTEAD rule or trigger takes', () => {
       .insert({ id: 9990, note: null })
       .select()
     expect(ruled.error).toBeNull()
-    expectType<TypeEqual<Exclude<typeof ruled.data, null>, { id: number | null; note: string | null }[]>>(
-      true
-    )
+    expectType<
+      TypeEqual<Exclude<typeof ruled.data, null>, { id: number | null; note: string | null }[]>
+    >(true)
     expect(ruled.data).toEqual([{ id: 9990, note: null }])
 
     const triggered = await postgrest
@@ -1730,7 +1739,9 @@ describe('a DELETE an INSTEAD rule takes', () => {
     expect(deleted.data).toEqual([{ account_id: null, key: null, s55_accounts: null }])
     // the rule removed the ledger row, and the stored order stays
     expect((await postgrest.from('s55_ledger').select('id').eq('id', 9950)).data).toEqual([])
-    expect((await postgrest.from('s55_orders').select('id').eq('id', 9950)).data).toEqual([{ id: 9950 }])
+    expect((await postgrest.from('s55_orders').select('id').eq('id', 9950)).data).toEqual([
+      { id: 9950 },
+    ])
   })
 
   test('is the row it removed where nothing takes the DELETE: the same select keeps what the table proves', async () => {
@@ -1753,7 +1764,7 @@ describe('a DELETE an INSTEAD rule takes', () => {
 
   // `test/supabase.overrides.ts` declares the account of an order present when its region is, for the stored rows of both
   // order tables. The rule returns no key, so the declaration cannot restore the account on the response of the rule
-  test('keeps the embed NULL where a declaration says the stored row has it: the key of the response is the rule\'s', async () => {
+  test("keeps the embed NULL where a declaration says the stored row has it: the key of the response is the rule's", async () => {
     const ledger = await postgrest.from('s55_ledger').insert({ id: 9950 })
     expect(ledger.error).toBeNull()
     const deleted = await postgrest
@@ -1785,7 +1796,9 @@ describe('a DELETE an INSTEAD rule takes', () => {
         { account_id: number; s55_accounts: { id: number; s55_regions: { id: number } } }[]
       >
     >(true)
-    expect(read.data).toEqual([{ account_id: 9950, s55_accounts: { id: 9950, s55_regions: { id: 9950 } } }])
+    expect(read.data).toEqual([
+      { account_id: 9950, s55_accounts: { id: 9950, s55_regions: { id: 9950 } } },
+    ])
 
     const stored = await postgrest.from('s55_plain_orders').insert({ id: 9951, account_id: 9950 })
     expect(stored.error).toBeNull()
@@ -1828,31 +1841,55 @@ describe('a DELETE an INSTEAD rule takes', () => {
   test('answers with the rule where it fires in a normal session: the default, and the one enabled always', async () => {
     const ledger = await postgrest.from('s55_ledger').insert({ id: 9950 })
     expect(ledger.error).toBeNull()
-    const origin = await postgrest.from('s55_archive_origin').delete().eq('id', 9950).select('id, note')
+    const origin = await postgrest
+      .from('s55_archive_origin')
+      .delete()
+      .eq('id', 9950)
+      .select('id, note')
     expect(origin.error).toBeNull()
-    expectType<TypeEqual<Exclude<typeof origin.data, null>, { id: number | null; note: string | null }[]>>(true)
+    expectType<
+      TypeEqual<Exclude<typeof origin.data, null>, { id: number | null; note: string | null }[]>
+    >(true)
     expect(origin.data).toEqual([{ id: 9950, note: null }])
 
     // the rule above removed the ledger row: the one enabled always answers for a row of its own
     const again = await postgrest.from('s55_ledger').insert({ id: 9950 })
     expect(again.error).toBeNull()
-    const always = await postgrest.from('s55_archive_always').delete().eq('id', 9950).select('id, note')
+    const always = await postgrest
+      .from('s55_archive_always')
+      .delete()
+      .eq('id', 9950)
+      .select('id, note')
     expect(always.error).toBeNull()
-    expectType<TypeEqual<Exclude<typeof always.data, null>, { id: number | null; note: string | null }[]>>(true)
+    expectType<
+      TypeEqual<Exclude<typeof always.data, null>, { id: number | null; note: string | null }[]>
+    >(true)
     expect(always.data).toEqual([{ id: 9950, note: null }])
   })
 
   test('is the row it removed where the rule is disabled, or fires in a replica only', async () => {
-    const stored = await postgrest.from('s55_archive_disabled').insert({ id: 9951, note: 'removed' })
+    const stored = await postgrest
+      .from('s55_archive_disabled')
+      .insert({ id: 9951, note: 'removed' })
     expect(stored.error).toBeNull()
-    const disabled = await postgrest.from('s55_archive_disabled').delete().eq('id', 9951).select('id, note')
+    const disabled = await postgrest
+      .from('s55_archive_disabled')
+      .delete()
+      .eq('id', 9951)
+      .select('id, note')
     expect(disabled.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof disabled.data, null>, { id: number; note: string }[]>>(true)
     expect(disabled.data).toEqual([{ id: 9951, note: 'removed' }])
 
-    const replicaStored = await postgrest.from('s55_archive_replica').insert({ id: 9952, note: 'removed' })
+    const replicaStored = await postgrest
+      .from('s55_archive_replica')
+      .insert({ id: 9952, note: 'removed' })
     expect(replicaStored.error).toBeNull()
-    const replica = await postgrest.from('s55_archive_replica').delete().eq('id', 9952).select('id, note')
+    const replica = await postgrest
+      .from('s55_archive_replica')
+      .delete()
+      .eq('id', 9952)
+      .select('id, note')
     expect(replica.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof replica.data, null>, { id: number; note: string }[]>>(true)
     expect(replica.data).toEqual([{ id: 9952, note: 'removed' }])
@@ -1865,10 +1902,14 @@ describe('a DELETE an INSTEAD rule takes', () => {
 describe('an INSERT or an UPDATE an INSTEAD rule takes', () => {
   type Taken = { id: number | null; note: string | null }[]
   type Stored = { id: number; note: string }[]
-  const sunk = async (id: number) => (await postgrest.from('s56_sink').select('id, note').eq('id', id)).data
+  const sunk = async (id: number) =>
+    (await postgrest.from('s56_sink').select('id, note').eq('id', id)).data
 
   test('answers with the rule RETURNING list, and the row goes where the rule puts it', async () => {
-    const inserted = await postgrest.from('s56_ruled').insert({ id: 10001, note: 'a' }).select('id, note')
+    const inserted = await postgrest
+      .from('s56_ruled')
+      .insert({ id: 10001, note: 'a' })
+      .select('id, note')
     expect(inserted.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof inserted.data, null>, Taken>>(true)
     expect(inserted.data).toEqual([{ id: null, note: null }])
@@ -1877,7 +1918,11 @@ describe('an INSERT or an UPDATE an INSTEAD rule takes', () => {
 
     const sink = await postgrest.from('s56_sink').insert({ id: 10000, note: 'before' })
     expect(sink.error).toBeNull()
-    const updated = await postgrest.from('s56_ruled').update({ note: 'b' }).eq('id', 10000).select('id, note')
+    const updated = await postgrest
+      .from('s56_ruled')
+      .update({ note: 'b' })
+      .eq('id', 10000)
+      .select('id, note')
     expect(updated.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof updated.data, null>, Taken>>(true)
     expect(updated.data).toEqual([{ id: null, note: null }])
@@ -1890,7 +1935,10 @@ describe('an INSERT or an UPDATE an INSTEAD rule takes', () => {
 
   test('is taken for the statement the rule is for, and not for the other', async () => {
     // a rule for the INSERT: the UPDATE answers with the row it stored
-    const inserted = await postgrest.from('s56_insert_ruled').insert({ id: 10001, note: 'a' }).select('id, note')
+    const inserted = await postgrest
+      .from('s56_insert_ruled')
+      .insert({ id: 10001, note: 'a' })
+      .select('id, note')
     expect(inserted.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof inserted.data, null>, Taken>>(true)
     expect(inserted.data).toEqual([{ id: null, note: null }])
@@ -1904,23 +1952,33 @@ describe('an INSERT or an UPDATE an INSTEAD rule takes', () => {
     expect(updated.data).toEqual([{ id: 10000, note: 'kept' }])
 
     // a rule for the UPDATE: the INSERT answers with the row it stored
-    const stored = await postgrest.from('s56_update_ruled').insert({ id: 10001, note: 'a' }).select('id, note')
+    const stored = await postgrest
+      .from('s56_update_ruled')
+      .insert({ id: 10001, note: 'a' })
+      .select('id, note')
     expect(stored.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof stored.data, null>, Stored>>(true)
     expect(stored.data).toEqual([{ id: 10001, note: 'a' }])
-    expect((await postgrest.from('s56_update_ruled').select('id, note').eq('id', 10001)).data).toEqual([
-      { id: 10001, note: 'a' },
-    ])
+    expect(
+      (await postgrest.from('s56_update_ruled').select('id, note').eq('id', 10001)).data
+    ).toEqual([{ id: 10001, note: 'a' }])
     const sink = await postgrest.from('s56_sink').insert({ id: 10000, note: 'before' })
     expect(sink.error).toBeNull()
-    const taken = await postgrest.from('s56_update_ruled').update({ note: 'b' }).eq('id', 10000).select('id, note')
+    const taken = await postgrest
+      .from('s56_update_ruled')
+      .update({ note: 'b' })
+      .eq('id', 10000)
+      .select('id, note')
     expect(taken.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof taken.data, null>, Taken>>(true)
     expect(taken.data).toEqual([{ id: null, note: null }])
   })
 
   test('is taken by a rule enabled always, as by the default one', async () => {
-    const inserted = await postgrest.from('s56_always').insert({ id: 10001, note: 'a' }).select('id, note')
+    const inserted = await postgrest
+      .from('s56_always')
+      .insert({ id: 10001, note: 'a' })
+      .select('id, note')
     expect(inserted.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof inserted.data, null>, Taken>>(true)
     expect(inserted.data).toEqual([{ id: null, note: null }])
@@ -1928,21 +1986,33 @@ describe('an INSERT or an UPDATE an INSTEAD rule takes', () => {
   })
 
   test('is taken from a view over the table, however many layers there are, and by a rule on the view itself', async () => {
-    const over = await postgrest.from('s56_over_ruled').insert({ id: 10001, note: 'a' }).select('id, note')
+    const over = await postgrest
+      .from('s56_over_ruled')
+      .insert({ id: 10001, note: 'a' })
+      .select('id, note')
     expect(over.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof over.data, null>, Taken>>(true)
     expect(over.data).toEqual([{ id: null, note: null }])
-    const deeper = await postgrest.from('s56_over_over_ruled').insert({ id: 10002, note: 'b' }).select('id, note')
+    const deeper = await postgrest
+      .from('s56_over_over_ruled')
+      .insert({ id: 10002, note: 'b' })
+      .select('id, note')
     expect(deeper.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof deeper.data, null>, Taken>>(true)
     expect(deeper.data).toEqual([{ id: null, note: null }])
-    const ruleView = await postgrest.from('s56_rule_view').insert({ id: 10003, note: 'c' }).select('id, note')
+    const ruleView = await postgrest
+      .from('s56_rule_view')
+      .insert({ id: 10003, note: 'c' })
+      .select('id, note')
     expect(ruleView.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof ruleView.data, null>, Taken>>(true)
     expect(ruleView.data).toEqual([{ id: null, note: null }])
-    expect((await postgrest.from('s56_plain').select('id').in('id', [10001, 10002, 10003])).data).toEqual([])
     expect(
-      (await postgrest.from('s56_sink').select('id').in('id', [10001, 10002, 10003]).order('id')).data
+      (await postgrest.from('s56_plain').select('id').in('id', [10001, 10002, 10003])).data
+    ).toEqual([])
+    expect(
+      (await postgrest.from('s56_sink').select('id').in('id', [10001, 10002, 10003]).order('id'))
+        .data
     ).toEqual([{ id: 10001 }, { id: 10002 }, { id: 10003 }])
 
     // the view over the table with the rule for the INSERT only: its UPDATE is the table's own
@@ -1957,12 +2027,18 @@ describe('an INSERT or an UPDATE an INSTEAD rule takes', () => {
   })
 
   test('answers with the stored row where nothing takes the statement: a plain table, and a view tied by a predicate only', async () => {
-    const plain = await postgrest.from('s56_plain').insert({ id: 10001, note: 'a' }).select('id, note')
+    const plain = await postgrest
+      .from('s56_plain')
+      .insert({ id: 10001, note: 'a' })
+      .select('id, note')
     expect(plain.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof plain.data, null>, Stored>>(true)
     expect(plain.data).toEqual([{ id: 10001, note: 'a' }])
     // a write to the view is rewritten to a write to `s56_plain`: the table with the rule is only read by its predicate
-    const view = await postgrest.from('s56_reads_ruled').insert({ id: 10002, note: 'b' }).select('id, note')
+    const view = await postgrest
+      .from('s56_reads_ruled')
+      .insert({ id: 10002, note: 'b' })
+      .select('id, note')
     expect(view.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof view.data, null>, Stored>>(true)
     expect(view.data).toEqual([{ id: 10002, note: 'b' }])
@@ -1970,16 +2046,25 @@ describe('an INSERT or an UPDATE an INSTEAD rule takes', () => {
       { id: 10002, note: 'b' },
     ])
     // the DELETE of a view with rules for the INSERT and the UPDATE is rewritten to the table, which no rule takes
-    const deleted = await postgrest.from('s56_rule_view').delete().eq('id', 10001).select('id, note')
+    const deleted = await postgrest
+      .from('s56_rule_view')
+      .delete()
+      .eq('id', 10001)
+      .select('id, note')
     expect(deleted.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof deleted.data, null>, Stored>>(true)
     expect(deleted.data).toEqual([{ id: 10001, note: 'a' }])
   })
 
   test('is the stored row where the rule is disabled (the INSERT) or fires in a replica only (the UPDATE)', async () => {
-    const inserted = await postgrest.from('s55_stored_disabled').insert({ id: 10001, note: 'a' }).select('id, note')
+    const inserted = await postgrest
+      .from('s55_stored_disabled')
+      .insert({ id: 10001, note: 'a' })
+      .select('id, note')
     expect(inserted.error).toBeNull()
-    expectType<TypeEqual<Exclude<typeof inserted.data, null>, { id: number; note: string | null }[]>>(true)
+    expectType<
+      TypeEqual<Exclude<typeof inserted.data, null>, { id: number; note: string | null }[]>
+    >(true)
     expect(inserted.data).toEqual([{ id: 10001, note: 'a' }])
     const updated = await postgrest
       .from('s55_stored_disabled')
@@ -1987,15 +2072,20 @@ describe('an INSERT or an UPDATE an INSTEAD rule takes', () => {
       .eq('id', 10001)
       .select('id, note')
     expect(updated.error).toBeNull()
-    expectType<TypeEqual<Exclude<typeof updated.data, null>, { id: number; note: string | null }[]>>(true)
+    expectType<
+      TypeEqual<Exclude<typeof updated.data, null>, { id: number; note: string | null }[]>
+    >(true)
     expect(updated.data).toEqual([{ id: 10001, note: 'b' }])
-    expect((await postgrest.from('s55_stored_disabled').select('id, note').eq('id', 10001)).data).toEqual([
-      { id: 10001, note: 'b' },
-    ])
+    expect(
+      (await postgrest.from('s55_stored_disabled').select('id, note').eq('id', 10001)).data
+    ).toEqual([{ id: 10001, note: 'b' }])
   })
 
   test('has no response where only a conditional rule takes it: PostgreSQL refuses the RETURNING list', async () => {
-    const inserted = await postgrest.from('s56_conditional').insert({ id: 10001, note: 'a' }).select('id, note')
+    const inserted = await postgrest
+      .from('s56_conditional')
+      .insert({ id: 10001, note: 'a' })
+      .select('id, note')
     expect(inserted.error).not.toBeNull()
     expect(inserted.data).toBeNull()
     expectType<TypeEqual<Exclude<typeof inserted.data, null>, Taken>>(true)
@@ -2085,7 +2175,9 @@ describe('a computed column a view above a rule and a trigger on one view forwar
     ])
 
     // the table of migration 24 holds the row the trigger of its view updates
-    const seeded = await postgrest.from('s24_items').insert({ id: 10205, name: 'seed', secret: 'before' })
+    const seeded = await postgrest
+      .from('s24_items')
+      .insert({ id: 10205, name: 'seed', secret: 'before' })
     expect(seeded.error).toBeNull()
     const updated = await postgrest
       .from('s60_outer_update_trigger')
@@ -2143,7 +2235,9 @@ describe('a view whose only INSTEAD rule for a statement is conditional', () => 
       // @ts-expect-error no rule and no trigger takes the UPDATE, and `secret` is computed
       .update({ secret: 'u' })
       .eq('id', 10181)
-    expect(computed.error?.message).toMatch(/cannot update column "secret" of view "s63_cond_insert"/)
+    expect(computed.error?.message).toMatch(
+      /cannot update column "secret" of view "s63_cond_insert"/
+    )
   })
 
   test('refuses every UPDATE, and takes the INSERT the database carries out', async () => {
