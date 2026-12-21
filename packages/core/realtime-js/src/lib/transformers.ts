@@ -197,7 +197,11 @@ export const toJson = (value: RecordValue): RecordValue => {
 }
 
 /**
- * Converts a Postgres Array into a native JS array
+ * Converts one-dimensional, comma-delimited Postgres array output into a native JS array.
+ * Already decoded arrays and nested array literals pass through unchanged.
+ *
+ * @example toArray('{plain,"a,b",NULL,"NULL"}', 'text')
+ * //=> ['plain', 'a,b', null, 'NULL']
  *
  * @example toArray('{}', 'int4')
  * //=> []
@@ -216,22 +220,55 @@ export const toArray = (value: RecordValue, type: string): RecordValue => {
   const openBrace = value[0]
 
   // Confirm value is a Postgres array by checking curly brackets
-  if (openBrace === '{' && closeBrace === '}') {
-    let arr
-    const valTrim = value.slice(1, lastIdx)
-
-    // TODO: find a better solution to separate Postgres array data
-    try {
-      arr = JSON.parse('[' + valTrim + ']')
-    } catch (_) {
-      // WARNING: splitting on comma does not cover all edge cases
-      arr = valTrim ? valTrim.split(',') : []
-    }
-
-    return arr.map((val: BaseValue) => convertCell(type, val))
+  if (openBrace !== '{' || closeBrace !== '}') {
+    return value
   }
 
-  return value
+  // PostgreSQL quotes individual elements only when needed. Read one-dimensional
+  // array output without inferring JSON types from unquoted text like 42 or true.
+  const elements: BaseValue[] = []
+  let pos = 1
+  while (pos < lastIdx) {
+    const quoted = value[pos] === '"'
+    let element = ''
+    if (quoted) {
+      pos++
+      while (pos < lastIdx && value[pos] !== '"') {
+        if (value[pos] === '\\') {
+          pos++
+        }
+        element += value[pos++]
+      }
+      if (pos >= lastIdx) {
+        return value
+      }
+      pos++
+    } else {
+      const start = pos
+      while (pos < lastIdx && value[pos] !== ',') {
+        // Nested arrays cannot be represented as a flat list.
+        if (value[pos] === '{') {
+          return value
+        }
+        pos++
+      }
+      if (start === pos) {
+        return value
+      }
+      element = value.slice(start, pos)
+    }
+
+    elements.push(!quoted && element === 'NULL' ? null : element)
+    if (pos === lastIdx) {
+      break
+    }
+    if (value[pos] !== ',' || pos + 1 === lastIdx) {
+      return value
+    }
+    pos++
+  }
+
+  return elements.map((element) => convertCell(type, element)) as BaseValue[]
 }
 
 /**
