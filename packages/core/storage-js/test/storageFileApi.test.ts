@@ -156,7 +156,33 @@ describe('Object API', () => {
       expect(res.data?.[0].signedUrl).not.toMatch(/&$/)
     })
 
-    it('will append a versionId parameter to getPublicUrl', () => {
+    
+
+    it('createSignedUrls sends transform in the request body', async () => {
+    const uploadRes = await storage.from(bucketName).upload(uploadPath, file)
+    expect(uploadRes.error).toBeNull()
+
+    const originalFetch = global.fetch
+    const mockFetch = jest.fn(originalFetch)
+    global.fetch = mockFetch
+    try {
+      const res = await storage.from(bucketName).createSignedUrls([uploadPath], 2000, {
+        transform: { width: 100, height: 100 },
+      })
+      expect(res.error).toBeNull()
+      expect(res.data).toHaveLength(1)
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/object/sign/'),
+        expect.objectContaining({
+          body: expect.stringContaining('"transform":{"width":100,"height":100}'),
+        })
+      )
+    } finally {
+      global.fetch = originalFetch
+    }
+  })
+
+  it('will append a versionId parameter to getPublicUrl', () => {
       const versionId = 'test-version-id'
       const res = storage.from(bucketName).getPublicUrl(uploadPath, {
         versionId,
