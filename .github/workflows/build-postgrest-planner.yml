@@ -65,7 +65,17 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
-      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+      # The repository's Actions policy does not allow third-party nix actions; the upstream installer is pinned and
+      # checked against its published digest instead.
+      - name: Install nix
+        env:
+          NIX_VERSION: 2.31.2
+          NIX_INSTALL_SHA256: 078e2ffeddf6a9c1f22adf41458ccc46a58bb26911a9e01579645314f9982994
+        run: |
+          curl -fsSL "https://releases.nixos.org/nix/nix-${NIX_VERSION}/install" -o "$RUNNER_TEMP/nix-install"
+          echo "${NIX_INSTALL_SHA256}  $RUNNER_TEMP/nix-install" | sha256sum -c -
+          sh "$RUNNER_TEMP/nix-install" --daemon --yes
+          echo /nix/var/nix/profiles/default/bin >> "$GITHUB_PATH"
 
       # The nix store itself is not cached: the toolchain closure alone is ~6 GB, most of the repository's 10 GB cache.
       # The cabal store and the work tree (libpq, PostgREST sources, patched forks, dist-newstyle) are, keyed on their
