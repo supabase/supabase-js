@@ -13,6 +13,24 @@
 - Hinata Masaki
 - Lukas Klingsbo
 
+## 2.120.1 (2026-12-15)
+
+### 🩹 Fixes
+
+- **auth:** return AuthInvalidJwtError when a JWT header or payload is not valid JSON ([#3075](https://github.com/supabase/supabase-js/pull/3075))
+- **postgrest:** replace earlier preferences in maxAffected ([#2844](https://github.com/supabase/supabase-js/pull/2844))
+- **postgrest:** keep client Prefer header in rpc() ([#2851](https://github.com/supabase/supabase-js/pull/2851))
+- **realtime:** forward an explicit send() timeout of 0 ([#2869](https://github.com/supabase/supabase-js/pull/2869))
+- **supabase:** request gzip responses on Cloudflare Workers ([#3072](https://github.com/supabase/supabase-js/pull/3072))
+
+### ❤️ Thank You
+
+- Felix Gabler @felixgabler
+- Lukas Klingsbo
+- Mohammed Alkindi
+- Shohruh Toyirov @Brian-1812
+- Yann Braga
+
 ## 2.120.0 (2026-11-30)
 
 ### 🚀 Features
