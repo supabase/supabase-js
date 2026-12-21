@@ -1,4 +1,3 @@
-import { loadPlanner } from '@supabase/postgrest-planner'
 import type { Planner, PlanSuccess, ShapeField, Supplementary } from '@supabase/postgrest-planner'
 import { createSelectsContext, printSelects } from '../src'
 import type { AcquiredSchema } from '../src'
@@ -51,6 +50,7 @@ describe('a filter on the `!inner` descendant of a left-joined to-one embed', ()
   let planner: Planner
   beforeAll(async () => {
     const wasmPath = plannerWasmPath()
+    const { loadPlanner } = await import('@supabase/postgrest-planner')
     planner = await loadPlanner(wasmPath ? { wasmPath } : {})
   })
 

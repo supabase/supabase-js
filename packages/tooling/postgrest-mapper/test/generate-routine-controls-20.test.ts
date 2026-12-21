@@ -1,4 +1,3 @@
-import { loadPlanner } from '@supabase/postgrest-planner'
 import type { Planner, PlanSuccess, ShapeField, Supplementary } from '@supabase/postgrest-planner'
 import { createSelectsContext, generateDeclarations, printSelects } from '../src'
 import type { AcquiredSchema, GenerateDeclarationsResult } from '../src'
@@ -179,6 +178,7 @@ describe('the exported selects printer, given a plan of an explicit `pg_catalog`
   let planner: Planner
   beforeAll(async () => {
     const wasmPath = plannerWasmPath()
+    const { loadPlanner } = await import('@supabase/postgrest-planner')
     planner = await loadPlanner(wasmPath ? { wasmPath } : {})
   })
 

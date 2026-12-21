@@ -1,4 +1,3 @@
-import { loadPlanner } from '@supabase/postgrest-planner'
 import type { Planner, PlanSuccess, ShapeEmbed, Supplementary } from '@supabase/postgrest-planner'
 import { createPlannerHost, generateDeclarations } from '../src'
 import type { AcquiredSchema, GenerateDeclarationsResult } from '../src'
@@ -168,6 +167,7 @@ describe('a planner loaded directly with acquired output', () => {
   let planner: Planner
   beforeAll(async () => {
     const wasmPath = plannerWasmPath()
+    const { loadPlanner } = await import('@supabase/postgrest-planner')
     planner = await loadPlanner(wasmPath ? { wasmPath } : {})
   })
 
