@@ -47,10 +47,10 @@ const RESERVED_KEYS = new Set(['select', 'columns', 'on_conflict', ...RESERVED_E
  * `"limit"` and `plans.order` becomes `plans."order"`.
  */
 function filterKey(column: string): string {
-  const dot = column.lastIndexOf('.')
-  const name = column.slice(dot + 1)
+  const nameStart = column.lastIndexOf('.') + 1
+  const name = column.slice(nameStart)
   if (RESERVED_KEYS.has(column) || RESERVED_EMBEDDABLE_KEYS.has(name)) {
-    return `${column.slice(0, dot + 1)}"${name}"`
+    return `${column.slice(0, nameStart)}"${name}"`
   }
   return column
 }
@@ -213,7 +213,7 @@ export default class PostgrestFilterBuilder<
         ? NonNullable<ResolvedFilterValue>
         : never
   ): this {
-    this.url.searchParams.append(filterKey(column as string), `eq.${value}`)
+    this.appendFilter(column as string, `eq.${value}`)
     return this
   }
 
@@ -282,7 +282,7 @@ export default class PostgrestFilterBuilder<
         ? Resolved
         : never
   ): this {
-    this.url.searchParams.append(filterKey(column as string), `neq.${value}`)
+    this.appendFilter(column as string, `neq.${value}`)
     return this
   }
 
@@ -338,7 +338,7 @@ export default class PostgrestFilterBuilder<
   gt<ColumnName extends string & keyof Row>(column: ColumnName, value: Row[ColumnName]): this
   gt(column: string, value: unknown): this
   gt(column: string, value: unknown): this {
-    this.url.searchParams.append(filterKey(column), `gt.${value}`)
+    this.appendFilter(column, `gt.${value}`)
     return this
   }
 
@@ -393,7 +393,7 @@ export default class PostgrestFilterBuilder<
   gte<ColumnName extends string & keyof Row>(column: ColumnName, value: Row[ColumnName]): this
   gte(column: string, value: unknown): this
   gte(column: string, value: unknown): this {
-    this.url.searchParams.append(filterKey(column), `gte.${value}`)
+    this.appendFilter(column, `gte.${value}`)
     return this
   }
 
@@ -444,7 +444,7 @@ export default class PostgrestFilterBuilder<
   lt<ColumnName extends string & keyof Row>(column: ColumnName, value: Row[ColumnName]): this
   lt(column: string, value: unknown): this
   lt(column: string, value: unknown): this {
-    this.url.searchParams.append(filterKey(column), `lt.${value}`)
+    this.appendFilter(column, `lt.${value}`)
     return this
   }
 
@@ -499,7 +499,7 @@ export default class PostgrestFilterBuilder<
   lte<ColumnName extends string & keyof Row>(column: ColumnName, value: Row[ColumnName]): this
   lte(column: string, value: unknown): this
   lte(column: string, value: unknown): this {
-    this.url.searchParams.append(filterKey(column), `lte.${value}`)
+    this.appendFilter(column, `lte.${value}`)
     return this
   }
 
@@ -550,7 +550,7 @@ export default class PostgrestFilterBuilder<
   like<ColumnName extends string & keyof Row>(column: ColumnName, pattern: string): this
   like(column: string, pattern: string): this
   like(column: string, pattern: string): this {
-    this.url.searchParams.append(filterKey(column), `like.${pattern}`)
+    this.appendFilter(column, `like.${pattern}`)
     return this
   }
 
@@ -569,7 +569,7 @@ export default class PostgrestFilterBuilder<
   ): this
   likeAllOf(column: string, patterns: readonly string[]): this
   likeAllOf(column: string, patterns: readonly string[]): this {
-    this.url.searchParams.append(filterKey(column), `like(all).{${patterns.join(',')}}`)
+    this.appendFilter(column, `like(all).{${patterns.join(',')}}`)
     return this
   }
 
@@ -588,7 +588,7 @@ export default class PostgrestFilterBuilder<
   ): this
   likeAnyOf(column: string, patterns: readonly string[]): this
   likeAnyOf(column: string, patterns: readonly string[]): this {
-    this.url.searchParams.append(filterKey(column), `like(any).{${patterns.join(',')}}`)
+    this.appendFilter(column, `like(any).{${patterns.join(',')}}`)
     return this
   }
 
@@ -639,7 +639,7 @@ export default class PostgrestFilterBuilder<
   ilike<ColumnName extends string & keyof Row>(column: ColumnName, pattern: string): this
   ilike(column: string, pattern: string): this
   ilike(column: string, pattern: string): this {
-    this.url.searchParams.append(filterKey(column), `ilike.${pattern}`)
+    this.appendFilter(column, `ilike.${pattern}`)
     return this
   }
 
@@ -658,7 +658,7 @@ export default class PostgrestFilterBuilder<
   ): this
   ilikeAllOf(column: string, patterns: readonly string[]): this
   ilikeAllOf(column: string, patterns: readonly string[]): this {
-    this.url.searchParams.append(filterKey(column), `ilike(all).{${patterns.join(',')}}`)
+    this.appendFilter(column, `ilike(all).{${patterns.join(',')}}`)
     return this
   }
 
@@ -677,7 +677,7 @@ export default class PostgrestFilterBuilder<
   ): this
   ilikeAnyOf(column: string, patterns: readonly string[]): this
   ilikeAnyOf(column: string, patterns: readonly string[]): this {
-    this.url.searchParams.append(filterKey(column), `ilike(any).{${patterns.join(',')}}`)
+    this.appendFilter(column, `ilike(any).{${patterns.join(',')}}`)
     return this
   }
 
@@ -691,7 +691,7 @@ export default class PostgrestFilterBuilder<
   regexMatch<ColumnName extends string & keyof Row>(column: ColumnName, pattern: string): this
   regexMatch(column: string, pattern: string): this
   regexMatch(column: string, pattern: string): this {
-    this.url.searchParams.append(filterKey(column), `match.${pattern}`)
+    this.appendFilter(column, `match.${pattern}`)
     return this
   }
 
@@ -705,7 +705,7 @@ export default class PostgrestFilterBuilder<
   regexIMatch<ColumnName extends string & keyof Row>(column: ColumnName, pattern: string): this
   regexIMatch(column: string, pattern: string): this
   regexIMatch(column: string, pattern: string): this {
-    this.url.searchParams.append(filterKey(column), `imatch.${pattern}`)
+    this.appendFilter(column, `imatch.${pattern}`)
     return this
   }
 
@@ -769,7 +769,7 @@ export default class PostgrestFilterBuilder<
   ): this
   is(column: string, value: boolean | null): this
   is(column: string, value: boolean | null): this {
-    this.url.searchParams.append(filterKey(column), `is.${value}`)
+    this.appendFilter(column, `is.${value}`)
     return this
   }
 
@@ -791,7 +791,7 @@ export default class PostgrestFilterBuilder<
         ? ResolvedFilterValue
         : never
   ): this {
-    this.url.searchParams.append(filterKey(column), `isdistinct.${value}`)
+    this.appendFilter(column, `isdistinct.${value}`)
     return this
   }
 
@@ -864,7 +864,7 @@ export default class PostgrestFilterBuilder<
         else return `${s}`
       })
       .join(',')
-    this.url.searchParams.append(filterKey(column), `in.(${cleanedValues})`)
+    this.appendFilter(column, `in.(${cleanedValues})`)
     return this
   }
 
@@ -892,7 +892,7 @@ export default class PostgrestFilterBuilder<
         else return `${s}`
       })
       .join(',')
-    this.url.searchParams.append(filterKey(column), `not.in.(${cleanedValues})`)
+    this.appendFilter(column, `not.in.(${cleanedValues})`)
     return this
   }
 
@@ -1034,13 +1034,13 @@ export default class PostgrestFilterBuilder<
     if (typeof value === 'string') {
       // range types can be inclusive '[', ']' or exclusive '(', ')' so just
       // keep it simple and accept a string
-      this.url.searchParams.append(filterKey(column), `cs.${value}`)
+      this.appendFilter(column, `cs.${value}`)
     } else if (Array.isArray(value)) {
       // array
-      this.url.searchParams.append(filterKey(column), `cs.{${value.join(',')}}`)
+      this.appendFilter(column, `cs.{${value.join(',')}}`)
     } else {
       // json
-      this.url.searchParams.append(filterKey(column), `cs.${JSON.stringify(value)}`)
+      this.appendFilter(column, `cs.${JSON.stringify(value)}`)
     }
     return this
   }
@@ -1183,13 +1183,13 @@ export default class PostgrestFilterBuilder<
   containedBy(column: string, value: string | readonly unknown[] | Record<string, unknown>): this {
     if (typeof value === 'string') {
       // range
-      this.url.searchParams.append(filterKey(column), `cd.${value}`)
+      this.appendFilter(column, `cd.${value}`)
     } else if (Array.isArray(value)) {
       // array
-      this.url.searchParams.append(filterKey(column), `cd.{${value.join(',')}}`)
+      this.appendFilter(column, `cd.{${value.join(',')}}`)
     } else {
       // json
-      this.url.searchParams.append(filterKey(column), `cd.${JSON.stringify(value)}`)
+      this.appendFilter(column, `cd.${JSON.stringify(value)}`)
     }
     return this
   }
@@ -1253,7 +1253,7 @@ export default class PostgrestFilterBuilder<
   rangeGt<ColumnName extends string & keyof Row>(column: ColumnName, range: string): this
   rangeGt(column: string, range: string): this
   rangeGt(column: string, range: string): this {
-    this.url.searchParams.append(filterKey(column), `sr.${range}`)
+    this.appendFilter(column, `sr.${range}`)
     return this
   }
 
@@ -1317,7 +1317,7 @@ export default class PostgrestFilterBuilder<
   rangeGte<ColumnName extends string & keyof Row>(column: ColumnName, range: string): this
   rangeGte(column: string, range: string): this
   rangeGte(column: string, range: string): this {
-    this.url.searchParams.append(filterKey(column), `nxl.${range}`)
+    this.appendFilter(column, `nxl.${range}`)
     return this
   }
 
@@ -1379,7 +1379,7 @@ export default class PostgrestFilterBuilder<
   rangeLt<ColumnName extends string & keyof Row>(column: ColumnName, range: string): this
   rangeLt(column: string, range: string): this
   rangeLt(column: string, range: string): this {
-    this.url.searchParams.append(filterKey(column), `sl.${range}`)
+    this.appendFilter(column, `sl.${range}`)
     return this
   }
 
@@ -1443,7 +1443,7 @@ export default class PostgrestFilterBuilder<
   rangeLte<ColumnName extends string & keyof Row>(column: ColumnName, range: string): this
   rangeLte(column: string, range: string): this
   rangeLte(column: string, range: string): this {
-    this.url.searchParams.append(filterKey(column), `nxr.${range}`)
+    this.appendFilter(column, `nxr.${range}`)
     return this
   }
 
@@ -1506,7 +1506,7 @@ export default class PostgrestFilterBuilder<
   rangeAdjacent<ColumnName extends string & keyof Row>(column: ColumnName, range: string): this
   rangeAdjacent(column: string, range: string): this
   rangeAdjacent(column: string, range: string): this {
-    this.url.searchParams.append(filterKey(column), `adj.${range}`)
+    this.appendFilter(column, `adj.${range}`)
     return this
   }
 
@@ -1610,10 +1610,10 @@ export default class PostgrestFilterBuilder<
   overlaps(column: string, value: string | readonly unknown[]): this {
     if (typeof value === 'string') {
       // range
-      this.url.searchParams.append(filterKey(column), `ov.${value}`)
+      this.appendFilter(column, `ov.${value}`)
     } else {
       // array
-      this.url.searchParams.append(filterKey(column), `ov.{${value.join(',')}}`)
+      this.appendFilter(column, `ov.{${value.join(',')}}`)
     }
     return this
   }
@@ -1746,7 +1746,7 @@ export default class PostgrestFilterBuilder<
       typePart = 'w'
     }
     const configPart = config === undefined ? '' : `(${config})`
-    this.url.searchParams.append(filterKey(column), `${typePart}fts${configPart}.${query}`)
+    this.appendFilter(column, `${typePart}fts${configPart}.${query}`)
     return this
   }
 
@@ -1802,7 +1802,7 @@ export default class PostgrestFilterBuilder<
       // show up as `?column=eq.undefined`
       .filter(([_, value]) => value !== undefined)
       .forEach(([column, value]) => {
-        this.url.searchParams.append(filterKey(column), `eq.${value}`)
+        this.appendFilter(column, `eq.${value}`)
       })
     return this
   }
@@ -1918,7 +1918,7 @@ export default class PostgrestFilterBuilder<
     ThrowOnError
   > &
     this {
-    this.url.searchParams.append(filterKey(column), `not.${operator}.${value}`)
+    this.appendFilter(column, `not.${operator}.${value}`)
     return this as any
   }
 
@@ -2205,7 +2205,12 @@ export default class PostgrestFilterBuilder<
   ): this
   filter(column: string, operator: string, value: unknown): this
   filter(column: string, operator: string, value: unknown): this {
-    this.url.searchParams.append(filterKey(column), `${operator}.${value}`)
+    this.appendFilter(column, `${operator}.${value}`)
     return this
+  }
+
+  /** Appends a filter on `column`, with the column quoted by `filterKey`. */
+  private appendFilter(column: string, value: string): void {
+    this.url.searchParams.append(filterKey(column), value)
   }
 }
