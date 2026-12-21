@@ -1201,6 +1201,10 @@ supporting_symbols:
   - DefaultSchemaNameOf
   - PgrstJson
   - PgrstJsonText
+  - PgrstJsonStep
+  - PgrstJsonNull
+  - ColumnOf
+  - ColumnsRow
   - InvalidMethodError
   - Json
   - JsonIn
@@ -1208,3 +1212,7 @@ supporting_symbols:
   - PostgrestBuilder.~state
   - PostgrestFilterBuilder.~state
   - PostgrestTransformBuilder.~state
+  # The type-only member that carries the filter facts a builder has proven; it is never called.
+  - PostgrestBuilder.~facts
+  - PostgrestFilterBuilder.~facts
+  - PostgrestTransformBuilder.~facts
