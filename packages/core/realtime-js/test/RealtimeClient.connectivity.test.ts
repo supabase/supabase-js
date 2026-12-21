@@ -132,4 +132,34 @@ describe('RealtimeClient connectivity signal', () => {
     connectivity.set('online')
     expect(connectSpy).not.toHaveBeenCalled()
   })
+
+  test('schedules reconnectTimer retry when transport throws during async reconnect dial', async () => {
+    const connectivity = createConnectivityStore('online')
+    setup = setupRealtimeTest({
+      connectivity: connectivity.store,
+      reconnectAfterMs: () => 50,
+    })
+
+    setup.client.connect()
+    await setup.socketConnected()
+    await vi.waitFor(() => expect(setup.client.isConnected()).toBe(true))
+
+    const socket = setup.client.socketAdapter.getSocket()
+    const scheduleSpy = vi.spyOn(socket.reconnectTimer, 'scheduleTimeout')
+    let calls = 0
+    const transportSpy = vi.spyOn(socket, 'transportConnect').mockImplementation(() => {
+      calls += 1
+      if (calls === 1) {
+        throw new Error('transport dial failed')
+      }
+    })
+
+    setup.mockServer.clients()[0].close({ code: 1006, reason: 'Drop', wasClean: false })
+    await vi.waitFor(() => expect(transportSpy.mock.calls.length).toBeGreaterThanOrEqual(2))
+    expect(scheduleSpy.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect((setup.client as any)._pendingOnlineReconnect).toBe(true)
+
+    transportSpy.mockRestore()
+    scheduleSpy.mockRestore()
+  })
 })

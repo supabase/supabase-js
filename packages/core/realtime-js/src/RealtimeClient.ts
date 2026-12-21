@@ -324,7 +324,19 @@ export default class RealtimeClient {
         this._pendingOnlineReconnect = true
         return
       }
-      return originalSocketConnect(...args)
+      try {
+        return originalSocketConnect(...args)
+      } catch (error) {
+        if (this._connectivity && !this._manuallyDisconnected) {
+          this._pendingOnlineReconnect = true
+          this.log('error', 'error during socket connect dial', error)
+          if (!this._isOffline()) {
+            socket.reconnectTimer.scheduleTimeout()
+          }
+          return
+        }
+        throw error
+      }
     }
     this.httpEndpoint = httpEndpointURL(endPoint)
 
