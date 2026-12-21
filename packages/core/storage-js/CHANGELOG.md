@@ -1,3 +1,13 @@
+## 2.121.0 (2026-12-21)
+
+### 🩹 Fixes
+
+- **storage:** keep the escapes in the signed URLs the server returns ([#2996](https://github.com/supabase/supabase-js/pull/2996))
+
+### ❤️ Thank You
+
+- Lukas Klingsbo
+
 ## 2.120.1 (2026-12-15)
 
 This was a version bump only for @supabase/storage-js to align it with other projects, there were no code changes.
