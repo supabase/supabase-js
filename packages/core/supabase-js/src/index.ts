@@ -11,6 +11,8 @@ export * from '@supabase/auth-js'
 export type { User as AuthUser, Session as AuthSession } from '@supabase/auth-js'
 export type {
   PostgrestResponse,
+  PostgrestResponseSuccess,
+  PostgrestResponseFailure,
   PostgrestSingleResponse,
   PostgrestMaybeSingleResponse,
   PostgrestOpenApiSpec,
