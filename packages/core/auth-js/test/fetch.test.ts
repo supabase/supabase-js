@@ -47,6 +47,26 @@ describe('fetch', () => {
       expect(route).toHaveBeenCalledTimes(1)
     })
 
+    test('should throw AuthApiError with the response status if the error response is empty', async () => {
+      const route = server
+        .get('/')
+        .mockImplementationOnce((ctx) => {
+          ctx.status = 400
+          ctx.body = ''
+        })
+        .mockImplementation((ctx) => {
+          ctx.status = 200
+        })
+
+      const url = server.getURL().toString()
+      const error = await _request(fetch, 'GET', url).catch((e) => e)
+
+      expect(error).toBeInstanceOf(AuthApiError)
+      expect(error.status).toBe(400)
+      expect(error.message).toBe('Bad Request')
+      expect(route).toHaveBeenCalledTimes(1)
+    })
+
     test('should throw AuthRetryableFetchError upon internal server error (500)', async () => {
       const route = server
         .get('/')
@@ -175,18 +195,7 @@ describe('fetch', () => {
 
     test('should work with custom fetch implementation', async () => {
       const customFetch = (async () => {
-        return {
-          status: 400,
-          ok: false,
-          json: async () => {
-            return { message: 'invalid params' }
-          },
-          headers: {
-            get: () => {
-              return null
-            },
-          },
-        }
+        return new Response(JSON.stringify({ message: 'invalid params' }), { status: 400 })
       }) as unknown as typeof fetch
 
       const url = server.getURL().toString()

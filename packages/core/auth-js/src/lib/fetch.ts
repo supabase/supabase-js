@@ -82,11 +82,29 @@ export async function handleError(error: unknown) {
   }
 
   let data: any
+  let body: string
   try {
-    data = await error.json()
+    body = await error.text()
   } catch (e) {
     if (NETWORK_ERROR_CODES.includes(error.status)) {
       // statusText can be empty — HTTP/2 has no reason phrase
+      throw new AuthRetryableFetchError(error.statusText || `HTTP ${error.status}`, error.status)
+    }
+    throw new AuthUnknownError(_getErrorMessage(e), e)
+  }
+
+  if (body.length === 0) {
+    if (NETWORK_ERROR_CODES.includes(error.status)) {
+      // statusText can be empty — HTTP/2 has no reason phrase
+      throw new AuthRetryableFetchError(error.statusText || `HTTP ${error.status}`, error.status)
+    }
+    throw new AuthApiError(error.statusText || `HTTP ${error.status}`, error.status || 500, undefined)
+  }
+
+  try {
+    data = JSON.parse(body)
+  } catch (e) {
+    if (NETWORK_ERROR_CODES.includes(error.status)) {
       throw new AuthRetryableFetchError(error.statusText || `HTTP ${error.status}`, error.status)
     }
     throw new AuthUnknownError(_getErrorMessage(e), e)
