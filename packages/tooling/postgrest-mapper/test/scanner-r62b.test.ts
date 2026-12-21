@@ -1,7 +1,7 @@
 import { FAILING_COVERAGE } from '../src'
 import { operands, scan, selects } from './helpers'
 
-// Round 62 (the readers), Astra round 61 F8 and F9, each reproduced from its witness. A planning site reads its operand
+// Round 62 (the readers), review round 61 F8 and F9, each reproduced from its witness. A planning site reads its operand
 // with discovery (`discoverStrings`): every candidate is planned, an incomplete walk is reported, and a site with no
 // candidate at all keeps its unresolved failure. A root `order` whose column something else holds warns, as the order
 // through a `referencedTable` does.

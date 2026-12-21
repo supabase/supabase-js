@@ -1,7 +1,7 @@
 import { FAILING_COVERAGE, ModuleGraph, scanFiles } from '../src'
 import { scan, selects } from './helpers'
 
-// Round 62 (alternatives). Astra round 61 findings, each reproduced from its exact witness: the finite alternatives of a
+// Round 62 (alternatives). review round 61 findings, each reproduced from its exact witness: the finite alternatives of a
 // loop element are first-class (`writtenValues`), so every consumer reads each of them (a member projection, a GET flag,
 // a serialization hook, a namespace key), and evidence keeps the incompleteness of the walk it reads.
 

@@ -1,7 +1,7 @@
 import { FAILING_COVERAGE, ModuleGraph, scanFiles } from '../src'
 import { operands, scan, selects } from './helpers'
 
-// Round 64 (the discovery engine). Astra round 63 findings, each reproduced from its witness: one discovery result
+// Round 64 (the discovery engine). review round 63 findings, each reproduced from its witness: one discovery result
 // (alternatives with their provenance, `complete`, `lost`) that every reader projects, finite computed members, explicit
 // absence, represented defaults, initializer ownership fixed before any read, and bounded expansion.
 

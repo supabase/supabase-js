@@ -1,7 +1,7 @@
 import { FAILING_COVERAGE, ModuleGraph, scanFiles, type ScanOptions } from '../src'
 import { operands, scan, selects } from './helpers'
 
-// Round 68, the readers slice. Astra conformance round 67 F9-F15, each reproduced from its witness: a reader projects
+// Round 68, the readers slice. review round 67 F9-F15, each reproduced from its witness: a reader projects
 // the one discovery it holds (its gaps, what holds it), and every class is exercised by the reader matrix
 // (`scanner-r68r-matrix.test.ts`); these are the witnesses as written.
 

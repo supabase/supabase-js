@@ -1,7 +1,7 @@
 import { FAILING_COVERAGE, ModuleGraph, scanFiles } from '../src'
 import { operands, scan, selects } from './helpers'
 
-// Round 66, the engine slice. Astra round 65 findings F1-F8 and F15-F17, each reproduced from its witness: one discovery
+// Round 66, the engine slice. review round 65 findings F1-F8 and F15-F17, each reproduced from its witness: one discovery
 // result whose shared operations (choice, projection, construction, binding expansion) keep every contributing
 // uncertainty, which every reader projects.
 

@@ -1,6 +1,6 @@
 // The source shapes of the round-68 composition matrices (scanner-r68e-matrix, scanner-r68r-matrix): every supported
 // source shape composed with every other at depth 2 over a leaf value, with the facts each composed value has by
-// construction. Both matrices read the same shapes (codex/d1-freeze.md: the acceptance criterion of scanner discovery).
+// construction. Both matrices read the same shapes (the acceptance criterion of scanner discovery).
 
 /** What a composed value is, by construction: the facts the invariants are read against. */
 export interface Facts {

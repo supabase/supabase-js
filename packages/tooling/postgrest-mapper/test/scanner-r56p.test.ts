@@ -1,7 +1,7 @@
 import { FAILING_COVERAGE, ModuleGraph, scanFiles } from '../src'
 import { scan, selects } from './helpers'
 
-// Round 56 (provenance). Astra round 55 findings, each reproduced from its exact witness:
+// Round 56 (provenance). review round 55 findings, each reproduced from its exact witness:
 // - F2: a held computed key withholds proof, never the object it names (the planner reads its keys);
 // - F5: an annotation on an alias of a builder of a module no walk covers keeps the warning at the local uses;
 // - F6: a namespace key that names a projection and the default selection (`undefined`) is a selection;

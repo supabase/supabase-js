@@ -1,7 +1,7 @@
 import { FAILING_COVERAGE, ModuleGraph, scanFiles } from '../src'
 import { operands, scan } from './helpers'
 
-// Round 70, the engine slice. Astra round 69 findings F1, F2, F4 and F8, each reproduced from its witness: a projected
+// Round 70, the engine slice. review round 69 findings F1, F2, F4 and F8, each reproduced from its witness: a projected
 // default keeps the evidence of the absence it replaces, a spread that alone writes a property fails no operand, a
 // partial computed index keeps the elements it recovers, and a template keeps collecting causes past a substitution
 // that names nothing. The classes are in the engine matrix (`scanner-r68e-matrix.test.ts`).

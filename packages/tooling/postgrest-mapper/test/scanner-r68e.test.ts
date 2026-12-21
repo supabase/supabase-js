@@ -2,7 +2,7 @@ import { FAILING_COVERAGE, ModuleGraph, scanFiles } from '../src'
 import { classify, discoverStrings } from '../src/resolve'
 import { operands, probeOf, scan, selects } from './helpers'
 
-// Round 68, the engine slice. Astra round 67 findings F1-F8 and F16, each reproduced from its witness: the shared
+// Round 68, the engine slice. review round 67 findings F1-F8 and F16, each reproduced from its witness: the shared
 // operations (choice, projection, construction, binding expansion) keep the evidence they compose, and a definite write
 // needs the frozen syntactic proof.
 

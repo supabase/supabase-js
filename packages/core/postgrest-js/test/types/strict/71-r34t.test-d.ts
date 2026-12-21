@@ -3,7 +3,7 @@ import type { Data, Equal, Expect } from '../helpers'
 declare const cols: string
 
 // ---- F11 (a): a dynamic projection of one scalar that is an array
-// `int_array_upto` answers one `int[]` as the singular handler's whole value (planner-gaps-notes/r34t-runtime-witness.log),
+// `int_array_upto` answers one `int[]` as the singular handler's whole value (runtime witness),
 // and the projection (`cols`) is unproven (`unknown`), so the row says nothing of an array. A response replaced after
 // `maybeSingle()` states the element, which cannot rebuild that value: a later `single()` is `unknown`.
 const a0 = supabase

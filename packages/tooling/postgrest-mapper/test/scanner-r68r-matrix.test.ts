@@ -22,7 +22,7 @@ import {
 } from './matrix'
 
 // Round 68, the readers slice, strengthened in round 70 (conf69 F3-F12): the composition matrix of the scanner's
-// readers (codex/d1-freeze.md, the acceptance criterion of scanner discovery). Every reader of the scope4 §1 reader
+// readers (the acceptance criterion of scanner discovery). Every reader of the scope4 §1 reader
 // contract reads every source shape and leaf of the engine matrix composed at depth 2 (`./matrix`), in one scanned
 // program per reader and case, and the plans, warnings and failures are checked against the scope4 invariants: every
 // candidate is planned; held or lost local evidence warns at its cause (a line of the case, or the use line that reads

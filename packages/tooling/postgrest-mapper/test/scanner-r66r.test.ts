@@ -1,7 +1,7 @@
 import { FAILING_COVERAGE, ModuleGraph, scanFiles, type ScanOptions } from '../src'
 import { operands, scan, selects } from './helpers'
 
-// Round 66, the readers slice. Astra round 65 findings F9-F14, each reproduced from its witness: the scanner's readers
+// Round 66, the readers slice. review round 65 findings F9-F14, each reproduced from its witness: the scanner's readers
 // project the one shared discovery (gap causes, the alternatives a member is read out of) instead of reconstructing it.
 
 type Result = ReturnType<typeof scan>

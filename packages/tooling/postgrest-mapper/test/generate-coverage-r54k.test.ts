@@ -37,7 +37,7 @@ declare const k: number
 `
 const DATA = 'export type W = Expect<Equal<Data<typeof r>, number>>'
 
-/** Astra's module: two optional values read out of one object that the module reads twice */
+/** The reviewed module: two optional values read out of one object that the module reads twice */
 const FIELDS = `declare function read(): number | undefined
 
 const pair = { b: read(), g: read() }

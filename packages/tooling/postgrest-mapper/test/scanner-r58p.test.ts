@@ -1,7 +1,7 @@
 import { FAILING_COVERAGE, ModuleGraph, scanFiles } from '../src'
 import { scan, selects } from './helpers'
 
-// Round 58 (provenance). Astra round 57 findings, each reproduced from its exact witness:
+// Round 58 (provenance). review round 57 findings, each reproduced from its exact witness:
 // - F1: a serialization hook named through any variable source (a `let`, a destructured name, a default, a loop
 //   variable, an element or a member of those) is the visible evidence of a hook, warned and planned both ways;
 // - F4: the object a held key names is the contents of the argument, never the presence of the property that holds it;

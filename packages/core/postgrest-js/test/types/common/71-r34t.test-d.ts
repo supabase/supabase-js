@@ -9,7 +9,7 @@ declare const pick: { a: string } | { b: number }
 
 // ---- F2: a set of scalar arrays whose element can be NULL
 // `r26w_arrays` is a set of `int[]` that can hold one NULL element: `maybeSingle()` answers the element (`null`), and
-// the singular handler answers its one row as `{ pgrst_scalar: null }` (planner-gaps-notes/r34t-runtime-witness.log,
+// the singular handler answers its one row as `{ pgrst_scalar: null }` (runtime witness,
 // `s115_null_arrays`). The replacement states that the call may answer null, which the descriptor admits.
 const a0 = supabase.rpc('r26w_arrays').maybeSingle().returns<number[] | null>().single()
 type _71a = Expect<Equal<Data<typeof a0>, { pgrst_scalar: number[] | null }>>

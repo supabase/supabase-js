@@ -1,7 +1,7 @@
 import { FAILING_COVERAGE, ModuleGraph, scanFiles } from '../src'
 import { scan, selects } from './helpers'
 
-// Round 60 (the resolver contract). Astra round 59 findings, each reproduced from its exact witness: a discovery walk
+// Round 60 (the resolver contract). review round 59 findings, each reproduced from its exact witness: a discovery walk
 // returns its candidates and whether they are all the values (`complete`); discovery plans every candidate, evidence
 // (excluding a hook, a key sent for sure, a selection or an operand resolved without a warning, the format of an
 // explanation) needs a complete one.
