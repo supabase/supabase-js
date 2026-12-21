@@ -345,6 +345,35 @@ describe('handleError', () => {
     expect(error.message).toEqual('Bad Gateway')
   })
 
+  it('handles JSON-only fetch response objects', async () => {
+    const response = {
+      status: 400,
+      ok: false,
+      statusText: 'Bad Request',
+      headers: new Headers(),
+      json: async () => ({ message: 'invalid params' }),
+    }
+
+    const error: any = await handleError(response).catch((e) => e)
+
+    expect(error).toBeInstanceOf(AuthApiError)
+    expect(error.message).toEqual('invalid params')
+    expect(error.status).toEqual(400)
+  })
+
+  it('treats a whitespace-only response body as empty', async () => {
+    const response = new Response('  \n\t  ', {
+      status: 400,
+      statusText: 'Bad Request',
+    })
+
+    const error: any = await handleError(response).catch((e) => e)
+
+    expect(error).toBeInstanceOf(AuthApiError)
+    expect(error.status).toEqual(400)
+    expect(error.message).toEqual('Bad Request')
+  })
+
   it('falls back to the status code when there is no status text (HTTP/2)', async () => {
     const response = new Response('<html><body><h1>502 Bad Gateway</h1></body></html>', {
       status: 502,
