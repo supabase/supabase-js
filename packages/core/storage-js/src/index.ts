@@ -17,3 +17,33 @@ export type { CreateIndexOptions } from './packages/VectorIndexApi'
 // Types and Errors
 export * from './lib/types'
 export * from './lib/common/errors'
+
+// iceberg-js types returned by the analytics API
+export type {
+  AccessDelegation,
+  AuthConfig,
+  CommitTableResponse,
+  CreateNamespaceResponse,
+  CreateTableRequest,
+  DropTableRequest,
+  IcebergErrorResponse,
+  IcebergRestCatalogOptions,
+  IcebergType,
+  ListType,
+  MapType,
+  NamespaceIdentifier,
+  NamespaceMetadata,
+  PartitionField,
+  PartitionSpec,
+  PrimitiveType,
+  PrimitiveTypeValue,
+  SortField,
+  SortOrder,
+  StructField,
+  StructType,
+  TableField,
+  TableIdentifier,
+  TableMetadata,
+  TableSchema,
+  UpdateTableRequest,
+} from 'iceberg-js'
