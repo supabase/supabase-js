@@ -30,4 +30,14 @@ describe('isDistinct with null, against PostgREST', () => {
     expect(data).not.toHaveLength(0)
     expect(data!.every(({ name }) => name !== null)).toBe(true)
   })
+
+  test('is accepted on a column that is not text', async () => {
+    const { data, error } = await postgrest
+      .from('booking')
+      .select('id, hotel_id')
+      .isDistinct('hotel_id', null)
+    expect(error).toBeNull()
+    expect(data).not.toHaveLength(0)
+    expect(data!.every(({ hotel_id }) => hotel_id !== null)).toBe(true)
+  })
 })
