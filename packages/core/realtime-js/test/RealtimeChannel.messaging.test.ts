@@ -553,6 +553,16 @@ describe('send', () => {
       expect(options.body).toBe(payload)
     })
 
+    test('keeps a binary payload on the private channel', async () => {
+      const fetchStub = vi.fn().mockResolvedValue({ status: 202 })
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic', { config: { private: true } })
+
+      await channel.send({ type: 'broadcast', event: 'test', payload: new ArrayBuffer(1) })
+
+      expect(new URL(fetchStub.mock.calls[0][0]).searchParams.get('private')).toBe('true')
+    })
+
     test('leaves the socket connection params out of the request URL', async () => {
       const fetchStub = vi.fn().mockResolvedValue({
         ok: true,
