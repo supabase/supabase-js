@@ -1209,6 +1209,13 @@ export default class RealtimeChannel {
    * @category Realtime
    */
   async unsubscribe(timeout = this.timeout): Promise<RealtimeChannelSendResponse> {
+    // A channel that never called `subscribe()` has nothing to leave on the server. A `phx_leave`
+    // for it would wait in the socket's send buffer until the next connection.
+    if (!this.joinedOnce) {
+      this.channelAdapter.close()
+      return 'ok'
+    }
+
     return new Promise<RealtimeChannelSendResponse>((resolve) => {
       this.channelAdapter
         .unsubscribe(timeout)

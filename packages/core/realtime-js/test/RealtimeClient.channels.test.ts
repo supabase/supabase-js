@@ -88,6 +88,14 @@ describe('channel', () => {
     expect(testSetup.client.socketAdapter.getSocket().channels.length).toBe(0)
   })
 
+  test('queues no leave for a channel that never subscribed', async () => {
+    for (let i = 0; i < 3; i++) {
+      await testSetup.client.removeChannel(testSetup.client.channel(`topic-${i}`))
+    }
+
+    expect(testSetup.client.sendBuffer.length).toBe(0)
+  })
+
   test('removes all channels', async () => {
     const disconnectStub = vi.spyOn(testSetup.client, 'disconnect')
 
