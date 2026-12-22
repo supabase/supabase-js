@@ -1201,7 +1201,8 @@ export default class RealtimeChannel {
    * Leaves the channel.
    *
    * Unsubscribes from server events, and instructs channel to terminate on server.
-   * Triggers onClose() hooks.
+   * Triggers onClose() hooks. A channel that never called `subscribe()` closes on the
+   * client only.
    *
    * To receive leave acknowledgements, use the a `receive` hook to bind to the server ack, ie:
    * channel.unsubscribe().receive("ok", () => alert("left!") )
