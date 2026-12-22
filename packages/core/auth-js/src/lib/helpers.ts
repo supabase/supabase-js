@@ -203,10 +203,17 @@ export function decodeJWT(token: string): {
       throw new AuthInvalidJwtError('JWT not in base64url format')
     }
   }
+  let header: JwtHeader
+  let payload: JwtPayload
+  try {
+    header = JSON.parse(stringFromBase64URL(parts[0]))
+    payload = JSON.parse(stringFromBase64URL(parts[1]))
+  } catch {
+    throw new AuthInvalidJwtError('JWT header or payload is not valid JSON')
+  }
   const data = {
-    // using base64url lib
-    header: JSON.parse(stringFromBase64URL(parts[0])),
-    payload: JSON.parse(stringFromBase64URL(parts[1])),
+    header,
+    payload,
     signature: base64UrlToUint8Array(parts[2]),
     raw: {
       header: parts[0],
@@ -542,7 +549,7 @@ export function validateExp(exp: number) {
 }
 
 export function getAlgorithm(
-  alg: 'HS256' | 'RS256' | 'ES256' | (string & {})
+  alg: 'HS256' | 'RS256' | 'ES256' | 'ES384' | 'ES512' | (string & {})
 ): RsaHashedImportParams | EcKeyImportParams {
   switch (alg) {
     case 'RS256':
@@ -555,6 +562,18 @@ export function getAlgorithm(
         name: 'ECDSA',
         namedCurve: 'P-256',
         hash: { name: 'SHA-256' },
+      }
+    case 'ES384':
+      return {
+        name: 'ECDSA',
+        namedCurve: 'P-384',
+        hash: { name: 'SHA-384' },
+      }
+    case 'ES512':
+      return {
+        name: 'ECDSA',
+        namedCurve: 'P-521',
+        hash: { name: 'SHA-512' },
       }
     default:
       throw new Error('Invalid alg claim')

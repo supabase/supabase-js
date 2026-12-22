@@ -31,10 +31,14 @@ function detectElectronFromUserAgent(userAgent: string | undefined): ClientEnvir
   return electronVersion ? { framework: 'electron', frameworkVersion: electronVersion } : {}
 }
 
+export function isCloudflareWorkers(globals: any = globalThis): boolean {
+  return globals.navigator?.userAgent === 'Cloudflare-Workers'
+}
+
 export function detectClientEnvironment(globals: any = globalThis): ClientEnvironment {
   const userAgent = asString(globals.navigator?.userAgent)
 
-  if (userAgent === 'Cloudflare-Workers') {
+  if (isCloudflareWorkers(globals)) {
     return { platform: 'cloudflare-workers' }
   }
   if (typeof globals.Deno !== 'undefined') {
@@ -78,8 +82,10 @@ export function formatClientEnvironment(environment: ClientEnvironment): string[
   return parameters.filter(([, value]) => value).map(([key, value]) => `${key}=${value}`)
 }
 
+export const CLIENT_INFO_HEADER = 'X-Client-Info'
+
 export const DEFAULT_HEADERS = {
-  'X-Client-Info': [
+  [CLIENT_INFO_HEADER]: [
     `supabase-js/${version}`,
     ...formatClientEnvironment(detectClientEnvironment()),
   ].join('; '),

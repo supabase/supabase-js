@@ -1,3 +1,15 @@
+## 2.121.0 (2026-12-21)
+
+This was a version bump only for @supabase/functions-js to align it with other projects, there were no code changes.
+
+## 2.120.1 (2026-12-15)
+
+This was a version bump only for @supabase/functions-js to align it with other projects, there were no code changes.
+
+## 2.120.0 (2026-11-30)
+
+This was a version bump only for @supabase/functions-js to align it with other projects, there were no code changes.
+
 ## 2.119.2 (2026-11-19)
 
 This was a version bump only for @supabase/functions-js to align it with other projects, there were no code changes.

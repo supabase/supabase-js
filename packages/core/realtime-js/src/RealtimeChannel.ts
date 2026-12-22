@@ -14,7 +14,6 @@ import type {
   RealtimePresenceState,
 } from './RealtimePresence'
 import * as Transformers from './lib/transformers'
-import { httpEndpointURL } from './lib/transformers'
 import { normalizeChannelError } from './lib/normalizeChannelError'
 import ChannelAdapter from './phoenix/channelAdapter'
 import { ChannelBindingCallback, ChannelOnErrorCallback } from './phoenix/types'
@@ -396,7 +395,9 @@ export default class RealtimeChannel {
 
     this._updateFilterTransform()
 
-    this.broadcastEndpointURL = httpEndpointURL(this.socket.socketAdapter.endPointURL())
+    // The socket's connection params (`apikey`, `vsn`, ...) belong to the websocket URL only:
+    // HTTP broadcasts authenticate with headers, so the key never travels in a query string.
+    this.broadcastEndpointURL = this.socket.httpEndpoint
     this.private = this.params.config.private || false
 
     if (!this.private && this.params.config?.broadcast?.replay) {
@@ -1171,7 +1172,7 @@ export default class RealtimeChannel {
       }
     } else {
       return new Promise((resolve) => {
-        const push = this.channelAdapter.push(args.type, args, opts.timeout || this.timeout)
+        const push = this.channelAdapter.push(args.type, args, opts.timeout ?? this.timeout)
 
         if (args.type === 'broadcast' && !this.params?.config?.broadcast?.ack) {
           resolve('ok')

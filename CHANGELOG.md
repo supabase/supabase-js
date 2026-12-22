@@ -1,3 +1,51 @@
+## 2.121.0 (2026-12-21)
+
+### 🚀 Features
+
+- **auth:** Add ES384 and ES512 JWT support ([#3003](https://github.com/supabase/supabase-js/pull/3003))
+
+### 🩹 Fixes
+
+- **storage:** keep the escapes in the signed URLs the server returns ([#2996](https://github.com/supabase/supabase-js/pull/2996))
+
+### ❤️ Thank You
+
+- Hinata Masaki
+- Lukas Klingsbo
+
+## 2.120.1 (2026-12-15)
+
+### 🩹 Fixes
+
+- **auth:** return AuthInvalidJwtError when a JWT header or payload is not valid JSON ([#3075](https://github.com/supabase/supabase-js/pull/3075))
+- **postgrest:** replace earlier preferences in maxAffected ([#2844](https://github.com/supabase/supabase-js/pull/2844))
+- **postgrest:** keep client Prefer header in rpc() ([#2851](https://github.com/supabase/supabase-js/pull/2851))
+- **realtime:** forward an explicit send() timeout of 0 ([#2869](https://github.com/supabase/supabase-js/pull/2869))
+- **supabase:** request gzip responses on Cloudflare Workers ([#3072](https://github.com/supabase/supabase-js/pull/3072))
+
+### ❤️ Thank You
+
+- Felix Gabler @felixgabler
+- Lukas Klingsbo
+- Mohammed Alkindi
+- Shohruh Toyirov @Brian-1812
+- Yann Braga
+
+## 2.120.0 (2026-11-30)
+
+### 🚀 Features
+
+- **supabase:** add global.clientInfo to append parameters to X-Client-Info ([#2887](https://github.com/supabase/supabase-js/pull/2887))
+
+### 🩹 Fixes
+
+- **auth:** add missing colon to Resources line in SIWS message ([#2790](https://github.com/supabase/supabase-js/pull/2790))
+
+### ❤️ Thank You
+
+- Ngo Quoc Viet @NgoQuocViet2001
+- Yann Braga
+
 ## 2.119.2 (2026-11-19)
 
 ### 🩹 Fixes
@@ -38,7 +86,6 @@
 - 7vignesh
 - 7vignesh <vigneshgopikrishnan7@gmail.com> and stenlan @stenlan
 - Christian Melchior
-- Claude Opus 5.5
 - Guilherme Souza
 - Katerina Skroumpelou
 - Leandro Pereira @leandrocp
@@ -397,7 +444,6 @@
 
 - Anubhav Anand @i-anubhav-anand
 - Cemal Kılıç @cemalkilic
-- Claude Opus 4.8 (1M context)
 - Filipe Cabaço @filipecabaco
 - Katerina Skroumpelou @mandarini
 - Lenny
@@ -452,8 +498,6 @@
 
 ### ❤️ Thank You
 
-- Claude Opus 4.7 (1M context)
-- Claude Sonnet 4.6
 - Eduardo Gurgel
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
@@ -499,7 +543,6 @@
 
 ### ❤️ Thank You
 
-- Claude Sonnet 4.5
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
 - oniani1
