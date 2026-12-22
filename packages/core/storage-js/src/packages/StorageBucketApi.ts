@@ -603,7 +603,7 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
    *
    * @category Storage
    * @subcategory File Buckets
-   * @param id The unique identifier of the bucket you would like to purge from cache.
+   * @param id The unique identifier of the bucket you would like to purge from cache. An empty id returns an error.
    * @param options Optional purge cache options.
    * @param options.transformations If true, purges only transformations (resized/formatted variants), leaving original cached files intact.
    * @param parameters Optional fetch parameters such as an `AbortController` signal.
