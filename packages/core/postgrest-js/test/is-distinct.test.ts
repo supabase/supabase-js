@@ -17,3 +17,17 @@ describe('isDistinct request', () => {
     expect(params(query)).toContainEqual(['name', `isdistinct.${value}`])
   })
 })
+
+describe('isDistinct with null, against PostgREST', () => {
+  const postgrest = new PostgrestClient(REST_URL)
+
+  test('leaves out the null rows of a text column', async () => {
+    const { data, error } = await postgrest
+      .from('hotel')
+      .select('id, name')
+      .isDistinct('name', null)
+    expect(error).toBeNull()
+    expect(data).not.toHaveLength(0)
+    expect(data!.every(({ name }) => name !== null)).toBe(true)
+  })
+})
