@@ -24,20 +24,20 @@ describe('isDistinct with null, against PostgREST', () => {
   test('leaves out the null rows of a text column', async () => {
     const { data, error } = await postgrest
       .from('hotel')
-      .select('id, name')
+      .select('id')
       .isDistinct('name', null)
+      .order('id')
     expect(error).toBeNull()
-    expect(data).not.toHaveLength(0)
-    expect(data!.every(({ name }) => name !== null)).toBe(true)
+    expect(data!.map(({ id }) => id)).toEqual([1, 2, 3])
   })
 
   test('is accepted on a column that is not text', async () => {
     const { data, error } = await postgrest
       .from('booking')
-      .select('id, hotel_id')
+      .select('id')
       .isDistinct('hotel_id', null)
+      .order('id')
     expect(error).toBeNull()
-    expect(data).not.toHaveLength(0)
-    expect(data!.every(({ hotel_id }) => hotel_id !== null)).toBe(true)
+    expect(data!.map(({ id }) => id)).toEqual([1, 2, 3, 5, 6, 8])
   })
 })
