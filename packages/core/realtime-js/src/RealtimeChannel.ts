@@ -1208,7 +1208,7 @@ export default class RealtimeChannel {
    *
    * @category Realtime
    */
-  async unsubscribe(timeout = this.timeout) {
+  async unsubscribe(timeout = this.timeout): Promise<RealtimeChannelSendResponse> {
     return new Promise<RealtimeChannelSendResponse>((resolve) => {
       this.channelAdapter
         .unsubscribe(timeout)
