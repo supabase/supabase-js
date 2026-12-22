@@ -96,6 +96,24 @@ describe('channel', () => {
     expect(testSetup.client.sendBuffer.length).toBe(0)
   })
 
+  test('sends no leave for a channel that never subscribed', async () => {
+    testSetup.connect()
+    await testSetup.socketConnected()
+
+    const channel = testSetup.client.channel('topic')
+    expect(await channel.unsubscribe()).toBe('ok')
+
+    // The join of a second channel reaches the server after anything the first one sent.
+    const subscribed = testSetup.client.channel('other').subscribe()
+    await waitForChannelSubscribed(subscribed)
+
+    expect(testSetup.emitters.message).not.toHaveBeenCalledWith(
+      'realtime:topic',
+      'phx_leave',
+      expect.anything()
+    )
+  })
+
   test('removes all channels', async () => {
     const disconnectStub = vi.spyOn(testSetup.client, 'disconnect')
 
