@@ -583,17 +583,28 @@ describe('Bucket API Error Handling', () => {
       )
     })
 
-    it('rejects an empty bucket id without sending a request', async () => {
+    it.each(['', '.', '..', './', 'a/..', '/'])('sends no request for the id %p', async (id) => {
       const fetchMock = jest.fn()
       global.fetch = fetchMock
 
       const client = new StorageClient(PURGE_URL, { apikey: 'service-role-token' })
-      const { data, error } = await client.purgeBucketCache('')
+      const { data, error } = await client.purgeBucketCache(id)
 
       expect(data).toBeNull()
       expect(error).toBeInstanceOf(StorageError)
-      expect(error?.message).toBe('Bucket id is required to purge a bucket cache')
+      expect(error?.message).toContain('Bucket id must not be empty')
       expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it.each(['.a', 'a.b', 'a..b'])('still purges the bucket %p', async (id) => {
+      const fetchMock = jest.fn().mockResolvedValue(new Response('{"message":"success"}'))
+      global.fetch = fetchMock
+
+      const client = new StorageClient(PURGE_URL, { apikey: 'service-role-token' })
+      const { error } = await client.purgeBucketCache(id)
+
+      expect(error).toBeNull()
+      expect(fetchMock.mock.calls[0][0]).toBe(`${PURGE_URL}/cdn/${id}`)
     })
 
     it('surfaces server errors via StorageApiError', async () => {

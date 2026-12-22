@@ -603,7 +603,7 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
    *
    * @category Storage
    * @subcategory File Buckets
-   * @param id The unique identifier of the bucket you would like to purge from cache. An empty id returns an error.
+   * @param id The unique identifier of the bucket you would like to purge from cache. An empty id, or one with an empty, `.` or `..` segment, returns an error.
    * @param options Optional purge cache options.
    * @param options.transformations If true, purges only transformations (resized/formatted variants), leaving original cached files intact.
    * @param parameters Optional fetch parameters such as an `AbortController` signal.
@@ -638,9 +638,10 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
       }
   > {
     return this.handleOperation(async () => {
-      // Without an id the path is `/cdn/`, which purges every bucket of the project.
-      if (!id) {
-        throw new StorageError('Bucket id is required to purge a bucket cache')
+      // `/cdn/` purges every bucket of the project. An empty id leads there, and so do
+      // `.` and `..` segments once the URL is normalized.
+      if (!id || id.split('/').some((segment) => ['', '.', '..'].includes(segment))) {
+        throw new StorageError("Bucket id must not be empty or have an empty, '.' or '..' segment")
       }
 
       const query = new URLSearchParams()
