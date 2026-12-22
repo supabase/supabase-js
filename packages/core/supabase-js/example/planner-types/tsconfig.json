@@ -1,0 +1,37 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["src"],
+  // Read by the postgrest-mapper CLI (`pnpm types`) and by TypeScript 7.1's content mappers (see README.md)
+  "contentMappers": [
+    {
+      "package": "@supabase/postgrest-mapper",
+      "extensions": [".pgrst-index"],
+      "options": {
+        "postgrest": "16.8",
+        "defaultSchema": "public",
+        "schema": { "source": "snapshot", "path": "postgrest-schema.json" },
+        // What the project declares about columns the database cannot prove (see src/supabase.overrides.ts). The file it
+        // generates next to it (supabase.overrides.check.ts) must be in `include`
+        "overrides": "src/supabase.overrides.ts",
+        // A select built at run time is a failure of `pnpm types` unless a project accepts it, per file and kind
+        "unresolved": [
+          {
+            "file": "src/overrides.ts",
+            "kind": "unresolved-select",
+            "reason": "the loose fallback demo: this select is joined at run time"
+          }
+        ]
+      }
+    }
+  ]
+}

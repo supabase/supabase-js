@@ -1,0 +1,179 @@
+{
+  "generator": 55,
+  "schemaInputFingerprint": "76c1f884a0137f88f86e1991d35d968d03357c4e5961a153977176bd116ec10c",
+  "overrides": {
+    "file": "supabase.overrides.ts",
+    "fingerprint": "3d563b04e480cfbb91ca01d71f0240faa7f88c779035348382ab01b099de0a67"
+  },
+  "proofs": {
+    "columns": [
+      {
+        "column": "public.post_summaries.author_name",
+        "basis": "view trace: passes through public.authors.name"
+      },
+      {
+        "column": "public.post_summaries.id",
+        "basis": "view trace: passes through public.posts.id"
+      },
+      {
+        "column": "public.post_summaries.slug",
+        "basis": "view trace: passes through public.posts.slug"
+      },
+      {
+        "column": "public.post_summaries.status",
+        "basis": "view trace: passes through public.posts.status"
+      },
+      {
+        "column": "public.post_summaries.title",
+        "basis": "view trace: passes through public.posts.title"
+      },
+      {
+        "column": "public.post_summaries.views",
+        "basis": "view trace: passes through public.posts.views"
+      }
+    ],
+    "embeds": [
+      {
+        "origin": "public.posts",
+        "via": "posts_author_id_fkey",
+        "target": "public.authors",
+        "basis": "foreign key: NOT NULL key columns and a validated constraint"
+      },
+      {
+        "origin": "public.posts",
+        "via": "posts_author_id_fkey",
+        "target": "public.authors",
+        "basis": "function rows: the key columns are stored ones of the table that declares the key"
+      }
+    ],
+    "routines": [
+      {
+        "routine": "public.author_post_count(bigint)",
+        "basis": "count() never returns NULL; an ungrouped aggregate query returns exactly one row, even over no input"
+      }
+    ]
+  },
+  "claims": [
+    {
+      "kind": "column",
+      "column": "public.authors.bio",
+      "dimension": "read",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the sign-up form requires a bio",
+      "redundant": false,
+      "applied": [
+        "database public.authors Row",
+        "select r|public|authors|name, bio @ bio"
+      ]
+    },
+    {
+      "kind": "column",
+      "column": "public.authors.email",
+      "dimension": "read",
+      "declares": [
+        "value"
+      ],
+      "reason": "the sign-up form only accepts addresses",
+      "redundant": false,
+      "applied": [
+        "database public.authors Row",
+        "select r|public|authors|name, email @ email",
+        "select r|public|posts|title, ...authors!author_id(name, email) @ email",
+        "select r|public|posts|title, editor:authors!editor_id(name, email) @ editor.email"
+      ]
+    },
+    {
+      "kind": "column",
+      "column": "public.authors.socials",
+      "dimension": "insert",
+      "declares": [
+        "value"
+      ],
+      "reason": "the profile form writes these two keys",
+      "redundant": false,
+      "applied": [
+        "database public.authors Insert"
+      ]
+    },
+    {
+      "kind": "column",
+      "column": "public.authors.socials",
+      "dimension": "read",
+      "declares": [
+        "value"
+      ],
+      "reason": "the profile form writes these two keys",
+      "redundant": false,
+      "applied": [
+        "database public.authors Row",
+        "select r|public|authors|name, socials @ socials"
+      ]
+    },
+    {
+      "kind": "column",
+      "column": "public.authors.socials",
+      "dimension": "update",
+      "declares": [
+        "value"
+      ],
+      "reason": "the profile form writes these two keys",
+      "redundant": false,
+      "applied": [
+        "database public.authors Update"
+      ]
+    },
+    {
+      "kind": "column",
+      "column": "public.comments.likes",
+      "dimension": "insert",
+      "declares": [
+        "required"
+      ],
+      "reason": "a comment is posted with the likes it already has",
+      "redundant": false,
+      "applied": [
+        "database public.comments Insert"
+      ]
+    },
+    {
+      "kind": "embed",
+      "origin": "public.posts",
+      "via": "posts_editor_id_fkey",
+      "target": "public.authors",
+      "queries": [
+        "r|public|posts|title, editor:authors!editor_id(name, email)"
+      ],
+      "reason": "the editors were backfilled: every post has one, whatever the NOT VALID foreign key promises",
+      "redundant": false,
+      "applied": [
+        "select r|public|posts|title, editor:authors!editor_id(name, email) @ editor"
+      ]
+    },
+    {
+      "kind": "function",
+      "routine": "public.posts_matching(jsonb)",
+      "dimension": "args",
+      "declares": [
+        "fields.criteria.value"
+      ],
+      "reason": "a criteria is a part of the metadata of a post, whose shape the column declares",
+      "redundant": false,
+      "applied": [
+        "database public.posts_matching(jsonb) Args"
+      ]
+    }
+  ],
+  "coverage": {
+    "relations": 4,
+    "proofs": 9,
+    "claims": 8,
+    "redundant": 0,
+    "applications": 13,
+    "calls": {
+      "unresolved-select": 1
+    },
+    "speculativePairings": 0
+  }
+}

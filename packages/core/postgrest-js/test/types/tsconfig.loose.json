@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "files": [
+    "fixture/db.d.ts",
+    "fixture/status-loose.d.ts",
+    "fixture/overrides.d.ts",
+    "fixture/embed-overrides.d.ts",
+    "fixture/function-overrides.d.ts",
+    "fixture/view-claims.d.ts"
+  ],
+  "include": ["common/*.ts", "loose/*.ts", "client.ts", "helpers.ts"]
+}

@@ -1,6 +1,9 @@
 # Supabase
 .branches
-.temp
+.temp/*
+# The PostgREST release the stack runs: the one the planner models (packages/tooling/postgrest-planner/build.sh),
+# ahead of the release the CLI pins.
+!.temp/rest-version
 
 # dotenvx
 .env.keys

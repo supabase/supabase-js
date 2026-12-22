@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "include": ["src", "test"],
+  "exclude": ["test/types"],
   "compilerOptions": {
     "strict": true,
     "noImplicitAny": true,
@@ -8,6 +9,77 @@
     "skipLibCheck": true,
     "module": "ES2022",
     "target": "ES2022",
-    "rootDir": "."
-  }
+    "rootDir": ".",
+    "paths": { "@supabase/postgrest-js": ["./src/index.ts"] }
+  },
+  "contentMappers": [
+    {
+      "package": "@supabase/postgrest-mapper",
+      "extensions": [".pgrst-index"],
+      "options": {
+        "postgrest": "16.8",
+        "schema": { "source": "snapshot", "path": "test/postgrest-schema.json" },
+        "defaultSchema": "public",
+        "overrides": "test/supabase.overrides.ts",
+        "scan": ["test/**/*.test.ts"],
+        "unresolved": [
+          {
+            "file": "test/basic.test.ts",
+            "kind": "unresolved-operand",
+            "reason": "runtime test: a JSON path order column cast past the types"
+          },
+          {
+            "file": "test/execution-snapshot-r32s.test.ts",
+            "kind": "discarded-widening",
+            "reason": "runtime test: a builder is changed in place after its request started, to check that the started request keeps reading its response the way it was sent"
+          },
+          {
+            "file": "test/fetch-errors.test.ts",
+            "kind": "unresolved-function",
+            "reason": "runtime test: an rpc name cast past the types to reach a mocked fetch"
+          },
+          {
+            "file": "test/filter-encoding.test.ts",
+            "kind": "unresolved-operand",
+            "reason": "runtime test: a circular match value that must throw"
+          },
+          {
+            "file": "test/option-bag-runtime.test.ts",
+            "kind": "unresolved-select",
+            "reason": "runtime test: selects built at run time to check option bag handling"
+          },
+          {
+            "file": "test/option-bag-runtime.test.ts",
+            "kind": "unresolved-operand",
+            "reason": "runtime test: an option bag passed as a variable"
+          },
+          {
+            "file": "test/referenced-order.test.ts",
+            "kind": "unresolved-operand",
+            "reason": "runtime test: referencedTable passed through a variable and a bag"
+          },
+          {
+            "file": "test/resource-embedding.test.ts",
+            "kind": "unresolved-operand",
+            "reason": "runtime test: embedded filter and order columns cast past the types"
+          },
+          {
+            "file": "test/rpc.test.ts",
+            "kind": "unresolved-function",
+            "reason": "runtime test: an rpc name cast past the types"
+          },
+          {
+            "file": "test/select-columns.test.ts",
+            "kind": "unresolved-select",
+            "reason": "runtime test: a column list typed as an array, and names cast past the types to check their quoting"
+          },
+          {
+            "file": "test/timeout-and-url-length.test.ts",
+            "kind": "unresolved-select",
+            "reason": "runtime test: a long column list joined at run time to exceed the URL length"
+          }
+        ]
+      }
+    }
+  ]
 }
