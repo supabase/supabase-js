@@ -42,6 +42,9 @@ unset SDKROOT C_INCLUDE_PATH CPLUS_INCLUDE_PATH OBJC_INCLUDE_PATH
 export LIBRARY_PATH="$LIBPQ/lib-th"
 # wasi-libc hides the BSD socket, netdb and getrandom surface; the shim headers restore the declarations.
 export CPATH="$VENDORED/shim/include"
+# postgresql-libpq-configure asks pkg-config before pg_config; restrict it to our libpq so a host one is never picked up.
+export PKG_CONFIG_LIBDIR="$LIBPQ/lib/pkgconfig"
+unset PKG_CONFIG_PATH
 
 # 1. Client-only libpq; a no-op while its input stamp is unchanged.
 GHC_WASM=$GHC_WASM PGSRC_ROOT=$WORK/pgsrc LIBPQ_OUT=$LIBPQ "$VENDORED/libpq/build.sh"
