@@ -99,7 +99,14 @@ export async function handleError(error: unknown) {
         // statusText can be empty — HTTP/2 has no reason phrase
         throw new AuthRetryableFetchError(error.statusText || `HTTP ${error.status}`, error.status)
       }
-      throw new AuthApiError(error.statusText || `HTTP ${error.status}`, error.status || 500, undefined)
+      const message = error.statusText || `HTTP ${error.status}`
+      if ([401, 403, 404].includes(error.status)) {
+        // These statuses are treated as successful sign-out only when Auth
+        // returns a recognizable API error. An empty response cannot confirm
+        // that the session was revoked, so preserve it as an unknown error.
+        throw new AuthUnknownError(message, undefined, error.status)
+      }
+      throw new AuthApiError(message, error.status || 500, undefined)
     }
 
     try {
