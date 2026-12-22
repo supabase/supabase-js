@@ -1416,15 +1416,21 @@ export default class RealtimeChannel {
     a: PostgresChangesFilterShape,
     b: PostgresChangesFilterShape
   ): boolean {
-    const selectA = a?.select?.join() ?? undefined
-    const selectB = b?.select?.join() ?? undefined
+    const selectA = a?.select ?? undefined
+    const selectB = b?.select ?? undefined
+    const sameSelect =
+      selectA === selectB ||
+      (selectA != null &&
+        selectB != null &&
+        selectA.length === selectB.length &&
+        selectA.every((column, index) => column === selectB[index]))
 
     return (
       a?.event === b?.event &&
       RealtimeChannel.isFilterValueEqual(a?.schema, b?.schema) &&
       RealtimeChannel.isFilterValueEqual(a?.table, b?.table) &&
       RealtimeChannel.isFilterValueEqual(a?.filter, b?.filter) &&
-      selectA === selectB
+      sameSelect
     )
   }
 
