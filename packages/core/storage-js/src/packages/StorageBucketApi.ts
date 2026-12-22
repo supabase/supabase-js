@@ -638,6 +638,11 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
       }
   > {
     return this.handleOperation(async () => {
+      // Without an id the path is `/cdn/`, which purges every bucket of the project.
+      if (!id) {
+        throw new StorageError('Bucket id is required to purge a bucket cache')
+      }
+
       const query = new URLSearchParams()
       if (options?.transformations) {
         query.set('transformations', 'true')

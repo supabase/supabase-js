@@ -1,5 +1,5 @@
 import { StorageClient } from '../src/index'
-import { StorageApiError, StorageUnknownError } from '../src/lib/common/errors'
+import { StorageApiError, StorageError, StorageUnknownError } from '../src/lib/common/errors'
 
 // Create a simple Response implementation for testing
 class MockResponse {
@@ -581,6 +581,19 @@ describe('Bucket API Error Handling', () => {
         `${PURGE_URL}/cdn/${BUCKET}`,
         expect.objectContaining({ method: 'DELETE' })
       )
+    })
+
+    it('rejects an empty bucket id without sending a request', async () => {
+      const fetchMock = jest.fn()
+      global.fetch = fetchMock
+
+      const client = new StorageClient(PURGE_URL, { apikey: 'service-role-token' })
+      const { data, error } = await client.purgeBucketCache('')
+
+      expect(data).toBeNull()
+      expect(error).toBeInstanceOf(StorageError)
+      expect(error?.message).toBe('Bucket id is required to purge a bucket cache')
+      expect(fetchMock).not.toHaveBeenCalled()
     })
 
     it('surfaces server errors via StorageApiError', async () => {
