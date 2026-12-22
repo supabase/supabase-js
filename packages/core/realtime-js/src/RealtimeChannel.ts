@@ -1042,6 +1042,8 @@ export default class RealtimeChannel {
    * @remarks
    * - When using REST you don't need to subscribe to the channel
    * - REST calls are only available from 2.37.0 onwards
+   * - Over REST, an `ArrayBuffer` or `ArrayBufferView` payload is sent as raw bytes, which
+   *   requires Realtime server v2.97.0 or newer
    * - If you create a channel only to send a REST broadcast, remove it from
    *   the client when the send completes
    *
