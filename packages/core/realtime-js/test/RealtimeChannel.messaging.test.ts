@@ -724,6 +724,26 @@ describe('send', () => {
       expect(result).toBe('timed out')
     })
 
+    test('stops reading a stalled error body at the timeout', async () => {
+      const fetchStub = vi.fn(async (_url: string, { signal }: RequestInit) => {
+        const body = new ReadableStream({
+          start(controller) {
+            signal!.addEventListener('abort', () => controller.error(signal!.reason))
+          },
+        })
+        return new Response(body, { status: 413 })
+      })
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
+
+      const result = await channel.send(
+        { type: 'broadcast', event: 'test', payload: new ArrayBuffer(1) },
+        { timeout: 10 }
+      )
+
+      expect(result).toBe('error')
+    })
+
     test('handles fetch timeout scenarios', async () => {
       // Test different timeout-related error scenarios
       const timeoutError = new Error('Request timeout')

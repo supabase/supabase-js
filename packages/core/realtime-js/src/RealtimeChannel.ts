@@ -998,13 +998,12 @@ export default class RealtimeChannel {
       body: isBinary ? payload : JSON.stringify(payload),
     }
 
-    const response = await this._fetchWithTimeout(
+    return this._fetchWithTimeout(
       url.toString(),
       options,
-      opts.timeout ?? this.timeout
+      opts.timeout ?? this.timeout,
+      (response) => this._readHttpSendResponse(response)
     )
-
-    return this._readHttpSendResponse(response)
   }
 
   /** @internal */
@@ -1175,14 +1174,15 @@ export default class RealtimeChannel {
       }
 
       try {
-        const response = await this._fetchWithTimeout(
+        return await this._fetchWithTimeout(
           this.broadcastEndpointURL,
           options,
-          opts.timeout ?? this.timeout
+          opts.timeout ?? this.timeout,
+          async (response) => {
+            await response.body?.cancel()
+            return response.ok ? 'ok' : 'error'
+          }
         )
-
-        await response.body?.cancel()
-        return response.ok ? 'ok' : 'error'
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') {
           return 'timed out'
@@ -1248,18 +1248,26 @@ export default class RealtimeChannel {
   }
 
   /** @internal */
-  async _fetchWithTimeout(url: string, options: { [key: string]: any }, timeout: number) {
+  async _fetchWithTimeout<T>(
+    url: string,
+    options: { [key: string]: any },
+    timeout: number,
+    read: (response: Response) => Promise<T>
+  ): Promise<T> {
     const controller = new AbortController()
     const id = setTimeout(() => controller.abort(), timeout)
 
-    const response = await this.socket.fetch(url, {
-      ...options,
-      signal: controller.signal,
-    })
+    try {
+      const response = await this.socket.fetch(url, {
+        ...options,
+        signal: controller.signal,
+      })
 
-    clearTimeout(id)
-
-    return response
+      // The body can stall after the headers, so read it before the timer stops.
+      return await read(response)
+    } finally {
+      clearTimeout(id)
+    }
   }
 
   /** @internal */
