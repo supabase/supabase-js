@@ -791,7 +791,9 @@ export default class PostgrestFilterBuilder<
         ? ResolvedFilterValue
         : never
   ): this {
-    this.appendFilter(column, `isdistinct.${value}`)
+    // PostgREST reads the operand of `isdistinct` as text, so `isdistinct.null`
+    // compares with the string 'null'. `IS DISTINCT FROM NULL` is `IS NOT NULL`.
+    this.appendFilter(column, value === null ? 'not.is.null' : `isdistinct.${value}`)
     return this
   }
 
