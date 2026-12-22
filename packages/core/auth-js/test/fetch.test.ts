@@ -363,6 +363,46 @@ describe('handleError', () => {
     expect(error.status).toEqual(400)
   })
 
+  it.each(['text', 'json'])(
+    'preserves the status and cause when %s body reading fails',
+    async (method) => {
+      const cause = new Error('Response body could not be read')
+      const response = {
+        status: 400,
+        ok: false,
+        statusText: 'Bad Request',
+        headers: new Headers(),
+        json: async () => {
+          throw cause
+        },
+        ...(method === 'text'
+          ? {
+              text: async () => {
+                throw cause
+              },
+            }
+          : {}),
+      }
+
+      const error: any = await handleError(response).catch((e) => e)
+
+      expect(error).toBeInstanceOf(AuthUnknownError)
+      expect(error.status).toBe(400)
+      expect(error.message).toBe(cause.message)
+      expect(error.originalError).toBe(cause)
+    }
+  )
+
+  it('preserves the status and parse error for a malformed JSON body', async () => {
+    const response = new Response('Bad Request', { status: 400 })
+
+    const error: any = await handleError(response).catch((e) => e)
+
+    expect(error).toBeInstanceOf(AuthUnknownError)
+    expect(error.status).toBe(400)
+    expect(error.originalError).toBeInstanceOf(SyntaxError)
+  })
+
   it('treats a whitespace-only response body as empty', async () => {
     const response = new Response('  \n\t  ', {
       status: 400,
