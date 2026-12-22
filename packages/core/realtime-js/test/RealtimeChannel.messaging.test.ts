@@ -550,7 +550,24 @@ describe('send', () => {
         testSetup.realtimeUrl.replace('wss', 'https').concat('/api/broadcast/topic/events/test')
       )
       expect(options.headers['Content-Type']).toBe('application/octet-stream')
-      expect(options.body).toBe(payload)
+      expect(options.body).toEqual(new Uint8Array([1, 2, 3]))
+    })
+
+    test('sends the bytes as they were when send() was called', async () => {
+      const fetchStub = vi.fn().mockResolvedValue({ status: 202 })
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
+      const buffer = new Uint8Array([0, 1, 2, 3, 0])
+
+      const sent = channel.send({
+        type: 'broadcast',
+        event: 'test',
+        payload: buffer.subarray(1, 4),
+      })
+      buffer.fill(9)
+      await sent
+
+      expect(fetchStub.mock.calls[0][1].body).toEqual(new Uint8Array([1, 2, 3]))
     })
 
     test('keeps a binary payload on the private channel', async () => {

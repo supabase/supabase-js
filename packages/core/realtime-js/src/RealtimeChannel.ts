@@ -306,6 +306,11 @@ type Binding = {
 const isBinaryPayload = (payload: unknown): payload is ArrayBuffer | ArrayBufferView =>
   payload instanceof ArrayBuffer || ArrayBuffer.isView(payload)
 
+const copyBytes = (payload: ArrayBuffer | ArrayBufferView): Uint8Array =>
+  ArrayBuffer.isView(payload)
+    ? new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength).slice()
+    : new Uint8Array(payload).slice()
+
 /** A channel is the basic building block of Realtime
  * and narrows the scope of data flow to subscribed clients.
  * You can think of a channel as a chatroom where participants are able to see who's online
@@ -1141,8 +1146,12 @@ export default class RealtimeChannel {
 
       // The batch endpoint below only takes JSON, which cannot hold raw bytes.
       if (isBinaryPayload(endpoint_payload)) {
+        // `fetch` may wait for a token before it reads the body, and the caller can reuse
+        // the buffer by then.
+        const bytes = copyBytes(endpoint_payload)
+
         try {
-          await this.httpSend(event, endpoint_payload, { timeout: opts.timeout })
+          await this.httpSend(event, bytes, { timeout: opts.timeout })
           return 'ok'
         } catch (error) {
           return error instanceof Error && error.name === 'AbortError' ? 'timed out' : 'error'
