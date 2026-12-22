@@ -778,7 +778,8 @@ export default class PostgrestFilterBuilder<
    *
    * Unlike `.neq()`, this treats `NULL` as a comparable value. Two `NULL` values
    * are considered equal (not distinct), and comparing `NULL` with any non-NULL
-   * value returns true (distinct).
+   * value returns true (distinct). Passing `null` therefore matches the rows where
+   * `column` is not `NULL`.
    *
    * @param column - The column to filter on
    * @param value - The value to filter with
