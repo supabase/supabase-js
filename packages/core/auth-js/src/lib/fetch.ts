@@ -91,7 +91,7 @@ export async function handleError(error: unknown) {
         // statusText can be empty — HTTP/2 has no reason phrase
         throw new AuthRetryableFetchError(error.statusText || `HTTP ${error.status}`, error.status)
       }
-      throw new AuthUnknownError(_getErrorMessage(e), e)
+      throw new AuthUnknownError(_getErrorMessage(e), e, error.status)
     }
 
     if (body.trim().length === 0) {
@@ -115,7 +115,7 @@ export async function handleError(error: unknown) {
       if (NETWORK_ERROR_CODES.includes(error.status)) {
         throw new AuthRetryableFetchError(error.statusText || `HTTP ${error.status}`, error.status)
       }
-      throw new AuthUnknownError(_getErrorMessage(e), e)
+      throw new AuthUnknownError(_getErrorMessage(e), e, error.status)
     }
   } else {
     try {
@@ -124,7 +124,7 @@ export async function handleError(error: unknown) {
       if (NETWORK_ERROR_CODES.includes(error.status)) {
         throw new AuthRetryableFetchError(error.statusText || `HTTP ${error.status}`, error.status)
       }
-      throw new AuthUnknownError(_getErrorMessage(e), e)
+      throw new AuthUnknownError(_getErrorMessage(e), e, error.status)
     }
   }
 
