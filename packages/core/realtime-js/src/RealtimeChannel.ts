@@ -1146,11 +1146,10 @@ export default class RealtimeChannel {
 
       // The batch endpoint below only takes JSON, which cannot hold raw bytes.
       if (isBinaryPayload(endpoint_payload)) {
-        // `fetch` may wait for a token before it reads the body, and the caller can reuse
-        // the buffer by then.
-        const bytes = copyBytes(endpoint_payload)
-
         try {
+          // `fetch` may wait for a token before it reads the body, and the caller can reuse
+          // the buffer by then.
+          const bytes = copyBytes(endpoint_payload)
           await this.httpSend(event, bytes, { timeout: opts.timeout })
           return 'ok'
         } catch (error) {

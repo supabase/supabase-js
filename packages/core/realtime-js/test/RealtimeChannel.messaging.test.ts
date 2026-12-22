@@ -723,6 +723,23 @@ describe('send', () => {
       expect(result).toBe('error')
     })
 
+    test.each([
+      { description: 'ArrayBuffer', wrap: (buffer: ArrayBuffer) => buffer },
+      { description: 'Uint8Array', wrap: (buffer: ArrayBuffer) => new Uint8Array(buffer) },
+    ])('returns error for a detached $description', async ({ wrap }) => {
+      const fetchStub = vi.fn()
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
+      const buffer = new ArrayBuffer(1)
+      const payload = wrap(buffer)
+      structuredClone(buffer, { transfer: [buffer] })
+
+      const result = await channel.send({ type: 'broadcast', event: 'test', payload })
+
+      expect(result).toBe('error')
+      expect(fetchStub).not.toHaveBeenCalled()
+    })
+
     test('returns timed out for a binary payload past the timeout option', async () => {
       const fetchStub = vi.fn(
         (_url: string, { signal }: RequestInit) =>
