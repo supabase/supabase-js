@@ -1,3 +1,35 @@
+## 2.121.0 (2026-12-21)
+
+### 🩹 Fixes
+
+- **storage:** keep the escapes in the signed URLs the server returns ([#2996](https://github.com/supabase/supabase-js/pull/2996))
+
+### ❤️ Thank You
+
+- Lukas Klingsbo
+
+## 2.120.1 (2026-12-15)
+
+This was a version bump only for @supabase/storage-js to align it with other projects, there were no code changes.
+
+## 2.120.0 (2026-11-30)
+
+This was a version bump only for @supabase/storage-js to align it with other projects, there were no code changes.
+
+## 2.119.2 (2026-11-19)
+
+### 🩹 Fixes
+
+- **storage:** validate object request URL boundaries ([#2878](https://github.com/supabase/supabase-js/pull/2878))
+
+### ❤️ Thank You
+
+- Yann Braga
+
+## 2.119.1 (2026-11-18)
+
+This was a version bump only for @supabase/storage-js to align it with other projects, there were no code changes.
+
 ## 2.119.0 (2026-11-04)
 
 ### 🩹 Fixes

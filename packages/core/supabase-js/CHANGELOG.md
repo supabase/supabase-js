@@ -1,3 +1,41 @@
+## 2.121.0 (2026-12-21)
+
+This was a version bump only for @supabase/supabase-js to align it with other projects, there were no code changes.
+
+## 2.120.1 (2026-12-15)
+
+### 🩹 Fixes
+
+- **supabase:** request gzip responses on Cloudflare Workers ([#3072](https://github.com/supabase/supabase-js/pull/3072))
+
+### ❤️ Thank You
+
+- Lukas Klingsbo
+
+## 2.120.0 (2026-11-30)
+
+### 🚀 Features
+
+- **supabase:** add global.clientInfo to append parameters to X-Client-Info ([#2887](https://github.com/supabase/supabase-js/pull/2887))
+
+### ❤️ Thank You
+
+- Yann Braga
+
+## 2.119.2 (2026-11-19)
+
+This was a version bump only for @supabase/supabase-js to align it with other projects, there were no code changes.
+
+## 2.119.1 (2026-11-18)
+
+### 🩹 Fixes
+
+- **supabase:** report runtime, platform and framework in X-Client-Info per the header spec ([#2837](https://github.com/supabase/supabase-js/pull/2837))
+
+### ❤️ Thank You
+
+- Lukas Klingsbo
+
 ## 2.119.0 (2026-11-04)
 
 ### 🚀 Features
@@ -242,7 +280,6 @@ This was a version bump only for @supabase/supabase-js to align it with other pr
 
 ### ❤️ Thank You
 
-- Claude Sonnet 4.6
 - Eduardo Gurgel
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
@@ -280,7 +317,6 @@ This was a version bump only for @supabase/supabase-js to align it with other pr
 
 ### ❤️ Thank You
 
-- Claude Sonnet 4.5
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
 
