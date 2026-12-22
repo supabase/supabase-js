@@ -1004,6 +1004,11 @@ export default class RealtimeChannel {
       opts.timeout ?? this.timeout
     )
 
+    return this._readHttpSendResponse(response)
+  }
+
+  /** @internal */
+  async _readHttpSendResponse(response: Response): Promise<{ success: true }> {
     if (response.status === 202) {
       return { success: true }
     }
