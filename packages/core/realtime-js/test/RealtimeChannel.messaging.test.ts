@@ -692,6 +692,38 @@ describe('send', () => {
       expect(result).toBe('error')
     })
 
+    test.each([404, 413])('returns error for a binary payload refused with %s', async (status) => {
+      const fetchStub = vi.fn().mockResolvedValue(new Response('{}', { status }))
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
+
+      const result = await channel.send({
+        type: 'broadcast',
+        event: 'test',
+        payload: new ArrayBuffer(1),
+      })
+
+      expect(result).toBe('error')
+    })
+
+    test('returns timed out for a binary payload past the timeout option', async () => {
+      const fetchStub = vi.fn(
+        (_url: string, { signal }: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            signal!.addEventListener('abort', () => reject(signal!.reason))
+          })
+      )
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
+
+      const result = await channel.send(
+        { type: 'broadcast', event: 'test', payload: new ArrayBuffer(1) },
+        { timeout: 10 }
+      )
+
+      expect(result).toBe('timed out')
+    })
+
     test('handles fetch timeout scenarios', async () => {
       // Test different timeout-related error scenarios
       const timeoutError = new Error('Request timeout')
