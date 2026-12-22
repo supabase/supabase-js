@@ -194,6 +194,77 @@ describe('fetch', () => {
       await expect(_request(customFetch, 'GET', url)).rejects.toBeInstanceOf(AuthApiError)
     })
   })
+
+  describe('Request headers', () => {
+    const captureHeaders = (method: 'get' | 'post') => {
+      const received: Record<string, string | string[] | undefined>[] = []
+      server[method]('/').mockImplementation((ctx) => {
+        received.push(ctx.request.headers)
+        ctx.status = 200
+        ctx.body = {}
+      })
+      return received
+    }
+
+    test('sends the default API version, Content-Type and per-request Authorization', async () => {
+      const received = captureHeaders('post')
+
+      await _request(fetch, 'POST', server.getURL().toString(), {
+        jwt: 'user-jwt',
+        body: { a: 1 },
+      })
+
+      expect(received[0][API_VERSION_HEADER_NAME.toLowerCase()]).toBe('2024-01-01')
+      expect(received[0]['content-type']).toBe('application/json;charset=UTF-8')
+      expect(received[0]['authorization']).toBe('Bearer user-jwt')
+    })
+
+    test('does not add a second API version header when the caller sets it in lowercase', async () => {
+      const received = captureHeaders('get')
+
+      await _request(fetch, 'GET', server.getURL().toString(), {
+        headers: { 'x-supabase-api-version': '2024-01-01' },
+      })
+
+      // before: "2024-01-01, 2024-01-01"
+      expect(received[0]['x-supabase-api-version']).toBe('2024-01-01')
+    })
+
+    test('replaces a lowercase authorization header with the per-request JWT', async () => {
+      const received = captureHeaders('get')
+
+      await _request(fetch, 'GET', server.getURL().toString(), {
+        headers: { authorization: 'Bearer publishable-key' },
+        jwt: 'user-jwt',
+      })
+
+      // before: "Bearer publishable-key, Bearer user-jwt"
+      expect(received[0]['authorization']).toBe('Bearer user-jwt')
+    })
+
+    test('replaces every casing of the authorization header with the per-request JWT', async () => {
+      const received = captureHeaders('get')
+
+      await _request(fetch, 'GET', server.getURL().toString(), {
+        headers: { Authorization: 'Bearer publishable-key', authorization: 'Bearer other-key' },
+        jwt: 'user-jwt',
+      })
+
+      expect(received[0]['authorization']).toBe('Bearer user-jwt')
+    })
+
+    test('keeps a lowercase content-type from the caller instead of adding the default', async () => {
+      const received = captureHeaders('post')
+
+      await _request(fetch, 'POST', server.getURL().toString(), {
+        headers: { 'content-type': 'application/json' },
+        body: { a: 1 },
+      })
+
+      // before: "application/json;charset=UTF-8, application/json"
+      expect(received[0]['content-type']).toBe('application/json')
+    })
+  })
 })
 
 describe('handleError', () => {
