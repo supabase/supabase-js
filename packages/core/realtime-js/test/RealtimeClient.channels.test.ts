@@ -2,6 +2,7 @@ import { beforeEach, afterEach, expect, describe, test, vi } from 'vitest'
 import { type TestSetup, setupRealtimeTest, waitForChannelSubscribed } from './helpers/setup'
 
 import RealtimeChannel from '../src/RealtimeChannel'
+import { CHANNEL_STATES } from '../src/lib/constants'
 let testSetup: TestSetup
 
 beforeEach(() => {
@@ -73,6 +74,16 @@ describe('channel', () => {
 
     await testSetup.client.removeChannel(channel)
 
+    expect(testSetup.client.getChannels().length).toBe(0)
+    expect(testSetup.client.socketAdapter.getSocket().channels.length).toBe(0)
+  })
+
+  test('closes and removes a channel that never subscribed', async () => {
+    const channel = testSetup.client.channel('topic')
+
+    expect(await testSetup.client.removeChannel(channel)).toBe('ok')
+
+    expect(channel.state).toBe(CHANNEL_STATES.closed)
     expect(testSetup.client.getChannels().length).toBe(0)
     expect(testSetup.client.socketAdapter.getSocket().channels.length).toBe(0)
   })
