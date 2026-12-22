@@ -329,9 +329,13 @@ export default class RealtimeClient {
       } catch (error) {
         if (this._connectivity && !this._manuallyDisconnected) {
           this._pendingOnlineReconnect = true
-          this.log('error', 'error during socket connect dial', error)
           if (!this._isOffline()) {
             socket.reconnectTimer.scheduleTimeout()
+          }
+          try {
+            this.log('error', 'error during socket connect dial', error)
+          } catch {
+            // Do not let a throwing logger mask the dial error or break recovery.
           }
           return
         }
