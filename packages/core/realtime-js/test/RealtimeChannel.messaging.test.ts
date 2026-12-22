@@ -533,6 +533,26 @@ describe('send', () => {
       }
     )
 
+    test.each([
+      { description: 'ArrayBuffer', payload: new Uint8Array([1, 2, 3]).buffer },
+      { description: 'Uint8Array', payload: new Uint8Array([1, 2, 3]) },
+    ])('sends the bytes of an $description when not subscribed', async ({ payload }) => {
+      const fetchStub = vi.fn().mockResolvedValue({ status: 202 })
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
+
+      const res = await channel.send({ type: 'broadcast', event: 'test', payload })
+
+      expect(res).toBe('ok')
+      expect(fetchStub).toHaveBeenCalledTimes(1)
+      const [url, options] = fetchStub.mock.calls[0]
+      expect(url).toBe(
+        testSetup.realtimeUrl.replace('wss', 'https').concat('/api/broadcast/topic/events/test')
+      )
+      expect(options.headers['Content-Type']).toBe('application/octet-stream')
+      expect(options.body).toBe(payload)
+    })
+
     test('leaves the socket connection params out of the request URL', async () => {
       const fetchStub = vi.fn().mockResolvedValue({
         ok: true,

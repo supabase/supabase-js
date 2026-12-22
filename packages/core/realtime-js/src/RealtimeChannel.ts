@@ -1133,6 +1133,16 @@ export default class RealtimeChannel {
         return 'error'
       }
 
+      // The batch endpoint below only takes JSON, which cannot hold raw bytes.
+      if (isBinaryPayload(endpoint_payload)) {
+        try {
+          await this.httpSend(event, endpoint_payload, { timeout: opts.timeout })
+          return 'ok'
+        } catch (error) {
+          return error instanceof Error && error.name === 'AbortError' ? 'timed out' : 'error'
+        }
+      }
+
       const headers: Record<string, string> = {
         apikey: this.socket.apiKey ? this.socket.apiKey : '',
         'Content-Type': 'application/json',
