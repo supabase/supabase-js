@@ -11,4 +11,9 @@ describe('isDistinct request', () => {
     const query = postgrest.from('hotel').select().isDistinct('name', null)
     expect(params(query)).toContainEqual(['name', 'not.is.null'])
   })
+
+  test.each(['null', '', 0, false])('keeps isdistinct for %p', (value) => {
+    const query = postgrest.from('hotel').select().isDistinct('name', value)
+    expect(params(query)).toContainEqual(['name', `isdistinct.${value}`])
+  })
 })
