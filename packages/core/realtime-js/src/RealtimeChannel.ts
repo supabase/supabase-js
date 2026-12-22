@@ -303,6 +303,9 @@ type Binding = {
   id?: string
 }
 
+const isBinaryPayload = (payload: unknown): payload is ArrayBuffer | ArrayBufferView =>
+  payload instanceof ArrayBuffer || ArrayBuffer.isView(payload)
+
 /** A channel is the basic building block of Realtime
  * and narrows the scope of data flow to subscribed clients.
  * You can think of a channel as a chatroom where participants are able to see who's online
@@ -957,7 +960,7 @@ export default class RealtimeChannel {
       return Promise.reject(new Error('Payload is required for httpSend()'))
     }
 
-    const isBinary = payload instanceof ArrayBuffer || ArrayBuffer.isView(payload)
+    const isBinary = isBinaryPayload(payload)
 
     const headers: Record<string, string> = {
       apikey: this.socket.apiKey ? this.socket.apiKey : '',
@@ -992,7 +995,7 @@ export default class RealtimeChannel {
     const options = {
       method: 'POST',
       headers,
-      body: isBinary ? (payload as ArrayBuffer | ArrayBufferView) : JSON.stringify(payload),
+      body: isBinary ? payload : JSON.stringify(payload),
     }
 
     const response = await this._fetchWithTimeout(
