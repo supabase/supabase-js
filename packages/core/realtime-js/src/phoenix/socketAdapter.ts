@@ -21,6 +21,40 @@ export default class SocketAdapter {
 
   constructor(endPoint: string, options: SocketOptions) {
     this.socket = new Socket(endPoint, options)
+    this._patchTeardown()
+  }
+
+  /**
+   * When Phoenix tears down an unclean connection before the browser delivers its
+   * `close` event (for example after a frozen tab resumes and `visibilitychange`
+   * triggers reconnect while `readyState === CLOSED`), `teardown()` replaces
+   * `conn.onclose` with a no-op and clears `this.conn` without calling
+   * `triggerChanError()`. Without this guard, channels remain `joined` and never
+   * rejoin on the replacement socket.
+   */
+  private _patchTeardown(): void {
+    const internalSocket = this.socket as unknown as {
+      conn: unknown
+      closeWasClean: boolean
+      clearHeartbeats: () => void
+      triggerChanError: (reason?: unknown) => void
+      teardown: (callback?: () => void, code?: number, reason?: string) => void
+    }
+    const originalTeardown = internalSocket.teardown.bind(this.socket)
+    internalSocket.teardown = (callback?: () => void, code?: number, reason?: string) => {
+      const connToClose = internalSocket.conn
+      return originalTeardown(
+        () => {
+          if (connToClose && !internalSocket.conn && !internalSocket.closeWasClean) {
+            internalSocket.clearHeartbeats()
+            internalSocket.triggerChanError(new Error('Connection closed before close event'))
+          }
+          callback?.()
+        },
+        code,
+        reason
+      )
+    }
   }
 
   get timeout(): number {
