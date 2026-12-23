@@ -1,4 +1,5 @@
 packages:
+  - 'scripts/consumer-types'
   - 'packages/core/*'
   - 'packages/shared/*'
   - 'packages/core/auth-js/example/react'

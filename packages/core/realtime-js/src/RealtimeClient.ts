@@ -27,6 +27,11 @@ import type {
 
 type Fetch = typeof fetch
 
+// Keep the native Worker surface in browsers without requiring lib.dom in Node.
+type HeartbeatWorker = typeof globalThis extends { Worker: { prototype: infer W } }
+  ? W
+  : { postMessage(message: unknown): void; terminate(): void }
+
 export type LogLevel = 'info' | 'warn' | 'error' | (string & {})
 
 export type RealtimeMessage = {
@@ -162,7 +167,7 @@ export default class RealtimeClient {
   fetch: Fetch
   worker?: boolean
   workerUrl?: string
-  workerRef?: Worker
+  workerRef?: HeartbeatWorker
 
   serializer: Serializer = new Serializer()
 
