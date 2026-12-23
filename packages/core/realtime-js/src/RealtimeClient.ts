@@ -99,6 +99,20 @@ export type RealtimeClientOptions = {
   sessionStorage?: Storage
 }
 
+/**
+ * Lets a Node or Deno process exit while the timer is pending. Does nothing in browsers.
+ */
+function unrefTimer(timer: ReturnType<typeof setTimeout>) {
+  if (typeof timer === 'object' && timer !== null && 'unref' in timer) {
+    ;(timer as { unref: () => void }).unref()
+    return
+  }
+  const deno = (globalThis as { Deno?: { unrefTimer?: (id: unknown) => void } }).Deno
+  if (typeof deno?.unrefTimer === 'function') {
+    deno.unrefTimer(timer)
+  }
+}
+
 function createMemorySessionStorage(): Storage {
   const store = new Map<string, string>()
   return {
@@ -611,13 +625,18 @@ export default class RealtimeClient {
       this.disconnect()
       return
     }
-    this._pendingDisconnectTimer = setTimeout(() => {
+    const timer = setTimeout(() => {
       this._pendingDisconnectTimer = null
       if (this.channels.length === 0) {
         this.log('transport', 'deferred disconnect fired - no channels, disconnecting')
         this.disconnect()
       }
     }, this._disconnectOnEmptyChannelsAfterMs)
+    // The deferred disconnect only matters while a socket is open, and an open socket keeps
+    // the process alive by itself. Unref the timer so that a Node or Deno script or test that
+    // removes its last channel can exit without waiting for it.
+    unrefTimer(timer)
+    this._pendingDisconnectTimer = timer
     this.log(
       'transport',
       `deferred disconnect scheduled in ${this._disconnectOnEmptyChannelsAfterMs}ms`
