@@ -176,6 +176,13 @@ describe('signed URLs returned by the server', () => {
       `${URL_BASE}/object/upload/sign/bucket/a%3Ftoken%3Db.txt?token=real-token`
     )
   })
+
+  test('keeps an escaped slash inside its segment', async () => {
+    const signedURL = '/object/sign/bucket/a%2Fb.png?token=t'
+    const { data } = await makeApi(respond({ signedURL })).createSignedUrl('a.png', 60)
+
+    expect(data?.signedUrl).toBe(`${URL_BASE}${signedURL}`)
+  })
 })
 
 describe('createSignedUrl request path', () => {

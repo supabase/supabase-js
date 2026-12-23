@@ -194,5 +194,10 @@ export const normalizeSignedPath = (signedPath: string): string => {
   const path = queryStart === -1 ? signedPath : signedPath.slice(0, queryStart)
   const query = queryStart === -1 ? '' : signedPath.slice(queryStart)
 
-  return encodeStoragePath(path.split('/').map(decodeSegment).join('/')) + query
+  return (
+    path
+      .split('/')
+      .map((segment) => encodeURIComponent(decodeSegment(segment)))
+      .join('/') + query
+  )
 }
