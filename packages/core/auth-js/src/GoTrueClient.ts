@@ -5379,7 +5379,7 @@ export default class GoTrueClient {
 
     this._debug('#_startAutoRefresh()')
 
-    const ticker = setInterval(() => this._autoRefreshTokenTick(), AUTO_REFRESH_TICK_DURATION_MS)
+    const ticker = GoTrueClient._createAutoRefreshTicker(this)
     this.autoRefreshTicker = ticker
 
     if (ticker && typeof ticker === 'object' && typeof ticker.unref === 'function') {
@@ -5414,6 +5414,34 @@ export default class GoTrueClient {
       // @ts-expect-error TS has no context of Deno
       Deno.unrefTimer(timeout)
     }
+  }
+
+  /**
+   * Starts the auto refresh interval and holds the client through a `WeakRef`
+   * when the runtime has one. Outside a browser the ticker runs from
+   * construction, so a strong reference from the interval callback would keep
+   * every client alive for the life of the process, even after the caller has
+   * dropped it. With the weak reference, a client nothing else references can
+   * be garbage collected, and the interval clears itself on its next tick.
+   *
+   * This is a static method on purpose: a closure created inside an instance
+   * method shares its scope with the other closures there, and those capture
+   * `this`.
+   */
+  private static _createAutoRefreshTicker(client: GoTrueClient): ReturnType<typeof setInterval> {
+    const clientRef = typeof WeakRef === 'function' ? new WeakRef(client) : null
+    const strongClient = clientRef ? null : client
+
+    const ticker = setInterval(() => {
+      const current = clientRef ? clientRef.deref() : strongClient
+      if (!current) {
+        clearInterval(ticker)
+        return
+      }
+      current._autoRefreshTokenTick()
+    }, AUTO_REFRESH_TICK_DURATION_MS)
+
+    return ticker
   }
 
   /**
