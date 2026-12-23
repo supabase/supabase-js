@@ -13,7 +13,6 @@ import type {
   RealtimePresenceLeavePayload,
   RealtimePresenceState,
 } from './RealtimePresence'
-import * as Transformers from './lib/transformers'
 import { normalizeChannelError } from './lib/normalizeChannelError'
 import ChannelAdapter from './phoenix/channelAdapter'
 import { ChannelBindingCallback, ChannelOnErrorCallback } from './phoenix/types'
@@ -1436,11 +1435,11 @@ export default class RealtimeChannel {
     }
 
     if (payload.type === 'INSERT' || payload.type === 'UPDATE') {
-      records.new = Transformers.convertChangeData(payload.columns, payload.record)
+      records.new = payload.record ?? {}
     }
 
     if (payload.type === 'UPDATE' || payload.type === 'DELETE') {
-      records.old = Transformers.convertChangeData(payload.columns, payload.old_record)
+      records.old = payload.old_record ?? {}
     }
 
     return records
