@@ -304,8 +304,21 @@ type Binding = {
 }
 
 // `instanceof` misses an `ArrayBuffer` created in another realm, such as an iframe.
+// The native getter throws unless it gets an ArrayBuffer. It accepts one from another realm,
+// which `instanceof` misses.
+const getByteLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')!.get!
+
+const isArrayBuffer = (payload: unknown): payload is ArrayBuffer => {
+  try {
+    getByteLength.call(payload)
+    return true
+  } catch {
+    return false
+  }
+}
+
 const isBinaryPayload = (payload: unknown): payload is ArrayBuffer | ArrayBufferView =>
-  Object.prototype.toString.call(payload) === '[object ArrayBuffer]' || ArrayBuffer.isView(payload)
+  ArrayBuffer.isView(payload) || isArrayBuffer(payload)
 
 const copyBytes = (payload: ArrayBuffer | ArrayBufferView): Uint8Array =>
   ArrayBuffer.isView(payload)

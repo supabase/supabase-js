@@ -1309,6 +1309,18 @@ describe('httpSend', () => {
       expect(options.body).toEqual(new Uint8Array([1, 2, 3]))
     })
 
+    test('sends an object tagged as an ArrayBuffer as JSON', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const testSetup = createSocket(false, fetchStub)
+      const channel = testSetup.client.channel('topic')
+
+      await channel.httpSend('test', { a: 1, [Symbol.toStringTag]: 'ArrayBuffer' })
+
+      const [, options] = fetchStub.mock.calls[0]
+      expect(options.headers['Content-Type']).toBe('application/json')
+      expect(options.body).toBe('{"a":1}')
+    })
+
     test('sends the bytes as they were when httpSend() was called', async () => {
       const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
       const testSetup = createSocket(false, fetchStub)
