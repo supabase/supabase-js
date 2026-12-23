@@ -3,6 +3,7 @@ import {
   stringFromBase64URL,
   stringFromUTF8,
   stringToBase64URL,
+  stringToUint8Array,
 } from '../src/lib/base64url'
 
 const EXAMPLES = [
@@ -37,6 +38,34 @@ describe('stringFromBase64URL', () => {
     expect(() => {
       stringFromBase64URL('*')
     }).toThrow(new Error(`Invalid Base64-URL character "*"`))
+  })
+})
+
+// Supplementary-plane characters, i.e. surrogate pairs in UTF-16. Codepoints
+// above U+1FFFF need the high surrogate's upper bits preserved.
+const SUPPLEMENTARY_PLANE_EXAMPLES = [
+  ['U+1F600 (plane 1 emoji)', '\u{1F600}'],
+  ['U+1FFFF (last plane 1 codepoint)', '\u{1FFFF}'],
+  ['U+20000 (first plane 2 codepoint)', '\u{20000}'],
+  ['U+20BB7 (CJK Extension B)', '\u{20BB7}'],
+  ['U+2F800 (CJK compatibility supplement)', '\u{2F800}'],
+  ['U+E0001 (tag character)', '\u{E0001}'],
+  ['U+10FFFF (last codepoint)', '\u{10FFFF}'],
+  ['mixed text', 'a\u{20BB7}b\u{1F600}c\u{10FFFF}'],
+]
+
+describe('supplementary plane characters', () => {
+  SUPPLEMENTARY_PLANE_EXAMPLES.forEach(([name, example]) => {
+    test(`encodes ${name} identically to Buffer`, () => {
+      expect(stringToBase64URL(example)).toEqual(Buffer.from(example, 'utf8').toString('base64url'))
+      expect(Array.from(stringToUint8Array(example))).toEqual(
+        Array.from(Buffer.from(example, 'utf8'))
+      )
+    })
+
+    test(`round-trips ${name}`, () => {
+      expect(stringFromBase64URL(stringToBase64URL(example))).toEqual(example)
+    })
   })
 })
 
