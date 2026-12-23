@@ -5,16 +5,26 @@ import {
   type TraceContext,
   type TracePropagationTarget,
 } from '@supabase/tracing'
+import { isCloudflareWorkers } from './constants'
 import { getTraceContextExtractor } from './tracingRegistry'
 import type { TracePropagationOptions } from './types'
 
 type Fetch = typeof fetch
 
 export const resolveFetch = (customFetch?: Fetch): Fetch => {
-  if (customFetch) {
-    return (...args: Parameters<Fetch>) => customFetch(...args)
+  const baseFetch: Fetch = customFetch ?? ((...args) => fetch(...args))
+  if (!isCloudflareWorkers()) {
+    return (...args) => baseFetch(...args)
   }
-  return (...args: Parameters<Fetch>) => fetch(...args)
+  return (input, init) => {
+    const headers = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined)
+    )
+    if (!headers.has('Accept-Encoding')) {
+      headers.set('Accept-Encoding', 'gzip')
+    }
+    return baseFetch(input, { ...init, headers })
+  }
 }
 
 export const resolveHeadersConstructor = () => {
@@ -107,18 +117,18 @@ export const fetchWithAuth = (
  * `baggage`) to requests for Supabase domains, and nothing else. Used for the
  * Auth client, which sets its own `apikey` and `Authorization` headers.
  *
- * Returns `customFetch` unchanged when trace propagation is disabled.
+ * Returns the plain `resolveFetch(customFetch)` when trace propagation is disabled.
  */
 export const fetchWithTracing = (
   supabaseUrl: string,
   customFetch?: Fetch,
   tracePropagationOptions?: TracePropagationOptions
-): Fetch | undefined => {
+): Fetch => {
+  const fetch = resolveFetch(customFetch)
   if (tracePropagationOptions?.enabled !== true) {
-    return customFetch
+    return fetch
   }
 
-  const fetch = resolveFetch(customFetch)
   const HeadersConstructor = resolveHeadersConstructor()
   const respectSampling = tracePropagationOptions.respectSamplingDecision !== false
   const traceTargets = getDefaultPropagationTargets(supabaseUrl)

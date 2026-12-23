@@ -1,3 +1,23 @@
+## 2.121.0 (2026-12-21)
+
+### 🚀 Features
+
+- **auth:** Add ES384 and ES512 JWT support ([#3003](https://github.com/supabase/supabase-js/pull/3003))
+
+### ❤️ Thank You
+
+- Hinata Masaki
+
+## 2.120.1 (2026-12-15)
+
+### 🩹 Fixes
+
+- **auth:** return AuthInvalidJwtError when a JWT header or payload is not valid JSON ([#3075](https://github.com/supabase/supabase-js/pull/3075))
+
+### ❤️ Thank You
+
+- Felix Gabler @felixgabler
+
 ## 2.120.0 (2026-11-30)
 
 ### 🩹 Fixes

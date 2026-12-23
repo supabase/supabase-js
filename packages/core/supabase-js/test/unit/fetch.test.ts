@@ -49,6 +49,58 @@ describe('fetch module', () => {
       const result = resolveFetch()
       expect(typeof result).toBe('function')
     })
+
+    describe('on Cloudflare Workers', () => {
+      const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+      const originalHeaders = globalThis.Headers
+
+      beforeEach(() => {
+        ;(global as any).Headers = originalHeaders
+        Object.defineProperty(globalThis, 'navigator', {
+          value: { userAgent: 'Cloudflare-Workers' },
+          configurable: true,
+        })
+      })
+
+      afterEach(() => {
+        if (originalNavigator) {
+          Object.defineProperty(globalThis, 'navigator', originalNavigator)
+        } else {
+          delete (globalThis as any).navigator
+        }
+      })
+
+      test('asks for a gzip response', async () => {
+        const customFetch = jest.fn()
+        await resolveFetch(customFetch)('https://example.com', { method: 'POST' })
+
+        const [, init] = customFetch.mock.calls[0]
+        expect(init.method).toBe('POST')
+        expect(new Headers(init.headers).get('Accept-Encoding')).toBe('gzip')
+      })
+
+      test("keeps the caller's Accept-Encoding", async () => {
+        const customFetch = jest.fn()
+        await resolveFetch(customFetch)('https://example.com', {
+          headers: { 'accept-encoding': 'identity' },
+        })
+
+        const [, init] = customFetch.mock.calls[0]
+        expect(new Headers(init.headers).get('Accept-Encoding')).toBe('identity')
+      })
+
+      test('keeps the headers of a Request input', async () => {
+        const customFetch = jest.fn()
+        await resolveFetch(customFetch)(
+          new Request('https://example.com', { headers: { 'x-custom': 'value' } })
+        )
+
+        const [, init] = customFetch.mock.calls[0]
+        const headers = new Headers(init.headers)
+        expect(headers.get('x-custom')).toBe('value')
+        expect(headers.get('Accept-Encoding')).toBe('gzip')
+      })
+    })
   })
 
   describe('resolveHeadersConstructor', () => {
@@ -804,21 +856,22 @@ describe('fetchWithTracing', () => {
   const sentHeaders = (fetchMock: jest.Mock) =>
     new NodeHeaders((fetchMock.mock.calls[0][1] as RequestInit | undefined)?.headers)
 
-  test('returns the custom fetch unchanged when trace propagation is disabled', () => {
-    const customFetch = jest.fn()
+  test('passes requests on unchanged when trace propagation is disabled', async () => {
+    const url = 'https://myproject.supabase.co/auth/v1/user'
+    const init = { headers: { apikey: 'key' } }
 
-    expect(fetchWithTracing('https://myproject.supabase.co', customFetch)).toBe(customFetch)
-    expect(fetchWithTracing('https://myproject.supabase.co', customFetch, { enabled: false })).toBe(
-      customFetch
-    )
-    expect(fetchWithTracing('https://myproject.supabase.co', undefined)).toBeUndefined()
+    for (const options of [undefined, { enabled: false }]) {
+      const customFetch = jest.fn().mockResolvedValue({ ok: true })
+      await fetchWithTracing('https://myproject.supabase.co', customFetch, options)(url, init)
+      expect(customFetch).toHaveBeenCalledWith(url, init)
+    }
   })
 
   test('adds trace headers to Supabase requests and keeps the other headers', async () => {
     const customFetch = jest.fn().mockResolvedValue({ ok: true })
     const tracedFetch = fetchWithTracing('https://myproject.supabase.co', customFetch, {
       enabled: true,
-    })!
+    })
 
     await tracedFetch('https://myproject.supabase.co/auth/v1/user', {
       method: 'GET',
@@ -838,7 +891,7 @@ describe('fetchWithTracing', () => {
     const customFetch = jest.fn().mockResolvedValue({ ok: true })
     const tracedFetch = fetchWithTracing('https://myproject.supabase.co', customFetch, {
       enabled: true,
-    })!
+    })
 
     await tracedFetch('https://myproject.supabase.co/auth/v1/token')
 
@@ -852,7 +905,7 @@ describe('fetchWithTracing', () => {
     const customFetch = jest.fn().mockResolvedValue({ ok: true })
     const tracedFetch = fetchWithTracing('https://myproject.supabase.co', customFetch, {
       enabled: true,
-    })!
+    })
     const init = { headers: { 'X-Custom': '1' } }
 
     await tracedFetch('https://example.com/.well-known/jwks.json', init)
@@ -864,7 +917,7 @@ describe('fetchWithTracing', () => {
     const customFetch = jest.fn().mockResolvedValue({ ok: true })
     const tracedFetch = fetchWithTracing('https://myproject.supabase.co', customFetch, {
       enabled: true,
-    })!
+    })
 
     await tracedFetch('https://myproject.supabase.co/auth/v1/user', {
       headers: { traceparent: 'caller' },
