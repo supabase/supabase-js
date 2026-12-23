@@ -4,6 +4,7 @@ import type {
   CheckMatchingArrayTypes,
   MergePartialResult,
   IsValidResultOverride,
+  PostgrestHeadersInit,
 } from './types/types'
 import { ClientServerOptions, Fetch } from './types/common/common'
 import PostgrestError from './PostgrestError'
@@ -58,7 +59,7 @@ export default abstract class PostgrestBuilder<
   constructor(builder: {
     method: 'GET' | 'HEAD' | 'POST' | 'PATCH' | 'DELETE'
     url: URL
-    headers: HeadersInit
+    headers: PostgrestHeadersInit
     schema?: string
     body?: unknown
     shouldThrowOnError?: boolean
