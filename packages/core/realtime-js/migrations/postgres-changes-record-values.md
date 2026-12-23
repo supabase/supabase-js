@@ -19,5 +19,17 @@ The `json`/`jsonb` case was a bug: a JSON string was parsed a second time and tu
 
 ## What to do
 
-- If you stored JSON strings in `json`/`jsonb` columns and relied on them being parsed, call `JSON.parse` on the value yourself.
+- If you stored JSON strings in `json`/`jsonb` columns and relied on them being parsed, parse them yourself. The old conversion kept a string unchanged when it was not valid JSON, so do the same to avoid throwing on values like `"hello"`:
+
+  ```ts
+  const parse = (value: unknown) => {
+    if (typeof value !== 'string') return value
+    try {
+      return JSON.parse(value)
+    } catch {
+      return value
+    }
+  }
+  ```
+
 - If you compare infinite float or numeric values as numbers, convert them with `Number(value)`.
