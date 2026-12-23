@@ -430,7 +430,8 @@ export default class SupabaseClient<
       // With `skipAutoInitialize` the caller decides when the session is first
       // loaded, so the listener must not load it either. Realtime does not need
       // the initial event: it resolves its token through the `accessToken`
-      // callback when it connects, and its HTTP calls go through `this.fetch`.
+      // callback when it connects, which also reaches a join that waits for the
+      // socket to open, and its HTTP calls go through `this.fetch`.
       this._listenForAuthEvents({ emitInitialSession: !settings.auth.skipAutoInitialize })
     }
   }
