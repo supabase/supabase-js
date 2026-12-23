@@ -16,6 +16,7 @@ import type {
 export default class ChannelAdapter {
   private channel: Channel
   private socket: SocketAdapter
+  private pendingPushes = new Set<Push>()
 
   constructor(socket: SocketAdapter, topic: string, params: RealtimeChannelOptions) {
     const phoenixParams = phoenixChannelParams(params)
@@ -60,6 +61,11 @@ export default class ChannelAdapter {
   }
 
   teardown() {
+    // Phoenix removes the reply bindings during teardown. Settle pending pushes first.
+    for (const push of this.pendingPushes) {
+      push.trigger('error', {})
+    }
+    this.pendingPushes.clear()
     this.channel.teardown()
   }
 
@@ -84,6 +90,7 @@ export default class ChannelAdapter {
 
     if (this.channel.pushBuffer.length > MAX_PUSH_BUFFER_SIZE) {
       const removedPush = this.channel.pushBuffer.shift()!
+      this.pendingPushes.delete(removedPush)
       removedPush.cancelTimeout()
       this.socket.log(
         'channel',
@@ -91,6 +98,10 @@ export default class ChannelAdapter {
         removedPush.payload()
       )
     }
+
+    const forgetPush = () => this.pendingPushes.delete(push)
+    this.pendingPushes.add(push)
+    push.receive('ok', forgetPush).receive('error', forgetPush).receive('timeout', forgetPush)
     return push
   }
 
