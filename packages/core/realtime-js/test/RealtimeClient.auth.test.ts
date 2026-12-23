@@ -289,6 +289,53 @@ describe('token setting and updates', () => {
   })
 })
 
+describe('isManualToken', () => {
+  test('returns false before a token is set explicitly', () => {
+    const testSetup = setupRealtimeTest()
+
+    expect(testSetup.client.isManualToken()).toBe(false)
+
+    testSetup.cleanup()
+  })
+
+  test('returns true after setAuth(token) without an accessToken callback', async () => {
+    const testSetup = setupRealtimeTest()
+
+    await testSetup.client.setAuth(utils.generateJWT('1h'))
+
+    expect(testSetup.client.isManualToken()).toBe(true)
+
+    testSetup.cleanup()
+  })
+
+  test('returns false when an accessToken callback is configured, even after setAuth(token)', async () => {
+    const testSetup = setupRealtimeTest({
+      accessToken: () => Promise.resolve(utils.generateJWT('1h')),
+    })
+
+    await testSetup.client.setAuth()
+    expect(testSetup.client.isManualToken()).toBe(false)
+
+    await testSetup.client.setAuth(utils.generateJWT('2h'))
+    expect(testSetup.client.isManualToken()).toBe(false)
+
+    testSetup.cleanup()
+  })
+
+  test('_isManualToken() stays in sync with isManualToken() for backwards compatibility', async () => {
+    const testSetup = setupRealtimeTest()
+
+    expect(testSetup.client._isManualToken()).toBe(testSetup.client.isManualToken())
+
+    await testSetup.client.setAuth(utils.generateJWT('1h'))
+
+    expect(testSetup.client._isManualToken()).toBe(true)
+    expect(testSetup.client._isManualToken()).toBe(testSetup.client.isManualToken())
+
+    testSetup.cleanup()
+  })
+})
+
 describe('auth during connection states', () => {
   test('handles setAuth errors gracefully during connection', async () => {
     const errorMessage = 'Token fetch failed'

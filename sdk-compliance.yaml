@@ -1044,6 +1044,8 @@ features:
     status: implemented
     symbols:
       - RealtimeClient.setAuth
+    supporting_symbols:
+      - RealtimeClient.isManualToken
   realtime.configuration.access_token_callback:
     status: implemented
     symbols:
