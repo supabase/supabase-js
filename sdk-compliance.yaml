@@ -989,6 +989,11 @@ features:
     status: implemented
     symbols:
       - RealtimeChannel.httpSend
+      - RealtimeClient.httpSendMany
+    supporting_symbols:
+      - RealtimeBroadcastMessage
+      - RealtimeHttpSendOptions
+      - RealtimeHttpSendResponse
   realtime.channel.broadcast:
     status: implemented
     symbols:

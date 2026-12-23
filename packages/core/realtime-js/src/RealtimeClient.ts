@@ -41,6 +41,35 @@ export type RealtimeRemoveChannelResponse = 'ok' | 'timed out' | 'error' | (stri
 export type HeartbeatStatus = 'sent' | 'ok' | 'error' | 'timeout' | 'disconnected' | (string & {})
 export type HeartbeatTimer = ReturnType<typeof setTimeout> | undefined
 
+/**
+ * Single message entry passed to {@link RealtimeClient.httpSendMany}.
+ */
+export type RealtimeBroadcastMessage = {
+  /** Target channel topic (`realtime:` prefix is stripped if present). */
+  topic: string
+  /** Event name to broadcast. */
+  event: string
+  /** Message payload (must not be `null` or `undefined`). */
+  payload: any
+  /** Whether the target topic requires private authorization. Defaults to `false`. */
+  private?: boolean
+}
+
+/**
+ * Options passed to {@link RealtimeClient.httpSendMany}.
+ */
+export type RealtimeHttpSendOptions = {
+  /** Request timeout in milliseconds. Defaults to the client `timeout`. */
+  timeout?: number
+}
+
+/**
+ * Result returned by {@link RealtimeClient.httpSendMany}.
+ */
+export type RealtimeHttpSendResponse =
+  | { success: true }
+  | { success: false; status: number; error: string }
+
 // Connection-related constants
 const CONNECTION_TIMEOUTS = {
   HEARTBEAT_INTERVAL: 25000,
@@ -236,6 +265,7 @@ export default class RealtimeClient {
   private _manuallySetToken: boolean = false
   private _authPromise: Promise<void> | null = null
   private _authGeneration: number = 0
+  private _authChangeListeners: Set<() => void> = new Set()
   private _workerHeartbeatTimer: HeartbeatTimer = undefined
   private _pendingWorkerHeartbeatRef: string | null = null
   private _pendingDisconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -495,6 +525,173 @@ export default class RealtimeClient {
   }
 
   /**
+   * Sends a batch of broadcast messages over HTTP in a single `POST /api/broadcast` request.
+   *
+   * @param messages Messages to broadcast across one or more topics.
+   * @param opts Request options including timeout in milliseconds.
+   * @returns Promise resolving to `{ success: true }` when accepted.
+   *
+   * @category Realtime
+   */
+  async httpSendMany(
+    messages: RealtimeBroadcastMessage[],
+    opts: RealtimeHttpSendOptions = {}
+  ): Promise<RealtimeHttpSendResponse> {
+    if (!Array.isArray(messages) || messages.length === 0) {
+      return Promise.reject(new Error('At least one message is required for httpSendMany()'))
+    }
+
+    const bodyMessages = Array.from(messages, (message) => {
+      const topic =
+        typeof message?.topic === 'string' ? message.topic.replace(/^realtime:/i, '') : ''
+      if (topic.trim().length === 0) {
+        throw new Error('Topic is required for each message in httpSendMany()')
+      }
+      if (typeof message.event !== 'string' || message.event.trim().length === 0) {
+        throw new Error('Event is required for each message in httpSendMany()')
+      }
+      if (message.payload === undefined || message.payload === null) {
+        throw new Error('Payload is required for each message in httpSendMany()')
+      }
+      return {
+        topic,
+        event: message.event,
+        payload: message.payload,
+        private: Boolean(message.private),
+      }
+    })
+
+    const serializedBody = JSON.stringify({ messages: bodyMessages })
+
+    const controller = new AbortController()
+    const timeoutMs = opts.timeout ?? this.timeout
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        controller.abort()
+        reject(
+          Object.assign(new Error('Request timed out'), {
+            name: 'AbortError',
+          })
+        )
+      }, timeoutMs)
+    })
+    timeoutPromise.catch(() => {})
+
+    try {
+      const waitUntilAuthSettled = async (): Promise<boolean> => {
+        let waited = false
+        while (true) {
+          const pending = this._authPromise
+          if (!pending) return waited
+          waited = true
+          if (controller.signal.aborted) return waited
+          let listener: (() => void) | undefined
+          let onAbort: (() => void) | undefined
+          const wakeUp = new Promise<void>((resolve) => {
+            listener = () => {
+              if (this._authPromise !== pending) {
+                resolve()
+              }
+            }
+            onAbort = () => resolve()
+            this._authChangeListeners.add(listener)
+            controller.signal.addEventListener('abort', onAbort, { once: true })
+          })
+          try {
+            await wakeUp
+          } finally {
+            if (listener) {
+              this._authChangeListeners.delete(listener)
+            }
+            if (onAbort) {
+              controller.signal.removeEventListener('abort', onAbort)
+            }
+          }
+          if (controller.signal.aborted) return waited
+        }
+      }
+
+      const resolveAuth = async () => {
+        let waitedForAuth = false
+        if (this._authPromise) {
+          waitedForAuth = true
+          await waitUntilAuthSettled()
+        }
+        if (this.accessToken && !waitedForAuth && !controller.signal.aborted) {
+          void this.setAuth().catch(() => {})
+          if (this._authPromise && !controller.signal.aborted) {
+            await waitUntilAuthSettled()
+          }
+        }
+      }
+
+      await Promise.race([resolveAuth(), timeoutPromise])
+
+      const headers: Record<string, string> = {
+        ...(this.headers ?? {}),
+      }
+      let configuredAuthKey: string | undefined
+      let configuredAuthValue: string | undefined
+      for (const existingKey of Object.keys(headers)) {
+        const lower = existingKey.toLowerCase()
+        if (lower === 'apikey' || lower === 'content-type') {
+          delete headers[existingKey]
+        } else if (lower === 'authorization') {
+          configuredAuthKey = existingKey
+          configuredAuthValue = headers[existingKey]
+          delete headers[existingKey]
+        }
+      }
+      headers['apikey'] = this.apiKey ? this.apiKey : ''
+      headers['Content-Type'] = 'application/json'
+      if (this.accessTokenValue) {
+        headers['Authorization'] = `Bearer ${this.accessTokenValue}`
+      } else if (configuredAuthKey && configuredAuthValue !== undefined) {
+        headers[configuredAuthKey] = configuredAuthValue
+      }
+
+      const batchUrl = new URL(this.httpEndpoint)
+      batchUrl.search = ''
+      const response = await Promise.race([
+        this.fetch(batchUrl.href, {
+          method: 'POST',
+          headers,
+          body: serializedBody,
+          signal: controller.signal,
+        }),
+        timeoutPromise,
+      ])
+
+      if (response.status === 202 || (response.status >= 200 && response.status < 300)) {
+        void response.body?.cancel?.().catch(() => {})
+        return { success: true }
+      }
+
+      if (response.status === 404) {
+        void response.body?.cancel?.().catch(() => {})
+        throw new Error(
+          'httpSendMany() requires Realtime server support for POST /api/broadcast; the endpoint returned 404.'
+        )
+      }
+
+      let errorMessage = response.statusText
+      try {
+        const errorBody = await Promise.race([response.json(), timeoutPromise])
+        errorMessage = errorBody.error || errorBody.message || errorMessage
+      } catch (err) {
+        if (controller.signal.aborted) {
+          throw err
+        }
+      }
+
+      throw new Error(errorMessage)
+    } finally {
+      clearTimeout(timeoutId)
+    }
+  }
+
+  /**
    * Sets the JWT access token used for channel subscription authorization and Realtime RLS.
    *
    * If param is null it will use the `accessToken` callback function or the token set on the client.
@@ -522,6 +719,7 @@ export default class RealtimeClient {
    * // Switch back to using the accessToken callback
    * client.realtime.setAuth()
    *
+   *
    * @category Realtime
    */
   async setAuth(token: string | null = null): Promise<void> {
@@ -529,13 +727,22 @@ export default class RealtimeClient {
     const authPromise = this._performAuth(token, authGeneration)
     if (authGeneration === this._authGeneration) {
       this._authPromise = authPromise
+      this._notifyAuthChanged()
     }
     try {
       await authPromise
     } finally {
       if (this._authPromise === authPromise) {
         this._authPromise = null
+        this._notifyAuthChanged()
       }
+    }
+  }
+
+  /** @internal */
+  private _notifyAuthChanged(): void {
+    for (const listener of Array.from(this._authChangeListeners)) {
+      listener()
     }
   }
 
@@ -825,6 +1032,9 @@ export default class RealtimeClient {
     // @ts-ignore - mismatch between phoenix and supabase
     result.transport = options?.transport ?? WebSocketFactory.getWebSocketConstructor()
     result.params = options?.params
+    if (options?.headers) {
+      this.headers = options.headers
+    }
     result.logger = options?.logger
     result.heartbeatCallback = this._wrapHeartbeatCallback(options?.heartbeatCallback)
     result.sessionStorage = options?.sessionStorage ?? resolveSessionStorage()
