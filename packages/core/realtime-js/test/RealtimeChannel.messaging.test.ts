@@ -538,8 +538,6 @@ describe('send', () => {
 
     test.each([
       { description: 'ArrayBuffer', payload: new Uint8Array([1, 2, 3]).buffer },
-      { description: 'Uint8Array', payload: new Uint8Array([1, 2, 3]) },
-      { description: 'DataView', payload: new DataView(new Uint8Array([1, 2, 3]).buffer) },
       {
         description: 'ArrayBuffer from another realm',
         payload: runInNewContext('new Uint8Array([1, 2, 3]).buffer'),
@@ -561,36 +559,37 @@ describe('send', () => {
       expect(options.body).toEqual(new Uint8Array([1, 2, 3]))
     })
 
+    // The WebSocket sends a view as JSON, and subscribers need the same payload from both.
     test.each([
-      {
-        description: 'ArrayBuffer',
-        wrap: (bytes: Uint8Array) => bytes.buffer,
-        expected: [0, 1, 2, 3, 0],
-      },
-      {
-        description: 'Uint8Array',
-        wrap: (bytes: Uint8Array) => bytes.subarray(1, 4),
-        expected: [1, 2, 3],
-      },
-    ])(
-      'sends the bytes as they were when send() was called: $description',
-      async ({ wrap, expected }) => {
-        const fetchStub = vi.fn().mockResolvedValue({ status: 202 })
-        testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
-        const channel = testSetup.client.channel('topic')
-        const buffer = new Uint8Array([0, 1, 2, 3, 0])
+      { description: 'Uint8Array', payload: new Uint8Array([1, 2]), expected: { 0: 1, 1: 2 } },
+      { description: 'DataView', payload: new DataView(new ArrayBuffer(2)), expected: {} },
+    ])('sends a $description as JSON when not subscribed', async ({ payload, expected }) => {
+      const fetchStub = vi.fn().mockResolvedValue({ ok: true, status: 202 })
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
 
-        const sent = channel.send({
-          type: 'broadcast',
-          event: 'test',
-          payload: wrap(buffer),
-        })
-        buffer.fill(9)
-        await sent
+      const res = await channel.send({ type: 'broadcast', event: 'test', payload })
 
-        expect(fetchStub.mock.calls[0][1].body).toEqual(new Uint8Array(expected))
-      }
-    )
+      expect(res).toBe('ok')
+      expect(fetchStub).toHaveBeenCalledTimes(1)
+      const [url, options] = fetchStub.mock.calls[0]
+      expect(url).toBe(testSetup.realtimeUrl.replace('wss', 'https').concat('/api/broadcast'))
+      expect(options.headers['Content-Type']).toBe('application/json')
+      expect(JSON.parse(options.body).messages[0].payload).toEqual(expected)
+    })
+
+    test('sends the bytes as they were when send() was called', async () => {
+      const fetchStub = vi.fn().mockResolvedValue({ status: 202 })
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
+      const bytes = new Uint8Array([1, 2, 3])
+
+      const sent = channel.send({ type: 'broadcast', event: 'test', payload: bytes.buffer })
+      bytes.fill(9)
+      await sent
+
+      expect(fetchStub.mock.calls[0][1].body).toEqual(new Uint8Array([1, 2, 3]))
+    })
 
     test('keeps a binary payload on the private channel', async () => {
       const fetchStub = vi.fn().mockResolvedValue({ status: 202 })
@@ -745,18 +744,14 @@ describe('send', () => {
       expect(result).toBe('error')
     })
 
-    test.each([
-      { description: 'ArrayBuffer', wrap: (buffer: ArrayBuffer) => buffer },
-      { description: 'Uint8Array', wrap: (buffer: ArrayBuffer) => new Uint8Array(buffer) },
-    ])('returns error for a detached $description', async ({ wrap }) => {
+    test('returns error for a detached ArrayBuffer', async () => {
       const fetchStub = vi.fn()
       testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
       const channel = testSetup.client.channel('topic')
       const buffer = new ArrayBuffer(1)
-      const payload = wrap(buffer)
       structuredClone(buffer, { transfer: [buffer] })
 
-      const result = await channel.send({ type: 'broadcast', event: 'test', payload })
+      const result = await channel.send({ type: 'broadcast', event: 'test', payload: buffer })
 
       expect(result).toBe('error')
       expect(fetchStub).not.toHaveBeenCalled()
@@ -1321,13 +1316,13 @@ describe('httpSend', () => {
       expect(options.body).toBe('{"a":1}')
     })
 
-    test('sends the bytes as they were when httpSend() was called', async () => {
+    test('sends the bytes of the view as they were when httpSend() was called', async () => {
       const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
       const testSetup = createSocket(false, fetchStub)
       const channel = testSetup.client.channel('topic')
-      const bytes = new Uint8Array([1, 2, 3])
+      const bytes = new Uint8Array([0, 1, 2, 3, 0])
 
-      const sent = channel.httpSend('bin', bytes)
+      const sent = channel.httpSend('bin', bytes.subarray(1, 4))
       bytes.fill(9)
       await sent
 

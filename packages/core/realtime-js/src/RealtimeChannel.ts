@@ -303,9 +303,8 @@ type Binding = {
   id?: string
 }
 
-// `instanceof` misses an `ArrayBuffer` created in another realm, such as an iframe.
-// The native getter throws unless it gets an ArrayBuffer. It accepts one from another realm,
-// which `instanceof` misses.
+// The native getter throws unless it gets an `ArrayBuffer`. It accepts one from another realm,
+// such as an iframe, which `instanceof` misses.
 const getByteLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')!.get!
 
 const isArrayBuffer = (payload: unknown): payload is ArrayBuffer => {
@@ -1098,10 +1097,11 @@ export default class RealtimeChannel {
    * @remarks
    * - When using REST you don't need to subscribe to the channel
    * - REST calls are only available from 2.37.0 onwards
-   * - Over REST, an `ArrayBuffer` or `ArrayBufferView` payload is sent as raw bytes, which
-   *   requires Realtime server v2.97.0 or newer. As with `httpSend()`, the topic (with its
-   *   `realtime:` prefix) and the event are then limited to 255 bytes, and neither can be
-   *   `.` or `..`
+   * - Over REST, an `ArrayBuffer` payload is sent as raw bytes, which requires Realtime server
+   *   v2.97.0 or newer. As with `httpSend()`, the topic (with its `realtime:` prefix) and the
+   *   event are then limited to 255 bytes, and neither can be `.` or `..`
+   * - A view such as `Uint8Array` is sent as JSON. To send its bytes, use `httpSend()`, or pass
+   *   an `ArrayBuffer` that holds only those bytes
    * - Subscribers on protocol 1.0.0 do not receive binary broadcasts
    * - If you create a channel only to send a REST broadcast, remove it from
    *   the client when the send completes
@@ -1194,8 +1194,9 @@ export default class RealtimeChannel {
         return 'error'
       }
 
-      // The batch endpoint below only takes JSON, which cannot hold raw bytes.
-      if (isBinaryPayload(endpoint_payload)) {
+      // The batch endpoint below only takes JSON, which cannot hold raw bytes. A view such as
+      // `Uint8Array` stays JSON, because the WebSocket sends it as JSON too.
+      if (isArrayBuffer(endpoint_payload)) {
         try {
           await this.httpSend(event, endpoint_payload, { timeout: opts.timeout })
           return 'ok'

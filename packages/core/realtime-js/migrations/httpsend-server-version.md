@@ -1,7 +1,7 @@
 # `httpSend()` server version requirement
 
 **Since:** v2.107.0
-**Applies to:** anyone sending binary payloads with `RealtimeChannel.send()` over its REST fallback, or calling `RealtimeChannel.httpSend()` (or `RealtimeChannel.broadcast()` configured to use HTTP)
+**Applies to:** anyone sending an `ArrayBuffer` with `RealtimeChannel.send()` over its REST fallback, or calling `RealtimeChannel.httpSend()` (or `RealtimeChannel.broadcast()` configured to use HTTP)
 
 `httpSend()` sends broadcast events through a per-event REST endpoint:
 
@@ -16,21 +16,22 @@ This endpoint was added in **Realtime server v2.97.0** ([supabase/realtime#1864]
 - `httpSend()` calls the new per-event endpoint and expects HTTP `202`.
 - On `404`, the client now rejects with a message that names the requirement and the escape hatches (see below) instead of returning the generic `Not Found` text from the server.
 - `RealtimeChannel.send()` over the WebSocket is unaffected. For JSON payloads, its REST fallback still targets the older `POST /api/broadcast` batch endpoint.
-- For binary payloads (`ArrayBuffer`, or a view such as `Uint8Array`), the REST fallback of `send()` now uses the per-event endpoint too. On an older server, `send()` returns `'error'` and logs the reason. Earlier client versions returned `'ok'`, but the payload arrived as `{}` or as an object of numbers.
+- For an `ArrayBuffer`, the REST fallback of `send()` now uses the per-event endpoint too. On an older server, `send()` returns `'error'` and logs the reason. Earlier client versions returned `'ok'`, but the payload arrived as `{}`.
+- `send()` still encodes a view such as `Uint8Array` as JSON, over the WebSocket and over REST. `httpSend()` sends its bytes.
 
 ## Who is affected
 
 You are affected if **all** of the following are true:
 
 1. You upgraded `@supabase/realtime-js` (or `@supabase/supabase-js`) to **v2.107.0 or later**, **and**
-2. You call `httpSend()` (or `broadcast()` with `type: 'broadcast'` routed through HTTP), or `send()` with a binary payload while the channel is not joined, **and**
+2. You call `httpSend()` (or `broadcast()` with `type: 'broadcast'` routed through HTTP), or `send()` with an `ArrayBuffer` while the channel is not joined, **and**
 3. Your Realtime server is **older than v2.97.0**.
 
 If you only use `send()` with JSON payloads or on joined channels, or your Realtime server is already on v2.97.0+, nothing changes for you.
 
 ### Subscribers on protocol 1.0.0
 
-Subscribers that connect with protocol 1.0.0 do not receive binary broadcasts, whatever the server version. Before this change, a `Uint8Array` sent by `send()` over its REST fallback reached them as an object of numbers. If you still have such subscribers, move them to protocol 2.0.0, or send the bytes as JSON, for example `payload: { bytes: Array.from(bytes) }`.
+Subscribers that connect with protocol 1.0.0 do not receive binary broadcasts, whatever the server version. To reach them, send the bytes as JSON, for example `payload: { bytes: Array.from(bytes) }`.
 
 ## How to verify the server version
 
