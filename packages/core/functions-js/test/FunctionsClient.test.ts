@@ -47,4 +47,52 @@ describe('FunctionsClient', () => {
       expect(addedFn).toBe(removedFn)
     })
   })
+  describe('invoke – ReadableStream body', () => {
+    const okFetch = () =>
+      jest.fn().mockResolvedValue({
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: () => Promise.resolve({ ok: true }),
+      })
+
+    it('passes a ReadableStream body through instead of JSON-encoding it', async () => {
+      const mockFetch = okFetch()
+      const client = new FunctionsClient('http://localhost', { customFetch: mockFetch })
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('hello'))
+          controller.close()
+        },
+      })
+
+      const { error } = await client.invoke('test-fn', { body: stream })
+
+      expect(error).toBeNull()
+      const init = mockFetch.mock.calls[0][1]
+      expect(init.body).toBe(stream)
+      expect(init.duplex).toBe('half')
+      expect(init.headers['Content-Type']).toBe('application/octet-stream')
+    })
+
+    it('passes a ReadableStream body through when a Content-Type is supplied', async () => {
+      const mockFetch = okFetch()
+      const client = new FunctionsClient('http://localhost', { customFetch: mockFetch })
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.close()
+        },
+      })
+
+      const { error } = await client.invoke('test-fn', {
+        body: stream,
+        headers: { 'Content-Type': 'text/plain' },
+      })
+
+      expect(error).toBeNull()
+      const init = mockFetch.mock.calls[0][1]
+      expect(init.body).toBe(stream)
+      expect(init.duplex).toBe('half')
+      expect(init.headers['Content-Type']).toBe('text/plain')
+    })
+  })
 })
