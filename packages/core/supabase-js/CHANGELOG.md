@@ -1,3 +1,17 @@
+## 2.121.0 (2026-12-21)
+
+This was a version bump only for @supabase/supabase-js to align it with other projects, there were no code changes.
+
+## 2.120.1 (2026-12-15)
+
+### 🩹 Fixes
+
+- **supabase:** request gzip responses on Cloudflare Workers ([#3072](https://github.com/supabase/supabase-js/pull/3072))
+
+### ❤️ Thank You
+
+- Lukas Klingsbo
+
 ## 2.120.0 (2026-11-30)
 
 ### 🚀 Features
