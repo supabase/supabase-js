@@ -1055,7 +1055,8 @@ export default class RealtimeChannel {
       )
     }
 
-    let errorMessage = response.statusText
+    // HTTP/2 has no status text.
+    let errorMessage = response.statusText || `HTTP ${response.status}`
     try {
       const errorBody = await response.json()
       errorMessage = errorBody.error || errorBody.message || errorMessage
@@ -1178,7 +1179,21 @@ export default class RealtimeChannel {
           await this.httpSend(event, endpoint_payload, { timeout: opts.timeout })
           return 'ok'
         } catch (error) {
-          return error instanceof Error && error.name === 'AbortError' ? 'timed out' : 'error'
+          if (error instanceof Error && error.name === 'AbortError') {
+            return 'timed out'
+          }
+
+          const sendError = `Realtime send() could not send a binary payload over REST: ${
+            error instanceof Error ? error.message : error
+          }`
+
+          if (this.socket.hasLogger()) {
+            this.socket.log('channel', sendError)
+          } else {
+            console.error(sendError)
+          }
+
+          return 'error'
         }
       }
 

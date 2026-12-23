@@ -813,6 +813,32 @@ describe('send', () => {
       }
     })
 
+    test.each([
+      { description: 'console.error', logger: undefined },
+      { description: 'a custom logger', logger: vi.fn() },
+    ])('logs why a binary payload was not sent with $description', async ({ logger }) => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const fetchStub = vi.fn().mockResolvedValue({ status: 404 })
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch, logger })
+      const channel = testSetup.client.channel('topic')
+
+      const result = await channel.send({
+        type: 'broadcast',
+        event: 'test',
+        payload: new ArrayBuffer(1),
+      })
+
+      expect(result).toBe('error')
+      const reason = expect.stringContaining('requires Realtime server v2.97.0')
+      if (logger) {
+        expect(logger).toHaveBeenCalledWith('channel', reason, undefined)
+        expect(consoleError).not.toHaveBeenCalled()
+      } else {
+        expect(consoleError).toHaveBeenCalledWith(reason)
+      }
+      consoleError.mockRestore()
+    })
+
     test('stops reading a stalled error body at the timeout', async () => {
       const fetchStub = vi.fn(async (_url: string, { signal }: RequestInit) => {
         const body = new ReadableStream({
@@ -1195,6 +1221,13 @@ describe('httpSend', () => {
       const channel = testSetup.client.channel('topic')
 
       await expect(channel.httpSend('test', { data: 'test' })).rejects.toThrow('Invalid request')
+    })
+
+    test('gives the status when there is no status text', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(new Response('too large', { status: 413 }))
+      const channel = createSocket(false, fetchStub).client.channel('topic')
+
+      await expect(channel.httpSend('test', {})).rejects.toThrow('HTTP 413')
     })
 
     test('falls back to statusText when json parsing fails', async () => {
