@@ -43,14 +43,19 @@ function mergeFileOptions(fileOptions?: FileOptions): FileOptions {
   return { ...DEFAULT_FILE_OPTIONS, ...definedOptions }
 }
 
+// Node readable streams are async iterable and expose pipe. Describe that shape
+// locally so browser consumers can use the declarations without @types/node.
+type NodeReadableStream = AsyncIterable<unknown> & {
+  pipe(destination: never): unknown
+}
+
 type FileBody =
   | ArrayBuffer
   | ArrayBufferView
   | Blob
-  | Buffer
   | File
   | FormData
-  | NodeJS.ReadableStream
+  | NodeReadableStream
   | ReadableStream<Uint8Array>
   | URLSearchParams
   | string
@@ -462,17 +467,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    */
   async update(
     path: string,
-    fileBody:
-      | ArrayBuffer
-      | ArrayBufferView
-      | Blob
-      | Buffer
-      | File
-      | FormData
-      | NodeJS.ReadableStream
-      | ReadableStream<Uint8Array>
-      | URLSearchParams
-      | string,
+    fileBody: FileBody,
     fileOptions?: FileOptions
   ): Promise<
     | {
