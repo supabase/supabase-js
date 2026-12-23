@@ -1216,6 +1216,19 @@ describe('httpSend', () => {
     })
   })
 
+  describe('unread response body', () => {
+    test.each([202, 404])('cancels the body of a %i', async (status) => {
+      const cancel = vi.fn(() => Promise.reject(new Error('cancel failed')))
+      const fetchStub = vi.fn().mockResolvedValue({ status, body: { cancel } })
+      const channel = createSocket(false, fetchStub).client.channel('topic')
+
+      const result = await channel.httpSend('test', {}).catch((error) => error.message)
+
+      expect(cancel).toHaveBeenCalledTimes(1)
+      expect(result).toEqual(status === 202 ? { success: true } : expect.stringContaining('404'))
+    })
+  })
+
   describe('server version errors', () => {
     test('rejects with an actionable message when the endpoint returns 404', async () => {
       const mockResponse = createMockResponse(404, 'Not Found')

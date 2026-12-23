@@ -1036,6 +1036,11 @@ export default class RealtimeChannel {
 
   /** @internal */
   async _readHttpSendResponse(response: Response): Promise<{ success: true }> {
+    // An unread body keeps the connection open. The result does not depend on it.
+    if (response.status === 202 || response.status === 404) {
+      response.body?.cancel()?.catch(() => {})
+    }
+
     if (response.status === 202) {
       return { success: true }
     }
