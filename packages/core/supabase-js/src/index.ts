@@ -26,6 +26,8 @@ export {
 } from '@supabase/functions-js'
 export * from '@supabase/realtime-js'
 export { default as SupabaseClient } from './SupabaseClient'
+export { createTokenExchangeAccessToken, TokenExchangeError } from './lib/tokenExchange'
+export type { TokenExchangeOptions } from './lib/tokenExchange'
 export type {
   SupabaseClientOptions,
   TracePropagationOptions,
