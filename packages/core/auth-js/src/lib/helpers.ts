@@ -9,8 +9,12 @@ import { base64UrlToUint8Array, stringFromBase64URL } from './base64url'
 import { JwtHeader, JwtPayload, SupportedStorage, User } from './types'
 import { Uint8Array_ } from './webauthn.dom'
 
-export function expiresAt(expiresIn: number) {
-  const timeNow = Math.round(Date.now() / 1000)
+/**
+ * `expires_at` (seconds) for a session that lasts `expiresIn` seconds from `now`
+ * (milliseconds, `Date.now()` when not given).
+ */
+export function expiresAt(expiresIn: number, now: number = Date.now()) {
+  const timeNow = Math.round(now / 1000)
   return timeNow + expiresIn
 }
 
