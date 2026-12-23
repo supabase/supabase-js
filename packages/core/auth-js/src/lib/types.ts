@@ -3022,6 +3022,44 @@ export type AuthOAuthGrantsResponse = RequestResult<OAuthGrant[]>
 export type AuthOAuthRevokeGrantResponse = RequestResult<{}>
 
 /**
+ * Claims returned by the OAuth 2.1 server's UserInfo endpoint (`GET /oauth/userinfo`).
+ * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
+ *
+ * `sub` is always present. The other claims depend on the scopes granted to the
+ * access token, and each one is left out when the user has no value for it. An
+ * access token that was not issued to an OAuth client carries no scopes, so only
+ * `sub` is returned for it.
+ */
+export type OAuthUserInfo = {
+  /** The user's ID. */
+  sub: string
+  /** The user's email address. Requires the `email` scope. */
+  email?: string
+  /** `true` when the email address is confirmed, absent otherwise. Requires the `email` scope. */
+  email_verified?: boolean
+  /** `name` from the user metadata, or else the email address. Requires the `profile` scope. */
+  name?: string
+  /** `picture` or `avatar_url` from the user metadata. Requires the `profile` scope. */
+  picture?: string
+  /** `preferred_username` or `username` from the user metadata. Requires the `profile` scope. */
+  preferred_username?: string
+  /** When the user was last updated, in seconds since the Unix epoch. Requires the `profile` scope. */
+  updated_at?: number
+  /** The user's metadata. Requires the `profile` scope. */
+  user_metadata?: UserMetadata
+  /** The user's phone number. Requires the `phone` scope. */
+  phone?: string
+  /** `true` when the phone number is confirmed, absent otherwise. Requires the `phone` scope. */
+  phone_verified?: boolean
+}
+
+/**
+ * Response type for reading the OAuth UserInfo endpoint.
+ * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
+ */
+export type AuthOAuthUserInfoResponse = RequestResult<OAuthUserInfo>
+
+/**
  * Contains all OAuth 2.1 authorization server user-facing methods.
  * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
  *
@@ -3120,6 +3158,39 @@ export interface AuthOAuthServerApi {
    * @subcategory OAuth Server
    */
   revokeGrant(options: { clientId: string }): Promise<AuthOAuthRevokeGrantResponse>
+
+  /**
+   * Reads the claims of the OAuth 2.1 server's UserInfo endpoint (`GET /oauth/userinfo`).
+   * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
+   *
+   * Pass the access token an OAuth client received, for example in a resource server
+   * that checks the bearer token of an incoming request. Without an argument, the
+   * access token of the current session is used.
+   *
+   * The claims depend on the scopes granted to the token: `sub` is always returned,
+   * and the `email`, `profile` and `phone` scopes add their claims (see `OAuthUserInfo`).
+   * Unlike `getUser(jwt)`, this endpoint is meant for tokens issued to OAuth clients,
+   * and an error does not remove the current session.
+   *
+   * @example
+   * ```typescript
+   * const token = request.headers.get('Authorization')?.replace('Bearer ', '')
+   * const { data, error } = await supabase.auth.oauth.getUserInfo(token)
+   *
+   * if (error) {
+   *   // The token is invalid or expired, or the OAuth server is disabled
+   * } else {
+   *   console.log('User:', data.sub, data.email)
+   * }
+   * ```
+   *
+   * @param accessToken - The access token to read the claims for. Defaults to the current session's access token.
+   * @returns The UserInfo claims of the token's user
+   *
+   * @category Auth
+   * @subcategory OAuth Server
+   */
+  getUserInfo(accessToken?: string): Promise<AuthOAuthUserInfoResponse>
 }
 
 // --- Passkey Types ---

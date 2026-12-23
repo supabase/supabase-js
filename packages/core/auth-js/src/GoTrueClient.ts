@@ -128,6 +128,7 @@ import type {
   AuthOAuthConsentResponse,
   AuthOAuthGrantsResponse,
   AuthOAuthRevokeGrantResponse,
+  AuthOAuthUserInfoResponse,
   Prettify,
   Provider,
   ResendParams,
@@ -502,6 +503,7 @@ export default class GoTrueClient {
       denyAuthorization: this._denyAuthorization.bind(this),
       listGrants: this._listOAuthGrants.bind(this),
       revokeGrant: this._revokeOAuthGrant.bind(this),
+      getUserInfo: this._getOAuthUserInfo.bind(this),
     }
 
     this.passkey = {
@@ -6636,6 +6638,54 @@ export default class GoTrueClient {
           noResolveJson: true,
         })
         return { data: {}, error: null }
+      })
+    } catch (error) {
+      if (isAuthError(error)) {
+        return this._returnResult({ data: null, error })
+      }
+
+      throw error
+    }
+  }
+
+  /**
+   * Reads the claims of the OAuth UserInfo endpoint for the given access token, or for the
+   * current session's access token when none is given.
+   * Only relevant when the [OAuth 2.1 server](/docs/guides/auth/oauth-server) is enabled in Supabase Auth.
+   */
+  private async _getOAuthUserInfo(accessToken?: string): Promise<AuthOAuthUserInfoResponse> {
+    try {
+      if (accessToken) {
+        return await _request(this.fetch, 'GET', `${this.url}/oauth/userinfo`, {
+          headers: this.headers,
+          jwt: accessToken,
+          xform: (data: any) => ({ data, error: null }),
+        })
+      }
+
+      // Like `getUser()`, read the session only after initialization has stored it, for
+      // example from the URL of a sign-in redirect.
+      await this.initializePromise
+
+      return await this._useSession(async (result) => {
+        const {
+          data: { session },
+          error: sessionError,
+        } = result
+
+        if (sessionError) {
+          return this._returnResult({ data: null, error: sessionError })
+        }
+
+        if (!session) {
+          return this._returnResult({ data: null, error: new AuthSessionMissingError() })
+        }
+
+        return await _request(this.fetch, 'GET', `${this.url}/oauth/userinfo`, {
+          headers: this.headers,
+          jwt: session.access_token,
+          xform: (data: any) => ({ data, error: null }),
+        })
       })
     } catch (error) {
       if (isAuthError(error)) {
