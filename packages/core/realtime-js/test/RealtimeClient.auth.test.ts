@@ -46,6 +46,23 @@ describe('token setting and updates', () => {
     testSetup.cleanup()
   })
 
+  test('the first join carries a token that loads while the socket is connecting', async () => {
+    const token = utils.generateJWT('1h')
+    const testSetup = setupRealtimeTest({ accessToken: () => Promise.resolve(token) })
+
+    // Nothing has loaded the token yet: `subscribe()` connects, which starts the load.
+    expect(testSetup.client.accessTokenValue).toBeNull()
+    const status = vi.fn()
+    testSetup.client.channel('topic', { config: { private: true } }).subscribe(status)
+    await vi.waitFor(() => expect(status).toHaveBeenCalledWith('SUBSCRIBED'))
+
+    const joins = testSetup.emitters.message.mock.calls.filter(([, event]) => event === 'phx_join')
+    expect(joins).toHaveLength(1)
+    expect(joins[0][2].access_token).toBe(token)
+
+    testSetup.cleanup()
+  })
+
   test("does not send message if token hasn't changed", async () => {
     const testSetup = setupRealtimeTest()
     const channel = await testHelpers.setupAuthTestChannel(testSetup.client)

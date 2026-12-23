@@ -16,6 +16,7 @@ import type {
 export default class ChannelAdapter {
   private channel: Channel
   private socket: SocketAdapter
+  private joinPayload?: Record<string, any>
 
   constructor(socket: SocketAdapter, topic: string, params: RealtimeChannelOptions) {
     const phoenixParams = phoenixChannelParams(params)
@@ -95,8 +96,14 @@ export default class ChannelAdapter {
   }
 
   updateJoinPayload(payload: Record<string, any>) {
-    const oldPayload = this.channel.joinPush.payload()
-    this.channel.joinPush.payload = () => ({ ...oldPayload, ...payload })
+    if (!this.joinPayload) {
+      const joinPayload = { ...this.channel.joinPush.payload() }
+      this.joinPayload = joinPayload
+      this.channel.joinPush.payload = () => joinPayload
+    }
+    // Phoenix takes the payload when it queues the join and encodes it when the socket opens.
+    // Updating the same object lets a token that loads in between reach the queued join.
+    Object.assign(this.joinPayload, payload)
   }
 
   canPush() {
