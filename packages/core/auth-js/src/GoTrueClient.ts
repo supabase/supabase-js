@@ -442,6 +442,7 @@ export default class GoTrueClient {
       headers: settings.headers,
       fetch: settings.fetch,
       experimental: this.experimental,
+      throwOnError: settings.throwOnError,
     })
 
     this.url = settings.url
@@ -4141,7 +4142,16 @@ export default class GoTrueClient {
         }
       }
       if (accessToken) {
-        const { error } = await this.admin.signOut(accessToken, scope)
+        let error: AuthError | null = null
+        try {
+          ;({ error } = await this.admin.signOut(accessToken, scope))
+        } catch (err) {
+          if (isAuthError(err)) {
+            error = err
+          } else {
+            throw err
+          }
+        }
         // The current behavior is wrong for the current version of auth (v2.197.0). However,
         // changing it could be considered a breaking change and must wait for v3. Before modifying
         // this code we also need to consider which range of Auth versions we aim to support. Right
