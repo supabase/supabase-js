@@ -93,8 +93,8 @@ export function isAuthApiError(error: unknown): error is AuthApiError {
 export class AuthUnknownError extends AuthError {
   originalError: unknown
 
-  constructor(message: string, originalError: unknown) {
-    super(message)
+  constructor(message: string, originalError: unknown, status?: number) {
+    super(message, status)
     this.name = 'AuthUnknownError'
     this.originalError = originalError
   }

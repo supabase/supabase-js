@@ -1,7 +1,9 @@
 import { MockServer } from 'jest-mock-server'
+import GoTrueClient from '../src/GoTrueClient'
 import { API_VERSION_HEADER_NAME } from '../src/lib/constants'
 import { AuthUnknownError, AuthApiError, AuthRetryableFetchError } from '../src/lib/errors'
 import { _request, _sessionResponse, handleError } from '../src/lib/fetch'
+import { memoryLocalStorageAdapter } from '../src/lib/local-storage'
 
 describe('fetch', () => {
   const server = new MockServer()
@@ -44,6 +46,26 @@ describe('fetch', () => {
 
       await expect(_request(fetch, 'GET', url)).rejects.toBeInstanceOf(AuthUnknownError)
 
+      expect(route).toHaveBeenCalledTimes(1)
+    })
+
+    test('should throw AuthApiError with the response status if the error response is empty', async () => {
+      const route = server
+        .get('/')
+        .mockImplementationOnce((ctx) => {
+          ctx.status = 400
+          ctx.body = ''
+        })
+        .mockImplementation((ctx) => {
+          ctx.status = 200
+        })
+
+      const url = server.getURL().toString()
+      const error = await _request(fetch, 'GET', url).catch((e) => e)
+
+      expect(error).toBeInstanceOf(AuthApiError)
+      expect(error.status).toBe(400)
+      expect(error.message).toBe('Bad Request')
       expect(route).toHaveBeenCalledTimes(1)
     })
 
@@ -175,18 +197,7 @@ describe('fetch', () => {
 
     test('should work with custom fetch implementation', async () => {
       const customFetch = (async () => {
-        return {
-          status: 400,
-          ok: false,
-          json: async () => {
-            return { message: 'invalid params' }
-          },
-          headers: {
-            get: () => {
-              return null
-            },
-          },
-        }
+        return new Response(JSON.stringify({ message: 'invalid params' }), { status: 400 })
       }) as unknown as typeof fetch
 
       const url = server.getURL().toString()
@@ -336,6 +347,87 @@ describe('handleError', () => {
     expect(error.message).toEqual('Bad Gateway')
   })
 
+  it('handles JSON-only fetch response objects', async () => {
+    const response = {
+      status: 400,
+      ok: false,
+      statusText: 'Bad Request',
+      headers: new Headers(),
+      json: async () => ({ message: 'invalid params' }),
+    }
+
+    const error: any = await handleError(response).catch((e) => e)
+
+    expect(error).toBeInstanceOf(AuthApiError)
+    expect(error.message).toEqual('invalid params')
+    expect(error.status).toEqual(400)
+  })
+
+  it.each(['text', 'json'])(
+    'preserves the status and cause when %s body reading fails',
+    async (method) => {
+      const cause = new Error('Response body could not be read')
+      const response = {
+        status: 400,
+        ok: false,
+        statusText: 'Bad Request',
+        headers: new Headers(),
+        json: async () => {
+          throw cause
+        },
+        ...(method === 'text'
+          ? {
+              text: async () => {
+                throw cause
+              },
+            }
+          : {}),
+      }
+
+      const error: any = await handleError(response).catch((e) => e)
+
+      expect(error).toBeInstanceOf(AuthUnknownError)
+      expect(error.status).toBe(400)
+      expect(error.message).toBe(cause.message)
+      expect(error.originalError).toBe(cause)
+    }
+  )
+
+  it('preserves the status and parse error for a malformed JSON body', async () => {
+    const response = new Response('Bad Request', { status: 400 })
+
+    const error: any = await handleError(response).catch((e) => e)
+
+    expect(error).toBeInstanceOf(AuthUnknownError)
+    expect(error.status).toBe(400)
+    expect(error.originalError).toBeInstanceOf(SyntaxError)
+  })
+
+  it('treats a whitespace-only response body as empty', async () => {
+    const response = new Response('  \n\t  ', {
+      status: 400,
+      statusText: 'Bad Request',
+    })
+
+    const error: any = await handleError(response).catch((e) => e)
+
+    expect(error).toBeInstanceOf(AuthApiError)
+    expect(error.status).toEqual(400)
+    expect(error.message).toEqual('Bad Request')
+  })
+
+  it.each([401, 403, 404])(
+    'preserves an empty %i response as an unknown error for sign-out handling',
+    async (status) => {
+      const response = new Response('', { status })
+
+      const error: any = await handleError(response).catch((e) => e)
+
+      expect(error).toBeInstanceOf(AuthUnknownError)
+      expect(error.status).toEqual(status)
+    }
+  )
+
   it('falls back to the status code when there is no status text (HTTP/2)', async () => {
     const response = new Response('<html><body><h1>502 Bad Gateway</h1></body></html>', {
       status: 502,
@@ -346,6 +438,89 @@ describe('handleError', () => {
     expect(error).toBeInstanceOf(AuthRetryableFetchError)
     expect(error.status).toEqual(502)
     expect(error.message).toEqual('HTTP 502')
+  })
+})
+
+describe.each([401, 403, 404])('global sign-out with a %i response', (status) => {
+  const storageKey = 'sign-out-empty-response-test'
+  const session = {
+    access_token: 'access-token',
+    refresh_token: 'refresh-token',
+    token_type: 'bearer',
+    expires_in: 3600,
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id: 'user-id' },
+  }
+
+  test.each(['', '  \n\t  '])(
+    'returns an error and keeps the session for body %j',
+    async (body) => {
+      const storage = memoryLocalStorageAdapter()
+      const fetcher = jest.fn().mockImplementation(async () => new Response(body, { status }))
+      const client = new GoTrueClient({
+        url: 'http://localhost:9999',
+        storage,
+        storageKey,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        skipAutoInitialize: true,
+        fetch: fetcher,
+      })
+      await client.initialize()
+      await storage.setItem(storageKey, JSON.stringify(session))
+
+      const { error } = await client.signOut({ scope: 'global' })
+
+      expect(error).toBeInstanceOf(AuthUnknownError)
+      expect(error?.status).toBe(status)
+      expect(JSON.parse((await storage.getItem(storageKey))!)).toEqual(session)
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  test('keeps a replacement session when the empty response arrives', async () => {
+    const storage = memoryLocalStorageAdapter()
+    const replacement = { ...session, access_token: 'replacement-token' }
+    const client = new GoTrueClient({
+      url: 'http://localhost:9999',
+      storage,
+      storageKey,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      skipAutoInitialize: true,
+      fetch: async () => {
+        await storage.setItem(storageKey, JSON.stringify(replacement))
+        return new Response('', { status })
+      },
+    })
+    await client.initialize()
+    await storage.setItem(storageKey, JSON.stringify(session))
+
+    const { error } = await client.signOut({ scope: 'global' })
+
+    expect(error).toBeInstanceOf(AuthUnknownError)
+    expect(JSON.parse((await storage.getItem(storageKey))!)).toEqual(replacement)
+  })
+
+  test('continues to accept a JSON API error as already signed out', async () => {
+    const storage = memoryLocalStorageAdapter()
+    const client = new GoTrueClient({
+      url: 'http://localhost:9999',
+      storage,
+      storageKey,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      skipAutoInitialize: true,
+      fetch: async () =>
+        new Response(JSON.stringify({ message: 'Already signed out' }), { status }),
+    })
+    await client.initialize()
+    await storage.setItem(storageKey, JSON.stringify(session))
+
+    const { error } = await client.signOut({ scope: 'global' })
+
+    expect(error).toBeNull()
+    expect(await storage.getItem(storageKey)).toBeNull()
   })
 })
 

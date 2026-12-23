@@ -82,14 +82,50 @@ export async function handleError(error: unknown) {
   }
 
   let data: any
-  try {
-    data = await error.json()
-  } catch (e) {
-    if (NETWORK_ERROR_CODES.includes(error.status)) {
-      // statusText can be empty — HTTP/2 has no reason phrase
-      throw new AuthRetryableFetchError(error.statusText || `HTTP ${error.status}`, error.status)
+  if (typeof error.text === 'function') {
+    let body: string
+    try {
+      body = await error.text()
+    } catch (e) {
+      if (NETWORK_ERROR_CODES.includes(error.status)) {
+        // statusText can be empty — HTTP/2 has no reason phrase
+        throw new AuthRetryableFetchError(error.statusText || `HTTP ${error.status}`, error.status)
+      }
+      throw new AuthUnknownError(_getErrorMessage(e), e, error.status)
     }
-    throw new AuthUnknownError(_getErrorMessage(e), e)
+
+    if (body.trim().length === 0) {
+      if (NETWORK_ERROR_CODES.includes(error.status)) {
+        // statusText can be empty — HTTP/2 has no reason phrase
+        throw new AuthRetryableFetchError(error.statusText || `HTTP ${error.status}`, error.status)
+      }
+      const message = error.statusText || `HTTP ${error.status}`
+      if ([401, 403, 404].includes(error.status)) {
+        // These statuses are treated as successful sign-out only when Auth
+        // returns a recognizable API error. An empty response cannot confirm
+        // that the session was revoked, so preserve it as an unknown error.
+        throw new AuthUnknownError(message, undefined, error.status)
+      }
+      throw new AuthApiError(message, error.status || 500, undefined)
+    }
+
+    try {
+      data = JSON.parse(body)
+    } catch (e) {
+      if (NETWORK_ERROR_CODES.includes(error.status)) {
+        throw new AuthRetryableFetchError(error.statusText || `HTTP ${error.status}`, error.status)
+      }
+      throw new AuthUnknownError(_getErrorMessage(e), e, error.status)
+    }
+  } else {
+    try {
+      data = await error.json()
+    } catch (e) {
+      if (NETWORK_ERROR_CODES.includes(error.status)) {
+        throw new AuthRetryableFetchError(error.statusText || `HTTP ${error.status}`, error.status)
+      }
+      throw new AuthUnknownError(_getErrorMessage(e), e, error.status)
+    }
   }
 
   if (NETWORK_ERROR_CODES.includes(error.status)) {
