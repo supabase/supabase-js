@@ -645,7 +645,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    * @param expiresIn The number of seconds until the signed URL expires. For example, `60` for a URL which is valid for one minute.
    * @param options.download triggers the file as a download if set to true. Set this parameter as the name of the file if you want to trigger the download with a different filename.
    * @param options.transform Transform the asset before serving it to the client.
-   * @param options.cacheNonce Append a cache nonce parameter to the URL to invalidate the cache.
+   * @param options.cacheNonce Append a cache nonce parameter to the URL to invalidate the cache. Set `options.transform` to apply image transformations to the signed URLs.
    * @param options.versionId Create a signed URL for a specific object version rather than the current one.
    * @returns Promise with response containing signed URL or error
    *
@@ -744,7 +744,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    * @param paths The file paths to be downloaded, including the current file names. For example `['folder/image.png', 'folder2/image2.png']`.
    * @param expiresIn The number of seconds until the signed URLs expire. For example, `60` for URLs which are valid for one minute.
    * @param options.download triggers the file as a download if set to true. Set this parameter as the name of the file if you want to trigger the download with a different filename.
-   * @param options.cacheNonce Append a cache nonce parameter to the URL to invalidate the cache.
+   * @param options.cacheNonce Append a cache nonce parameter to the URL to invalidate the cache. Set `options.transform` to apply image transformations to the signed URLs.
    * @returns Promise with response containing array of objects with signedUrl, path, and error or error
    *
    * @example Create Signed URLs
@@ -785,7 +785,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   async createSignedUrls(
     paths: string[],
     expiresIn: number,
-    options?: { download?: string | boolean; cacheNonce?: string }
+    options?: { download?: string | boolean; cacheNonce?: string; transform?: TransformOptions }
   ): Promise<
     | {
         data: {
@@ -805,7 +805,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       const data = await post(
         this.fetch,
         `${this.url}/object/sign/${this.bucketId}`,
-        { expiresIn, paths },
+        { expiresIn, paths, ...(options?.transform ? { transform: options.transform } : {}) },
         { headers: this.headers }
       )
 
@@ -1027,7 +1027,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    * @param path The path and name of the file to generate the public URL for. For example `folder/image.png`.
    * @param options.download Triggers the file as a download if set to true. Set this parameter as the name of the file if you want to trigger the download with a different filename.
    * @param options.transform Transform the asset before serving it to the client.
-   * @param options.cacheNonce Append a cache nonce parameter to the URL to invalidate the cache.
+   * @param options.cacheNonce Append a cache nonce parameter to the URL to invalidate the cache. Set `options.transform` to apply image transformations to the signed URLs.
    * @param options.versionId Return the URL for a specific object version rather than the current one.
    * @returns Object with public URL
    *
