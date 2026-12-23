@@ -413,9 +413,14 @@ export interface SearchV2Options {
  * actual files only. Use SearchV2Folder for folder entries.
  */
 export interface SearchV2Object {
-  /** File name */
+  /**
+   * Full path of the object within the bucket, for example `folder/photo.png`.
+   * Path-based methods such as `remove()` and `download()` take this value and act on the
+   * current version at that path. To remove a listed noncurrent version, pass
+   * `{ path: name, versionId: version }` to `remove()`.
+   */
   name: string
-  /** Full object key/path */
+  /** Last path segment of the object, for example `photo.png`. Not the full path, and not present on every entry. */
   key?: string
   /** Unique identifier for the file */
   id: string
@@ -441,9 +446,9 @@ export interface SearchV2Object {
  * Folder entry returned by the List V2 API (listV2() method) when using with_delimiter: true
  */
 export interface SearchV2Folder {
-  /** Folder name/prefix */
+  /** Full prefix of the folder within the bucket, with a trailing slash, for example `folder/nested/` */
   name: string
-  /** Full folder key/path */
+  /** Last path segment of the folder, for example `nested`. Not the full path, and not present on every entry. */
   key?: string
 }
 
