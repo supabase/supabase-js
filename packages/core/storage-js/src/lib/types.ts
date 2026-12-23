@@ -237,6 +237,15 @@ export interface SortBy {
   order?: string
 }
 
+/**
+ * Upload progress reported by `FileOptions.onUploadProgress`.
+ * `total` is undefined when the size of the request body is not known.
+ */
+export type UploadProgressCallback = (progress: {
+  loaded: number
+  total: number | undefined
+}) => void
+
 export interface FileOptions {
   /**
    * The number of seconds the asset is cached in the browser and in the Supabase CDN. This is set in the `Cache-Control: max-age=<seconds>` header. Defaults to 3600 seconds.
@@ -270,6 +279,21 @@ export interface FileOptions {
    * Optionally add extra headers
    */
   headers?: Record<string, string>
+
+  /**
+   * Called as the file is sent, with the bytes sent so far (`loaded`) and the request size
+   * (`total`, undefined when unknown). Use it to drive an upload progress bar.
+   *
+   * `fetch` reports no upload progress, so where `XMLHttpRequest` is available the default
+   * transport sends the upload with it; headers set by the client (including auth) are kept.
+   * Where no progress events are reported (no `XMLHttpRequest`, a custom `fetch`, or a stream
+   * body), the callback is called once when the upload completes.
+   *
+   * Progress counts bytes sent, so it can reach `total` before the server rejects the upload:
+   * check the returned `error` for the outcome. An error thrown by the callback is logged with
+   * `console.error` and doesn't affect the upload.
+   */
+  onUploadProgress?: UploadProgressCallback
 }
 
 /**

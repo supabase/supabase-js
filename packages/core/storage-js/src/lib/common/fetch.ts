@@ -1,7 +1,7 @@
 import { StorageApiError, StorageError, StorageUnknownError, ErrorNamespace } from './errors'
 import { setHeader } from './headers'
 import { isPlainObject, resolveResponse } from './helpers'
-import { FetchParameters } from '../types'
+import { FetchParameters, UploadProgressCallback } from '../types'
 
 export type Fetch = typeof fetch
 
@@ -14,6 +14,11 @@ export interface FetchOptions {
   }
   duplex?: string
   noResolveJson?: boolean
+  /**
+   * Upload progress callback, passed down the fetch chain in the request init.
+   * Only a transport made with `withUploadProgress` acts on it.
+   */
+  onUploadProgress?: UploadProgressCallback
 }
 
 /**
@@ -129,6 +134,10 @@ const _getRequestParams = (
 
   if (options?.duplex) {
     params.duplex = options.duplex
+  }
+
+  if (options?.onUploadProgress) {
+    params.onUploadProgress = options.onUploadProgress
   }
 
   return { ...params, ...parameters }
