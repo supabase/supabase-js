@@ -996,7 +996,9 @@ export default class RealtimeChannel {
     const isBinary = isBinaryPayload(payload)
 
     // The server answers 202 for a longer name, then drops the binary message.
-    if (isBinary && [this.topic, event].some((name) => byteLength(name) > MAX_NAME_BYTES)) {
+    // It counts the `realtime:` prefix, which `this.topic` lacks if the caller left it out.
+    const names = [`realtime:${this.subTopic}`, event]
+    if (isBinary && names.some((name) => byteLength(name) > MAX_NAME_BYTES)) {
       return Promise.reject(
         new Error(
           `The topic and the event of a binary message are limited to ${MAX_NAME_BYTES} bytes`

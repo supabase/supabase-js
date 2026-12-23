@@ -1,7 +1,7 @@
 import { runInNewContext } from 'node:vm'
 import assert from 'assert'
 import { describe, test, beforeEach, afterEach, vi, expect } from 'vitest'
-import type RealtimeChannel from '../src/RealtimeChannel'
+import RealtimeChannel from '../src/RealtimeChannel'
 import {
   DEFAULT_API_KEY,
   setupRealtimeTest,
@@ -1417,6 +1417,20 @@ describe('httpSend', () => {
       expect(fetchStub).not.toHaveBeenCalled()
 
       await channel.httpSend(event, { a: 1 })
+      expect(fetchStub).toHaveBeenCalledTimes(1)
+    })
+
+    test('counts the prefix when the channel was created without it', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const { client } = createSocket(false, fetchStub)
+      const createChannel = (topic: string) => new RealtimeChannel(topic, { config: {} }, client)
+
+      await expect(
+        createChannel('t'.repeat(247)).httpSend('test', new ArrayBuffer(1))
+      ).rejects.toThrow('255 bytes')
+      expect(fetchStub).not.toHaveBeenCalled()
+
+      await createChannel('t'.repeat(246)).httpSend('test', new ArrayBuffer(1))
       expect(fetchStub).toHaveBeenCalledTimes(1)
     })
 
