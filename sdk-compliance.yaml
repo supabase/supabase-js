@@ -1197,7 +1197,9 @@ features:
   auth.sso_admin.update_provider: not_implemented
   database.generated_types.typed_queries: not_implemented
   database.generated_types.typed_rpc: not_implemented
-# Shared across auth.mfa_recovery_codes.{generate,get_status,regenerate,unenroll,verify}.
 supporting_symbols:
+  # Structural type for the public surface of SupabaseClient.
+  - SupabaseClientLike
+  # Shared across auth.mfa_recovery_codes.{generate,get_status,regenerate,unenroll,verify}.
   - AuthMFARecoveryCodesGenerateResponse
   - AuthMFARecoveryCodesGenerateResponseData
