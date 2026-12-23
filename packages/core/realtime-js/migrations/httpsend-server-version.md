@@ -28,6 +28,10 @@ You are affected if **all** of the following are true:
 
 If you only use `send()` with JSON payloads or on joined channels, or your Realtime server is already on v2.97.0+, nothing changes for you.
 
+### Subscribers on protocol 1.0.0
+
+Subscribers that connect with protocol 1.0.0 do not receive binary broadcasts, whatever the server version. Before this change, a `Uint8Array` sent by `send()` over its REST fallback reached them as an object of numbers. If you still have such subscribers, move them to protocol 2.0.0, or send the bytes as JSON, for example `payload: { bytes: Array.from(bytes) }`.
+
 ## How to verify the server version
 
 The Realtime server does not currently emit a version header, so the easiest checks are:
