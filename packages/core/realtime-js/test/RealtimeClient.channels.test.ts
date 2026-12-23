@@ -269,6 +269,60 @@ describe('removeChannel with lingerMs', () => {
     )
   })
 
+  test('a remount can add a presence listener after an earlier reuse dropped them all', async () => {
+    const channel = testSetup.client
+      .channel('topic')
+      .on('presence', { event: 'sync' }, () => {})
+      .subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    testSetup.client.channel('topic').subscribe()
+    expect(channel.bindings.presence).toHaveLength(0)
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const reused = testSetup.client.channel('topic')
+
+    expect(() => reused.on('presence', { event: 'join' }, () => {})).not.toThrow()
+    expect(channel.bindings.presence).toHaveLength(1)
+  })
+
+  test('dropping a postgres_changes listener keeps the join reply aligned with the filters', async () => {
+    const insert = { event: 'INSERT', schema: 'public', table: 'messages' } as const
+    const update = { event: 'UPDATE', schema: 'public', table: 'messages' } as const
+    const oldInsert = vi.fn()
+    const channel = testSetup.client
+      .channel('topic')
+      .on('postgres_changes', insert, oldInsert)
+      .on('postgres_changes', update, () => {})
+    channel.subscribe()
+    expect(channel.channelAdapter.isJoining()).toBe(true)
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const newUpdate = vi.fn()
+    const status = vi.fn()
+    testSetup.client.channel('topic').on('postgres_changes', update, newUpdate).subscribe(status)
+
+    const reply = [
+      { ...insert, id: 1 },
+      { ...update, id: 2 },
+    ]
+    // The reply to the pending join, and the one to a rejoin with the same payload.
+    ;(channel as any)._updatePostgresBindings(reply, status)
+    ;(channel as any)._updatePostgresBindings(reply, status)
+    expect(status).toHaveBeenCalledTimes(2)
+    expect(status).not.toHaveBeenCalledWith('CHANNEL_ERROR', expect.anything())
+
+    const phoenix = channel.channelAdapter.getChannel()
+    const change = (type: string, id: number) => ({
+      ids: [id],
+      data: { schema: 'public', table: 'messages', commit_timestamp: '', type, errors: null },
+    })
+    phoenix.trigger('postgres_changes', change('INSERT', 1))
+    phoenix.trigger('postgres_changes', change('UPDATE', 2))
+    expect(oldInsert).not.toHaveBeenCalled()
+    expect(newUpdate).toHaveBeenCalledTimes(1)
+  })
+
   test('a reused channel reports later status changes to the new subscriber only', async () => {
     const oldStatus = vi.fn()
     const channel = testSetup.client.channel('topic').subscribe(oldStatus)

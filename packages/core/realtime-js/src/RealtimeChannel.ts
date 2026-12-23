@@ -323,6 +323,8 @@ export default class RealtimeChannel {
   /** The status callback of the current subscriber, called by the join, error and close hooks. */
   private _statusCallback?: (status: REALTIME_SUBSCRIBE_STATES, err?: Error) => void
   private _statusHooksRegistered = false
+  /** Whether the join payload enabled presence. Removing listeners later does not change it. */
+  private _presenceEnabledAtJoin = false
   subTopic: string
   broadcastEndpointURL: string
   private: boolean
@@ -463,6 +465,7 @@ export default class RealtimeChannel {
         (!!this.bindings[REALTIME_LISTEN_TYPES.PRESENCE] &&
           this.bindings[REALTIME_LISTEN_TYPES.PRESENCE].length > 0) ||
         this.params.config.presence?.enabled === true
+      this._presenceEnabledAtJoin = presence_enabled
       const accessTokenPayload: { access_token?: string } = {}
       const config = {
         broadcast,
@@ -1325,6 +1328,10 @@ export default class RealtimeChannel {
   /**
    * Removes the bindings a previous subscriber left and the new one did not claim during a reuse.
    *
+   * Once the join is sent, a `postgres_changes` binding only loses its listener. The server matches
+   * the filters of the join payload by position in every join reply, also after a rejoin, so the
+   * binding itself has to stay.
+   *
    * @internal
    */
   private _dropUnclaimedBindings(unclaimed: Set<Binding>): void {
@@ -1337,6 +1344,10 @@ export default class RealtimeChannel {
           return true
         }
         this.channelAdapter.off(type, binding.ref)
+        if (type === REALTIME_LISTEN_TYPES.POSTGRES_CHANGES && !this.channelAdapter.isClosed()) {
+          binding.callback = () => {}
+          return true
+        }
         return false
       })
     }
@@ -1345,15 +1356,12 @@ export default class RealtimeChannel {
 
   /**
    * Whether the channel joined with presence enabled, through a `presence` listener or
-   * `config.presence.enabled`, the same rule `subscribe()` uses for the join payload.
+   * `config.presence.enabled`, as `subscribe()` recorded it for the join payload.
    *
    * @internal
    */
   private _joinedWithPresence(): boolean {
-    return (
-      (this.bindings[REALTIME_LISTEN_TYPES.PRESENCE]?.length ?? 0) > 0 ||
-      this.params.config.presence?.enabled === true
-    )
+    return this._presenceEnabledAtJoin
   }
 
   /**
