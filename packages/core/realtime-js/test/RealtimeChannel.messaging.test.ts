@@ -506,6 +506,7 @@ describe('send', () => {
         })
 
         const expectedHeaders: Record<string, string> = {
+          'X-Client-Info': expect.stringMatching(/^realtime-js\/.+/),
           apikey: DEFAULT_API_KEY,
           'Content-Type': 'application/json',
         }
@@ -598,6 +599,42 @@ describe('send', () => {
       expect(kind).toBe('channel')
       expect(message).toContain('httpSend()')
       expect(warnSpy).not.toHaveBeenCalled()
+
+      warnSpy.mockRestore()
+    })
+  })
+
+  describe('HTTP fallback headers', () => {
+    afterEach(() => {
+      testSetup.cleanup()
+    })
+
+    test('sends the headers the client is configured with', async () => {
+      const fetchStub = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        body: { cancel: vi.fn() },
+      })
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      testSetup = setupRealtimeTest({
+        fetch: fetchStub as unknown as typeof fetch,
+        headers: { 'X-Client-Info': 'supabase-js/2.0.0', 'x-tenant': 'acme' },
+        accessToken: () => Promise.resolve('access_token_123'),
+      })
+      await testSetup.client.setAuth()
+      const channel = testSetup.client.channel('topic')
+
+      await channel.send({ type: 'broadcast', event: 'test' })
+
+      const [, options] = fetchStub.mock.calls[0]
+      expect(options.headers).toEqual({
+        'X-Client-Info': 'supabase-js/2.0.0',
+        'x-tenant': 'acme',
+        apikey: DEFAULT_API_KEY,
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer access_token_123',
+      })
 
       warnSpy.mockRestore()
     })
@@ -1140,6 +1177,94 @@ describe('httpSend', () => {
       expect(result).toEqual({ success: true })
       const [url] = fetchStub.mock.calls[0]
       expect(url).toContain('/api/broadcast/room%3A42/events/user%2Fjoined')
+    })
+  })
+
+  describe('request headers', () => {
+    const sendWith = async (
+      options: { headers?: Record<string, string>; accessToken?: () => Promise<string | null> },
+      payload: object = { data: 'test' }
+    ) => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const testSetup = setupRealtimeTest({ fetch: fetchStub, ...options })
+      if (options.accessToken) {
+        await testSetup.client.setAuth()
+      }
+
+      await testSetup.client.channel('topic').httpSend('test', payload)
+
+      return fetchStub.mock.calls[0][1].headers as Record<string, string>
+    }
+
+    // Header names are case-insensitive, so two spellings of one name are a duplicate.
+    const namesOf = (headers: Record<string, string>) =>
+      Object.keys(headers).map((name) => name.toLowerCase())
+
+    test('identifies the SDK with X-Client-Info by default', async () => {
+      const headers = await sendWith({})
+
+      expect(headers).toEqual({
+        'X-Client-Info': expect.stringMatching(/^realtime-js\/.+/),
+        apikey: DEFAULT_API_KEY,
+        'Content-Type': 'application/json',
+      })
+    })
+
+    test('sends the headers the client is configured with', async () => {
+      const headers = await sendWith({
+        headers: { 'X-Client-Info': 'supabase-js/2.0.0', 'x-tenant': 'acme' },
+        accessToken: () => Promise.resolve('token123'),
+      })
+
+      expect(headers).toEqual({
+        'X-Client-Info': 'supabase-js/2.0.0',
+        'x-tenant': 'acme',
+        apikey: DEFAULT_API_KEY,
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer token123',
+      })
+    })
+
+    test('lets a configured X-Client-Info replace the default whatever its casing', async () => {
+      const headers = await sendWith({ headers: { 'x-client-info': 'my-lib/1.2.0' } })
+
+      expect(namesOf(headers).filter((name) => name === 'x-client-info')).toHaveLength(1)
+      expect(headers['x-client-info']).toBe('my-lib/1.2.0')
+    })
+
+    test('replaces configured headers that the request sets itself', async () => {
+      const headers = await sendWith({
+        headers: {
+          APIKEY: 'configured-key',
+          authorization: 'Bearer configured-token',
+          'content-type': 'text/plain',
+        },
+        accessToken: () => Promise.resolve('token123'),
+      })
+
+      expect(namesOf(headers).sort()).toEqual([
+        'apikey',
+        'authorization',
+        'content-type',
+        'x-client-info',
+      ])
+      expect(headers.apikey).toBe(DEFAULT_API_KEY)
+      expect(headers.Authorization).toBe('Bearer token123')
+      expect(headers['Content-Type']).toBe('application/json')
+    })
+
+    test('sends no Authorization without an access token, even a configured one', async () => {
+      const headers = await sendWith({ headers: { Authorization: 'Bearer configured-token' } })
+
+      expect(namesOf(headers)).not.toContain('authorization')
+      expect(headers.apikey).toBe(DEFAULT_API_KEY)
+    })
+
+    test('keeps the configured headers on a binary payload', async () => {
+      const headers = await sendWith({ headers: { 'x-tenant': 'acme' } }, new Uint8Array([1, 2]))
+
+      expect(headers['x-tenant']).toBe('acme')
+      expect(headers['Content-Type']).toBe('application/octet-stream')
     })
   })
 })

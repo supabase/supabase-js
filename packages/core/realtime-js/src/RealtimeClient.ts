@@ -3,6 +3,7 @@ import WebSocketFactory, { WebSocketLike } from './lib/websocket-factory'
 import {
   CHANNEL_EVENTS,
   CONNECTION_STATE,
+  DEFAULT_HEADERS,
   DEFAULT_VERSION,
   DEFAULT_TIMEOUT,
   DEFAULT_VSN,
@@ -151,7 +152,10 @@ export default class RealtimeClient {
   apiKey: string | null = null
 
   httpEndpoint: string = ''
-  /** @deprecated headers cannot be set on websocket connections */
+  /**
+   * Headers sent with HTTP broadcasts (`httpSend()` and the REST fallback of `send()`).
+   * A websocket connection cannot carry them.
+   */
   headers?: { [key: string]: string } = {}
   params?: { [key: string]: string } = {}
 
@@ -248,7 +252,7 @@ export default class RealtimeClient {
    * @param options.transport The Websocket Transport, for example WebSocket. This can be a custom implementation
    * @param options.timeout The default timeout in milliseconds to trigger push timeouts.
    * @param options.params The optional params to pass when connecting.
-   * @param options.headers Deprecated: headers cannot be set on websocket connections and this option will be removed in the future.
+   * @param options.headers The headers to send with HTTP broadcasts (`httpSend()` and the REST fallback of `send()`). They cannot be set on websocket connections.
    * @param options.heartbeatIntervalMs The millisec interval to send a heartbeat message.
    * @param options.heartbeatCallback The optional function to handle heartbeat status and latency.
    * @param options.logger The optional function for specialized logging, ie: logger: (kind, msg, data) => { console.log(`${kind}: ${msg}`, data) }
@@ -812,6 +816,7 @@ export default class RealtimeClient {
   private _initializeOptions(options?: RealtimeClientOptions): SocketOptions {
     this.worker = options?.worker ?? false
     this.accessToken = options?.accessToken ?? null
+    this.headers = this._initializeHeaders(options?.headers)
 
     const result: SocketOptions = {}
     result.timeout = options?.timeout ?? DEFAULT_TIMEOUT
@@ -877,6 +882,20 @@ export default class RealtimeClient {
     }
 
     return result
+  }
+
+  /**
+   * Adds the default headers to the configured ones. A configured header replaces a default
+   * one of the same name, whatever its casing.
+   * @internal
+   */
+  private _initializeHeaders(headers: { [key: string]: string } = {}) {
+    const configured = new Set(Object.keys(headers).map((name) => name.toLowerCase()))
+    const defaults = Object.entries(DEFAULT_HEADERS).filter(
+      ([name]) => !configured.has(name.toLowerCase())
+    )
+
+    return { ...Object.fromEntries(defaults), ...headers }
   }
 
   /** @internal */

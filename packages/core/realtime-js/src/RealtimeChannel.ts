@@ -959,14 +959,7 @@ export default class RealtimeChannel {
 
     const isBinary = payload instanceof ArrayBuffer || ArrayBuffer.isView(payload)
 
-    const headers: Record<string, string> = {
-      apikey: this.socket.apiKey ? this.socket.apiKey : '',
-      'Content-Type': isBinary ? 'application/octet-stream' : 'application/json',
-    }
-
-    if (this.socket.accessTokenValue) {
-      headers['Authorization'] = `Bearer ${this.socket.accessTokenValue}`
-    }
+    const headers = this._httpHeaders(isBinary ? 'application/octet-stream' : 'application/json')
 
     const url = new URL(this.broadcastEndpointURL)
     url.pathname += `/${encodeURIComponent(this.subTopic)}/events/${encodeURIComponent(event)}`
@@ -1130,14 +1123,7 @@ export default class RealtimeChannel {
         return 'error'
       }
 
-      const headers: Record<string, string> = {
-        apikey: this.socket.apiKey ? this.socket.apiKey : '',
-        'Content-Type': 'application/json',
-      }
-
-      if (this.socket.accessTokenValue) {
-        headers['Authorization'] = `Bearer ${this.socket.accessTokenValue}`
-      }
+      const headers = this._httpHeaders('application/json')
 
       const options = {
         method: 'POST',
@@ -1225,6 +1211,33 @@ export default class RealtimeChannel {
    */
   teardown() {
     this.channelAdapter.teardown()
+  }
+
+  /**
+   * Headers of an HTTP broadcast: the ones the client is configured with, then the ones the
+   * request sets itself, which replace a configured header of the same name whatever its casing.
+   * Without an access token the request carries no `Authorization` at all, only `apikey`.
+   *
+   * @internal
+   */
+  private _httpHeaders(contentType: string): Record<string, string> {
+    const ownHeaders = ['apikey', 'content-type', 'authorization']
+    const headers: Record<string, string> = {}
+
+    for (const [name, value] of Object.entries(this.socket.headers ?? {})) {
+      if (!ownHeaders.includes(name.toLowerCase())) {
+        headers[name] = value
+      }
+    }
+
+    headers['apikey'] = this.socket.apiKey ? this.socket.apiKey : ''
+    headers['Content-Type'] = contentType
+
+    if (this.socket.accessTokenValue) {
+      headers['Authorization'] = `Bearer ${this.socket.accessTokenValue}`
+    }
+
+    return headers
   }
 
   /** @internal */
