@@ -129,6 +129,35 @@ test('toArray', () => {
   assert.strictEqual(toArray(123, 'int4'), 123)
 })
 
+test('convertChangeData preserves mixed quoted and unquoted array elements', () => {
+  const record = convertChangeData([{ name: 'tags', type: '_text' }], {
+    tags: String.raw`{plain,"a,b","two words","","a\"b","c\\d","{x}",NULL,"NULL"}`,
+  })
+  assert.deepStrictEqual(record.tags, [
+    'plain',
+    'a,b',
+    'two words',
+    '',
+    'a"b',
+    'c\\d',
+    '{x}',
+    null,
+    'NULL',
+  ])
+})
+
+test('toArray uses the column type even when the elements look like JSON', () => {
+  assert.deepStrictEqual(toArray('{123,true,false}', 'text'), ['123', 'true', 'false'])
+  assert.deepStrictEqual(toArray('{1,NULL,2}', 'int4'), [1, null, 2])
+  assert.deepStrictEqual(toArray('{t,NULL,f}', 'bool'), [true, null, false])
+})
+
+test('toArray leaves nested or incomplete literals intact', () => {
+  for (const value of ['{{1,2},{3,4}}', '{"open}', '{"a"b}', '{a,,b}', '{a,}']) {
+    assert.strictEqual(toArray(value, 'text'), value)
+  }
+})
+
 test('toTimestampString', () => {
   assert.deepEqual(toTimestampString('2019-09-10 00:00:00'), '2019-09-10T00:00:00')
   // Test non-string input to cover uncovered branch
