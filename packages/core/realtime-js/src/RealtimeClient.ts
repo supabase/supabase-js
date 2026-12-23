@@ -236,6 +236,7 @@ export default class RealtimeClient {
   private _manuallySetToken: boolean = false
   private _authPromise: Promise<void> | null = null
   private _authGeneration: number = 0
+  private _joinAuthRefreshTimer: ReturnType<typeof setTimeout> | null = null
   private _workerHeartbeatTimer: HeartbeatTimer = undefined
   private _pendingWorkerHeartbeatRef: string | null = null
   private _pendingDisconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -348,6 +349,7 @@ export default class RealtimeClient {
    */
   async disconnect(code?: number, reason?: string) {
     this._cancelPendingDisconnect()
+    this._clearJoinAuthRefresh()
     if (this.isDisconnecting()) {
       return 'ok'
     }
@@ -696,6 +698,30 @@ export default class RealtimeClient {
   private async _waitForAuthIfNeeded(): Promise<void> {
     if (this._authPromise) {
       await this._authPromise
+    }
+  }
+
+  /**
+   * Refreshes the token from the `accessToken` callback after a channel joins.
+   * Joins that succeed in the same event loop turn share one refresh, so
+   * subscribing N channels makes one callback call instead of N.
+   * @internal
+   */
+  _refreshAuthAfterJoin(): void {
+    if (this._isManualToken() || this._joinAuthRefreshTimer !== null) {
+      return
+    }
+    this._joinAuthRefreshTimer = setTimeout(() => {
+      this._joinAuthRefreshTimer = null
+      this._setAuthSafely('join')
+    }, 0)
+  }
+
+  /** @internal */
+  private _clearJoinAuthRefresh(): void {
+    if (this._joinAuthRefreshTimer !== null) {
+      clearTimeout(this._joinAuthRefreshTimer)
+      this._joinAuthRefreshTimer = null
     }
   }
 
