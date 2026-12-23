@@ -56,3 +56,10 @@ export const PKCE_FLOW_ID_PARAM = 'sb_flow_id'
 export const PKCE_MAX_CONCURRENT_FLOWS = 5
 
 export const JWKS_TTL = 10 * 60 * 1000 // 10 minutes
+
+/**
+ * While a cached signing key is used past `JWKS_TTL` because the JWKS could
+ * not be refetched (see the `jwksStaleIfErrorMs` option of `getClaims()`),
+ * the refetch is attempted at most once per this interval.
+ */
+export const JWKS_REFETCH_COOLDOWN = 30 * 1000 // 30 seconds
