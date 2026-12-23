@@ -1,4 +1,5 @@
 import PostgrestFilterBuilder from './PostgrestFilterBuilder'
+import { removeWhitespaceExceptQuoted } from './PostgrestTransformBuilder'
 import { GetResult } from './select-query-parser/result'
 import {
   ClientServerOptions,
@@ -931,19 +932,7 @@ export default class PostgrestQueryBuilder<
 
     const method = head ? 'HEAD' : 'GET'
     // Remove whitespaces except when quoted
-    let quoted = false
-    const cleanedColumns = (columns ?? '*')
-      .split('')
-      .map((c) => {
-        if (/\s/.test(c) && !quoted) {
-          return ''
-        }
-        if (c === '"') {
-          quoted = !quoted
-        }
-        return c
-      })
-      .join('')
+    const cleanedColumns = removeWhitespaceExceptQuoted(columns ?? '*')
 
     const { url, headers } = this.cloneRequestState()
     url.searchParams.set('select', cleanedColumns)
