@@ -1,6 +1,7 @@
+import { runInNewContext } from 'node:vm'
 import assert from 'assert'
 import { describe, test, beforeEach, afterEach, vi, expect } from 'vitest'
-import type RealtimeChannel from '../src/RealtimeChannel'
+import RealtimeChannel from '../src/RealtimeChannel'
 import {
   DEFAULT_API_KEY,
   setupRealtimeTest,
@@ -530,8 +531,75 @@ describe('send', () => {
         assert.equal(res, 'ok')
         expect(fetchStub).toHaveBeenCalledTimes(1)
         expect(fetchStub).toHaveBeenCalledWith(expectedUrl, expectedBody)
+        const response = await fetchStub.mock.results[0].value
+        expect(response.body.cancel).toHaveBeenCalledTimes(1)
       }
     )
+
+    test.each([
+      { description: 'ArrayBuffer', payload: new Uint8Array([1, 2, 3]).buffer },
+      {
+        description: 'ArrayBuffer from another realm',
+        payload: runInNewContext('new Uint8Array([1, 2, 3]).buffer'),
+      },
+    ])('sends the bytes when not subscribed: $description', async ({ payload }) => {
+      const fetchStub = vi.fn().mockResolvedValue({ status: 202 })
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
+
+      const res = await channel.send({ type: 'broadcast', event: 'test', payload })
+
+      expect(res).toBe('ok')
+      expect(fetchStub).toHaveBeenCalledTimes(1)
+      const [url, options] = fetchStub.mock.calls[0]
+      expect(url).toBe(
+        testSetup.realtimeUrl.replace('wss', 'https').concat('/api/broadcast/topic/events/test')
+      )
+      expect(options.headers['Content-Type']).toBe('application/octet-stream')
+      expect(options.body).toEqual(new Uint8Array([1, 2, 3]))
+    })
+
+    // The WebSocket sends a view as JSON, and subscribers need the same payload from both.
+    test.each([
+      { description: 'Uint8Array', payload: new Uint8Array([1, 2]), expected: { 0: 1, 1: 2 } },
+      { description: 'DataView', payload: new DataView(new ArrayBuffer(2)), expected: {} },
+    ])('sends a $description as JSON when not subscribed', async ({ payload, expected }) => {
+      const fetchStub = vi.fn().mockResolvedValue({ ok: true, status: 202 })
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
+
+      const res = await channel.send({ type: 'broadcast', event: 'test', payload })
+
+      expect(res).toBe('ok')
+      expect(fetchStub).toHaveBeenCalledTimes(1)
+      const [url, options] = fetchStub.mock.calls[0]
+      expect(url).toBe(testSetup.realtimeUrl.replace('wss', 'https').concat('/api/broadcast'))
+      expect(options.headers['Content-Type']).toBe('application/json')
+      expect(JSON.parse(options.body).messages[0].payload).toEqual(expected)
+    })
+
+    test('sends the bytes as they were when send() was called', async () => {
+      const fetchStub = vi.fn().mockResolvedValue({ status: 202 })
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
+      const bytes = new Uint8Array([1, 2, 3])
+
+      const sent = channel.send({ type: 'broadcast', event: 'test', payload: bytes.buffer })
+      bytes.fill(9)
+      await sent
+
+      expect(fetchStub.mock.calls[0][1].body).toEqual(new Uint8Array([1, 2, 3]))
+    })
+
+    test('keeps a binary payload on the private channel', async () => {
+      const fetchStub = vi.fn().mockResolvedValue({ status: 202 })
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic', { config: { private: true } })
+
+      await channel.send({ type: 'broadcast', event: 'test', payload: new ArrayBuffer(1) })
+
+      expect(new URL(fetchStub.mock.calls[0][0]).searchParams.get('private')).toBe('true')
+    })
 
     test('leaves the socket connection params out of the request URL', async () => {
       const fetchStub = vi.fn().mockResolvedValue({
@@ -662,6 +730,130 @@ describe('send', () => {
       expect(result).toBe('error')
     })
 
+    test.each([404, 413])('returns error for a binary payload refused with %s', async (status) => {
+      const fetchStub = vi.fn().mockResolvedValue(new Response('{}', { status }))
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
+
+      const result = await channel.send({
+        type: 'broadcast',
+        event: 'test',
+        payload: new ArrayBuffer(1),
+      })
+
+      expect(result).toBe('error')
+    })
+
+    test('returns error for a detached ArrayBuffer', async () => {
+      const fetchStub = vi.fn()
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
+      const buffer = new ArrayBuffer(1)
+      structuredClone(buffer, { transfer: [buffer] })
+
+      const result = await channel.send({ type: 'broadcast', event: 'test', payload: buffer })
+
+      expect(result).toBe('error')
+      expect(fetchStub).not.toHaveBeenCalled()
+    })
+
+    test.each([
+      { description: 'JSON', payload: { data: 'test' } },
+      { description: 'binary', payload: new ArrayBuffer(1) },
+    ])(
+      'returns timed out for a $description payload past the timeout option',
+      async ({ payload }) => {
+        const fetchStub = vi.fn(
+          (_url: string, { signal }: RequestInit) =>
+            new Promise((_resolve, reject) => {
+              signal!.addEventListener('abort', () => reject(signal!.reason))
+            })
+        )
+        testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+        const channel = testSetup.client.channel('topic')
+
+        const result = await channel.send(
+          { type: 'broadcast', event: 'test', payload },
+          { timeout: 10 }
+        )
+
+        expect(result).toBe('timed out')
+      }
+    )
+
+    test.each([
+      {
+        description: 'accepted',
+        fetchResult: () => Promise.resolve(new Response(null, { status: 202 })),
+      },
+      { description: 'failed', fetchResult: () => Promise.reject(new Error('Network error')) },
+    ])('clears the timer when the request is $description', async ({ fetchResult }) => {
+      vi.useFakeTimers()
+      try {
+        const fetchStub = vi.fn((_url: string, _options: RequestInit) => fetchResult())
+        testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+        const channel = testSetup.client.channel('topic')
+        const message = { type: 'broadcast' as const, event: 'test' }
+
+        await channel.send({ ...message, payload: {} }, { timeout: 10 })
+        await channel.send({ ...message, payload: new ArrayBuffer(1) }, { timeout: 10 })
+        vi.advanceTimersByTime(10)
+
+        expect(fetchStub.mock.calls.map(([, { signal }]) => signal!.aborted)).toEqual([
+          false,
+          false,
+        ])
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    test.each([
+      { description: 'console.error', logger: undefined },
+      { description: 'a custom logger', logger: vi.fn() },
+    ])('logs why a binary payload was not sent with $description', async ({ logger }) => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const fetchStub = vi.fn().mockResolvedValue({ status: 404 })
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch, logger })
+      const channel = testSetup.client.channel('topic')
+
+      const result = await channel.send({
+        type: 'broadcast',
+        event: 'test',
+        payload: new ArrayBuffer(1),
+      })
+
+      expect(result).toBe('error')
+      const reason = expect.stringContaining('requires Realtime server v2.97.0')
+      if (logger) {
+        expect(logger).toHaveBeenCalledWith('channel', reason, undefined)
+        expect(consoleError).not.toHaveBeenCalled()
+      } else {
+        expect(consoleError).toHaveBeenCalledWith(reason)
+      }
+      consoleError.mockRestore()
+    })
+
+    test('stops reading a stalled error body at the timeout', async () => {
+      const fetchStub = vi.fn(async (_url: string, { signal }: RequestInit) => {
+        const body = new ReadableStream({
+          start(controller) {
+            signal!.addEventListener('abort', () => controller.error(signal!.reason))
+          },
+        })
+        return new Response(body, { status: 413 })
+      })
+      testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
+      const channel = testSetup.client.channel('topic')
+
+      const result = await channel.send(
+        { type: 'broadcast', event: 'test', payload: new ArrayBuffer(1) },
+        { timeout: 10 }
+      )
+
+      expect(result).toBe('error')
+    })
+
     test('handles fetch timeout scenarios', async () => {
       // Test different timeout-related error scenarios
       const timeoutError = new Error('Request timeout')
@@ -754,7 +946,10 @@ describe('httpSend', () => {
       expect(new URL(url).searchParams.has('persist')).toBe(false)
     })
 
-    test('refuses to persist over the REST fallback', async () => {
+    test.each([
+      { description: 'JSON', payload: { data: 'test' } },
+      { description: 'binary', payload: new ArrayBuffer(1) },
+    ])('refuses to persist a $description payload over the REST fallback', async ({ payload }) => {
       const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
       const testSetup = createSocket(false, fetchStub)
       const channel = testSetup.client.channel('topic', { config: { private: true } })
@@ -763,7 +958,7 @@ describe('httpSend', () => {
       const result = await channel.send({
         type: 'broadcast',
         event: 'test',
-        payload: { data: 'test' },
+        payload,
         persist: true,
       })
 
@@ -969,6 +1164,24 @@ describe('httpSend', () => {
       expect(options.body).toBe('{"data":"explicit"}')
     })
 
+    test('aborts at the client timeout when no timeout is given', async () => {
+      const fetchStub = vi.fn(
+        (_url: string, { signal }: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            signal!.addEventListener('abort', () => reject(signal!.reason))
+          })
+      )
+      const testSetup = setupRealtimeTest({
+        fetch: fetchStub as unknown as typeof fetch,
+        timeout: 50,
+      })
+      const channel = testSetup.client.channel('topic')
+      const start = performance.now()
+
+      await expect(channel.httpSend('test', {})).rejects.toMatchObject({ name: 'AbortError' })
+      expect(performance.now() - start).toBeGreaterThan(40)
+    })
+
     test('uses default timeout when not specified', async () => {
       const mockResponse = createMockResponse(202)
       const fetchStub = vi.fn().mockResolvedValue(mockResponse)
@@ -1005,6 +1218,13 @@ describe('httpSend', () => {
       await expect(channel.httpSend('test', { data: 'test' })).rejects.toThrow('Invalid request')
     })
 
+    test('gives the status when there is no status text', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(new Response('too large', { status: 413 }))
+      const channel = createSocket(false, fetchStub).client.channel('topic')
+
+      await expect(channel.httpSend('test', {})).rejects.toThrow('HTTP 413')
+    })
+
     test('falls back to statusText when json parsing fails', async () => {
       const mockResponse = {
         status: 503,
@@ -1021,6 +1241,19 @@ describe('httpSend', () => {
       await expect(channel.httpSend('test', { data: 'test' })).rejects.toThrow(
         'Service Unavailable'
       )
+    })
+  })
+
+  describe('unread response body', () => {
+    test.each([202, 404])('cancels the body of a %i', async (status) => {
+      const cancel = vi.fn(() => Promise.reject(new Error('cancel failed')))
+      const fetchStub = vi.fn().mockResolvedValue({ status, body: { cancel } })
+      const channel = createSocket(false, fetchStub).client.channel('topic')
+
+      const result = await channel.httpSend('test', {}).catch((error) => error.message)
+
+      expect(cancel).toHaveBeenCalledTimes(1)
+      expect(result).toEqual(status === 202 ? { success: true } : expect.stringContaining('404'))
     })
   })
 
@@ -1054,7 +1287,57 @@ describe('httpSend', () => {
       const [url, options] = fetchStub.mock.calls[0]
       expect(url).toContain('/api/broadcast/topic/events/bin')
       expect(options.headers['Content-Type']).toBe('application/octet-stream')
-      expect(options.body).toBe(buffer)
+      expect(options.body).toEqual(new Uint8Array([1, 2, 3, 4]))
+    })
+
+    test('sends an ArrayBuffer from another realm as application/octet-stream', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const testSetup = createSocket(false, fetchStub)
+      const channel = testSetup.client.channel('topic')
+      const buffer = runInNewContext('new Uint8Array([1, 2, 3]).buffer')
+
+      const result = await channel.httpSend('bin', buffer)
+
+      expect(result).toEqual({ success: true })
+      const [, options] = fetchStub.mock.calls[0]
+      expect(options.headers['Content-Type']).toBe('application/octet-stream')
+      expect(options.body).toEqual(new Uint8Array([1, 2, 3]))
+    })
+
+    test('sends an object tagged as an ArrayBuffer as JSON', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const testSetup = createSocket(false, fetchStub)
+      const channel = testSetup.client.channel('topic')
+
+      await channel.httpSend('test', { a: 1, [Symbol.toStringTag]: 'ArrayBuffer' })
+
+      const [, options] = fetchStub.mock.calls[0]
+      expect(options.headers['Content-Type']).toBe('application/json')
+      expect(options.body).toBe('{"a":1}')
+    })
+
+    test('sends the bytes of the view as they were when httpSend() was called', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const testSetup = createSocket(false, fetchStub)
+      const channel = testSetup.client.channel('topic')
+      const bytes = new Uint8Array([0, 1, 2, 3, 0])
+
+      const sent = channel.httpSend('bin', bytes.subarray(1, 4))
+      bytes.fill(9)
+      await sent
+
+      expect(fetchStub.mock.calls[0][1].body).toEqual(new Uint8Array([1, 2, 3]))
+    })
+
+    test('rejects a detached buffer without calling fetch', async () => {
+      const fetchStub = vi.fn()
+      const testSetup = createSocket(false, fetchStub)
+      const channel = testSetup.client.channel('topic')
+      const buffer = new ArrayBuffer(1)
+      structuredClone(buffer, { transfer: [buffer] })
+
+      await expect(channel.httpSend('bin', buffer)).rejects.toThrow()
+      expect(fetchStub).not.toHaveBeenCalled()
     })
 
     test('sends Uint8Array payload as application/octet-stream', async () => {
@@ -1071,7 +1354,88 @@ describe('httpSend', () => {
       expect(fetchStub).toHaveBeenCalledTimes(1)
       const [, options] = fetchStub.mock.calls[0]
       expect(options.headers['Content-Type']).toBe('application/octet-stream')
-      expect(options.body).toBe(bytes)
+      expect(options.body).toEqual(bytes)
+    })
+  })
+
+  describe('topic and event names', () => {
+    const payloads = [
+      { type: 'JSON', payload: { a: 1 } },
+      { type: 'binary', payload: new ArrayBuffer(1) },
+    ]
+
+    describe.each(payloads)('$type payload', ({ payload }) => {
+      test.each([
+        ['topic', undefined],
+        ['topic', null],
+        ['topic', ''],
+        ['topic', '.'],
+        ['topic', '..'],
+        ['', 'test'],
+        ['.', 'test'],
+        ['..', 'test'],
+      ])('rejects topic %j with event %j without calling fetch', async (topic, event) => {
+        const fetchStub = vi.fn()
+        const channel = createSocket(false, fetchStub).client.channel(topic)
+
+        await expect(channel.httpSend(event as string, payload)).rejects.toThrow(
+          'needs a topic and an event'
+        )
+        expect(fetchStub).not.toHaveBeenCalled()
+      })
+
+      test.each(['.a', 'a.b', '...', 'a/..'])('sends the event %j', async (event) => {
+        const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+        const channel = createSocket(false, fetchStub).client.channel('topic')
+
+        await channel.httpSend(event, payload)
+
+        expect(new URL(fetchStub.mock.calls[0][0]).pathname).toMatch(
+          `/topic/events/${encodeURIComponent(event)}`
+        )
+      })
+    })
+
+    // The server counts the `realtime:` prefix in the topic.
+    test.each([
+      { name: 'event', topic: 'topic', event: 'e'.repeat(256) },
+      { name: 'multibyte event', topic: 'topic', event: 'é'.repeat(128) },
+      { name: 'topic', topic: 't'.repeat(247), event: 'test' },
+    ])('refuses a binary message when the $name is over 255 bytes', async ({ topic, event }) => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const channel = createSocket(false, fetchStub).client.channel(topic)
+
+      await expect(channel.httpSend(event, new ArrayBuffer(1))).rejects.toThrow('255 bytes')
+      expect(await channel.send({ type: 'broadcast', event, payload: new ArrayBuffer(1) })).toBe(
+        'error'
+      )
+      expect(fetchStub).not.toHaveBeenCalled()
+
+      await channel.httpSend(event, { a: 1 })
+      expect(fetchStub).toHaveBeenCalledTimes(1)
+    })
+
+    test('counts the prefix when the channel was created without it', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const { client } = createSocket(false, fetchStub)
+      const createChannel = (topic: string) => new RealtimeChannel(topic, { config: {} }, client)
+
+      await expect(
+        createChannel('t'.repeat(247)).httpSend('test', new ArrayBuffer(1))
+      ).rejects.toThrow('255 bytes')
+      expect(fetchStub).not.toHaveBeenCalled()
+
+      await createChannel('t'.repeat(246)).httpSend('test', new ArrayBuffer(1))
+      expect(fetchStub).toHaveBeenCalledTimes(1)
+    })
+
+    test('sends a binary message with names of 255 bytes', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const channel = createSocket(false, fetchStub).client.channel('t'.repeat(246))
+
+      await channel.httpSend('e'.repeat(255), new ArrayBuffer(1))
+
+      expect(fetchStub).toHaveBeenCalledTimes(1)
     })
   })
 

@@ -303,6 +303,31 @@ type Binding = {
   id?: string
 }
 
+// The native getter throws unless it gets an `ArrayBuffer`. It accepts one from another realm,
+// such as an iframe, which `instanceof` misses.
+const getByteLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')!.get!
+
+const isArrayBuffer = (payload: unknown): payload is ArrayBuffer => {
+  try {
+    getByteLength.call(payload)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const isBinaryPayload = (payload: unknown): payload is ArrayBuffer | ArrayBufferView =>
+  ArrayBuffer.isView(payload) || isArrayBuffer(payload)
+
+const copyBytes = (payload: ArrayBuffer | ArrayBufferView): Uint8Array =>
+  ArrayBuffer.isView(payload)
+    ? new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength).slice()
+    : new Uint8Array(payload).slice()
+
+const MAX_NAME_BYTES = 255
+
+const byteLength = (name: string): number => new TextEncoder().encode(name).length
+
 /** A channel is the basic building block of Realtime
  * and narrows the scope of data flow to subscribed clients.
  * You can think of a channel as a chatroom where participants are able to see who's online
@@ -941,6 +966,9 @@ export default class RealtimeChannel {
    * Payloads that are `ArrayBuffer` or `ArrayBufferView` (e.g. `Uint8Array`) are sent as
    * `application/octet-stream`; all other payloads are JSON-encoded.
    *
+   * Neither the topic nor the event can be empty, `.` or `..`. For a binary payload, the event
+   * and the topic (with its `realtime:` prefix) are limited to 255 bytes each.
+   *
    * @param event The name of the broadcast event
    * @param payload Payload to be sent (required)
    * @param opts Options including timeout and persist
@@ -957,7 +985,25 @@ export default class RealtimeChannel {
       return Promise.reject(new Error('Payload is required for httpSend()'))
     }
 
-    const isBinary = payload instanceof ArrayBuffer || ArrayBuffer.isView(payload)
+    // Both names are segments of the URL, which drops `.` and `..`.
+    if ([this.subTopic, event].some((name) => ['', '.', '..'].includes(name ?? ''))) {
+      return Promise.reject(
+        new Error("httpSend() needs a topic and an event, and neither can be '.' or '..'")
+      )
+    }
+
+    const isBinary = isBinaryPayload(payload)
+
+    // The server answers 202 for a longer name, then drops the binary message.
+    // It counts the `realtime:` prefix, which `this.topic` lacks if the caller left it out.
+    const names = [`realtime:${this.subTopic}`, event]
+    if (isBinary && names.some((name) => byteLength(name) > MAX_NAME_BYTES)) {
+      return Promise.reject(
+        new Error(
+          `The topic and the event of a binary message are limited to ${MAX_NAME_BYTES} bytes`
+        )
+      )
+    }
 
     const headers: Record<string, string> = {
       apikey: this.socket.apiKey ? this.socket.apiKey : '',
@@ -992,14 +1038,25 @@ export default class RealtimeChannel {
     const options = {
       method: 'POST',
       headers,
-      body: isBinary ? (payload as ArrayBuffer | ArrayBufferView) : JSON.stringify(payload),
+      // `fetch` may wait for a token before it reads the body, and the caller can reuse
+      // the buffer by then.
+      body: isBinary ? copyBytes(payload) : JSON.stringify(payload),
     }
 
-    const response = await this._fetchWithTimeout(
+    return this._fetchWithTimeout(
       url.toString(),
       options,
-      opts.timeout ?? this.timeout
+      opts.timeout ?? this.timeout,
+      (response) => this._readHttpSendResponse(response)
     )
+  }
+
+  /** @internal */
+  async _readHttpSendResponse(response: Response): Promise<{ success: true }> {
+    // An unread body keeps the connection open. The result does not depend on it.
+    if (response.status === 202 || response.status === 404) {
+      response.body?.cancel()?.catch(() => {})
+    }
 
     if (response.status === 202) {
       return { success: true }
@@ -1015,7 +1072,8 @@ export default class RealtimeChannel {
       )
     }
 
-    let errorMessage = response.statusText
+    // HTTP/2 has no status text.
+    let errorMessage = response.statusText || `HTTP ${response.status}`
     try {
       const errorBody = await response.json()
       errorMessage = errorBody.error || errorBody.message || errorMessage
@@ -1039,6 +1097,12 @@ export default class RealtimeChannel {
    * @remarks
    * - When using REST you don't need to subscribe to the channel
    * - REST calls are only available from 2.37.0 onwards
+   * - Over REST, an `ArrayBuffer` payload is sent as raw bytes, which requires Realtime server
+   *   v2.97.0 or newer. As with `httpSend()`, the topic (with its `realtime:` prefix) and the
+   *   event are then limited to 255 bytes, and neither can be `.` or `..`
+   * - A view such as `Uint8Array` is sent as JSON. To send its bytes, use `httpSend()`, or pass
+   *   an `ArrayBuffer` that holds only those bytes
+   * - Subscribers on protocol 1.0.0 do not receive binary broadcasts
    * - If you create a channel only to send a REST broadcast, remove it from
    *   the client when the send completes
    *
@@ -1130,6 +1194,31 @@ export default class RealtimeChannel {
         return 'error'
       }
 
+      // The batch endpoint below only takes JSON, which cannot hold raw bytes. A view such as
+      // `Uint8Array` stays JSON, because the WebSocket sends it as JSON too.
+      if (isArrayBuffer(endpoint_payload)) {
+        try {
+          await this.httpSend(event, endpoint_payload, { timeout: opts.timeout })
+          return 'ok'
+        } catch (error) {
+          if (error instanceof Error && error.name === 'AbortError') {
+            return 'timed out'
+          }
+
+          const sendError = `Realtime send() could not send a binary payload over REST: ${
+            error instanceof Error ? error.message : error
+          }`
+
+          if (this.socket.hasLogger()) {
+            this.socket.log('channel', sendError)
+          } else {
+            console.error(sendError)
+          }
+
+          return 'error'
+        }
+      }
+
       const headers: Record<string, string> = {
         apikey: this.socket.apiKey ? this.socket.apiKey : '',
         'Content-Type': 'application/json',
@@ -1155,14 +1244,15 @@ export default class RealtimeChannel {
       }
 
       try {
-        const response = await this._fetchWithTimeout(
+        return await this._fetchWithTimeout(
           this.broadcastEndpointURL,
           options,
-          opts.timeout ?? this.timeout
+          opts.timeout ?? this.timeout,
+          async (response) => {
+            await response.body?.cancel()
+            return response.ok ? 'ok' : 'error'
+          }
         )
-
-        await response.body?.cancel()
-        return response.ok ? 'ok' : 'error'
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') {
           return 'timed out'
@@ -1228,18 +1318,26 @@ export default class RealtimeChannel {
   }
 
   /** @internal */
-  async _fetchWithTimeout(url: string, options: { [key: string]: any }, timeout: number) {
+  async _fetchWithTimeout<T>(
+    url: string,
+    options: { [key: string]: any },
+    timeout: number,
+    read: (response: Response) => Promise<T>
+  ): Promise<T> {
     const controller = new AbortController()
     const id = setTimeout(() => controller.abort(), timeout)
 
-    const response = await this.socket.fetch(url, {
-      ...options,
-      signal: controller.signal,
-    })
+    try {
+      const response = await this.socket.fetch(url, {
+        ...options,
+        signal: controller.signal,
+      })
 
-    clearTimeout(id)
-
-    return response
+      // The body can stall after the headers, so read it before the timer stops.
+      return await read(response)
+    } finally {
+      clearTimeout(id)
+    }
   }
 
   /** @internal */
