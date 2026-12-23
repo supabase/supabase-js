@@ -351,6 +351,71 @@ export type UserResponse = RequestResultSafeDestructure<{
   user: User
 }>
 
+/**
+ * Which external providers are enabled, from `GET /settings`. The keys are the provider names the
+ * Auth server knows, including `email`, `phone` and `anonymous_users`. A newer server can return
+ * providers that are not listed here, and an older one can leave out providers it does not know.
+ */
+export type AuthExternalProviderSettings = {
+  anonymous_users: boolean
+  apple: boolean
+  azure: boolean
+  bitbucket: boolean
+  discord: boolean
+  email: boolean
+  facebook: boolean
+  figma: boolean
+  fly: boolean
+  github: boolean
+  gitlab: boolean
+  google: boolean
+  kakao: boolean
+  keycloak: boolean
+  linkedin: boolean
+  linkedin_oidc: boolean
+  notion: boolean
+  phone: boolean
+  slack: boolean
+  slack_oidc: boolean
+  snapchat: boolean
+  spotify: boolean
+  twitch: boolean
+  twitter: boolean
+  workos: boolean
+  zoom: boolean
+  [provider: string]: boolean | undefined
+}
+
+/**
+ * The public settings of the Auth server, from `GET /settings`.
+ */
+export type AuthSettings = {
+  /** Which external providers are enabled. */
+  external: AuthExternalProviderSettings
+  /** `true` when new users cannot sign up. */
+  disable_signup: boolean
+  /** `true` when email sign-ups are confirmed without an email. */
+  mailer_autoconfirm: boolean
+  /** `true` when phone sign-ups are confirmed without an SMS. */
+  phone_autoconfirm: boolean
+  /** The configured SMS provider, for example `twilio`. */
+  sms_provider: string
+  /** `true` when SAML single sign-on is enabled. */
+  saml_enabled: boolean
+  /**
+   * `true` when a next SAML signing key is configured for key rotation.
+   * Absent on Auth servers older than v2.191.0.
+   */
+  saml_private_key_next_configured?: boolean
+  /**
+   * `true` when passkey sign-in is enabled.
+   * Absent on Auth servers older than v2.190.0.
+   */
+  passkeys_enabled?: boolean
+}
+
+export type AuthSettingsResponse = RequestResult<AuthSettings>
+
 export interface Session {
   /**
    * The oauth provider token. If present, this can be used to make external API requests to the oauth provider used.

@@ -1202,6 +1202,18 @@ describe('User management', () => {
     expect(data.user?.email).toBe(email)
   })
 
+  test('Get settings', async () => {
+    const { data, error } = await auth.getSettings()
+
+    expect(error).toBeNull()
+    // test/supabase/config.toml enables sign-ups, anonymous sign-ins and passkeys.
+    expect(data).toMatchObject({
+      disable_signup: false,
+      passkeys_enabled: true,
+      external: { email: true, anonymous_users: true },
+    })
+  })
+
   test('Update user', async () => {
     const { email, password } = mockUserCredentials()
 
