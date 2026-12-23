@@ -1,5 +1,5 @@
 import { Channel } from '@supabase/phoenix'
-import { CHANNEL_STATES, MAX_PUSH_BUFFER_SIZE } from '../lib/constants'
+import { CHANNEL_EVENTS, CHANNEL_STATES, MAX_PUSH_BUFFER_SIZE } from '../lib/constants'
 import type { RealtimeChannelOptions } from '../RealtimeChannel'
 import SocketAdapter from './socketAdapter'
 import type {
@@ -57,6 +57,13 @@ export default class ChannelAdapter {
 
   unsubscribe(timeout?: number): Push {
     return this.channel.leave(timeout)
+  }
+
+  /**
+   * Closes the channel on the client only, without a `phx_leave`.
+   */
+  close() {
+    this.channel.trigger(CHANNEL_EVENTS.close, 'leave')
   }
 
   teardown() {

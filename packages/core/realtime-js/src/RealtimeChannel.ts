@@ -1201,14 +1201,22 @@ export default class RealtimeChannel {
    * Leaves the channel.
    *
    * Unsubscribes from server events, and instructs channel to terminate on server.
-   * Triggers onClose() hooks.
+   * Triggers onClose() hooks. A channel that never called `subscribe()` closes on the
+   * client only.
    *
    * To receive leave acknowledgements, use the a `receive` hook to bind to the server ack, ie:
    * channel.unsubscribe().receive("ok", () => alert("left!") )
    *
    * @category Realtime
    */
-  async unsubscribe(timeout = this.timeout) {
+  async unsubscribe(timeout = this.timeout): Promise<RealtimeChannelSendResponse> {
+    // A channel that never called `subscribe()` has nothing to leave on the server. A `phx_leave`
+    // for it would wait in the socket's send buffer until the next connection.
+    if (!this.joinedOnce) {
+      this.channelAdapter.close()
+      return 'ok'
+    }
+
     return new Promise<RealtimeChannelSendResponse>((resolve) => {
       this.channelAdapter
         .unsubscribe(timeout)

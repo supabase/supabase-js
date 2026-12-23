@@ -2,6 +2,7 @@ import { beforeEach, afterEach, expect, describe, test, vi } from 'vitest'
 import { type TestSetup, setupRealtimeTest, waitForChannelSubscribed } from './helpers/setup'
 
 import RealtimeChannel from '../src/RealtimeChannel'
+import { CHANNEL_STATES } from '../src/lib/constants'
 let testSetup: TestSetup
 
 beforeEach(() => {
@@ -75,6 +76,42 @@ describe('channel', () => {
 
     expect(testSetup.client.getChannels().length).toBe(0)
     expect(testSetup.client.socketAdapter.getSocket().channels.length).toBe(0)
+  })
+
+  test('closes and removes a channel that never subscribed', async () => {
+    const channel = testSetup.client.channel('topic')
+
+    expect(await testSetup.client.removeChannel(channel)).toBe('ok')
+
+    expect(channel.state).toBe(CHANNEL_STATES.closed)
+    expect(testSetup.client.getChannels().length).toBe(0)
+    expect(testSetup.client.socketAdapter.getSocket().channels.length).toBe(0)
+  })
+
+  test('queues no leave for a channel that never subscribed', async () => {
+    for (let i = 0; i < 3; i++) {
+      await testSetup.client.removeChannel(testSetup.client.channel(`topic-${i}`))
+    }
+
+    expect(testSetup.client.sendBuffer.length).toBe(0)
+  })
+
+  test('sends no leave for a channel that never subscribed', async () => {
+    testSetup.connect()
+    await testSetup.socketConnected()
+
+    const channel = testSetup.client.channel('topic')
+    expect(await channel.unsubscribe()).toBe('ok')
+
+    // The join of a second channel reaches the server after anything the first one sent.
+    const subscribed = testSetup.client.channel('other').subscribe()
+    await waitForChannelSubscribed(subscribed)
+
+    expect(testSetup.emitters.message).not.toHaveBeenCalledWith(
+      'realtime:topic',
+      'phx_leave',
+      expect.anything()
+    )
   })
 
   test('removes all channels', async () => {
