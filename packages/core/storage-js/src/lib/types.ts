@@ -49,6 +49,17 @@ export interface NoncurrentVersionExpiration {
 }
 
 /**
+ * When to abort incomplete multipart uploads.
+ *
+ * `daysAfterInitiation` is the number of days after a multipart upload is
+ * initiated before its uncompleted parts are aborted and cleaned up. Must be a
+ * positive integer (1 to 2147483647).
+ */
+export interface AbortIncompleteMultipartUpload {
+  daysAfterInitiation: number
+}
+
+/**
  * Object filter for a lifecycle rule.
  *
  * Currently only `{}` is accepted. Prefix, tag, and size filters are rejected.
@@ -58,14 +69,17 @@ export type LifecycleRuleFilter = Record<string, never>
 /**
  * One lifecycle rule.
  *
- * Today the only action is `noncurrentVersionExpiration`. `filter` is required
- * and must be `{}`. `id` is optional. The server generates one if you omit it.
+ * Each rule requires at least one action: `noncurrentVersionExpiration`,
+ * `abortIncompleteMultipartUpload`, or both. `filter` is required and must be
+ * `{}`. `id` is optional (max 255 characters). The server generates one if you
+ * omit it.
  */
 export interface LifecycleRule {
   id?: string
   status: LifecycleRuleStatus
   filter: LifecycleRuleFilter
-  noncurrentVersionExpiration: NoncurrentVersionExpiration
+  noncurrentVersionExpiration?: NoncurrentVersionExpiration
+  abortIncompleteMultipartUpload?: AbortIncompleteMultipartUpload
 }
 
 /**
