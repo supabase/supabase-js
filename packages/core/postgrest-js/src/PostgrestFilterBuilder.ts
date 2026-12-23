@@ -569,7 +569,7 @@ export default class PostgrestFilterBuilder<
   ): this
   likeAllOf(column: string, patterns: readonly string[]): this
   likeAllOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `like(all).{${patterns.join(',')}}`)
+    this.appendFilter(column, `like(all).{${patterns.map(toPostgrestArrayLiteral).join(',')}}`)
     return this
   }
 
@@ -588,7 +588,7 @@ export default class PostgrestFilterBuilder<
   ): this
   likeAnyOf(column: string, patterns: readonly string[]): this
   likeAnyOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `like(any).{${patterns.join(',')}}`)
+    this.appendFilter(column, `like(any).{${patterns.map(toPostgrestArrayLiteral).join(',')}}`)
     return this
   }
 
@@ -658,7 +658,7 @@ export default class PostgrestFilterBuilder<
   ): this
   ilikeAllOf(column: string, patterns: readonly string[]): this
   ilikeAllOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `ilike(all).{${patterns.join(',')}}`)
+    this.appendFilter(column, `ilike(all).{${patterns.map(toPostgrestArrayLiteral).join(',')}}`)
     return this
   }
 
@@ -677,7 +677,7 @@ export default class PostgrestFilterBuilder<
   ): this
   ilikeAnyOf(column: string, patterns: readonly string[]): this
   ilikeAnyOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `ilike(any).{${patterns.join(',')}}`)
+    this.appendFilter(column, `ilike(any).{${patterns.map(toPostgrestArrayLiteral).join(',')}}`)
     return this
   }
 
@@ -1037,7 +1037,7 @@ export default class PostgrestFilterBuilder<
       this.appendFilter(column, `cs.${value}`)
     } else if (Array.isArray(value)) {
       // array
-      this.appendFilter(column, `cs.{${value.join(',')}}`)
+      this.appendFilter(column, `cs.{${value.map(toPostgrestArrayLiteral).join(',')}}`)
     } else {
       // json
       this.appendFilter(column, `cs.${JSON.stringify(value)}`)
@@ -1186,7 +1186,7 @@ export default class PostgrestFilterBuilder<
       this.appendFilter(column, `cd.${value}`)
     } else if (Array.isArray(value)) {
       // array
-      this.appendFilter(column, `cd.{${value.join(',')}}`)
+      this.appendFilter(column, `cd.{${value.map(toPostgrestArrayLiteral).join(',')}}`)
     } else {
       // json
       this.appendFilter(column, `cd.${JSON.stringify(value)}`)
@@ -1613,7 +1613,7 @@ export default class PostgrestFilterBuilder<
       this.appendFilter(column, `ov.${value}`)
     } else {
       // array
-      this.appendFilter(column, `ov.{${value.join(',')}}`)
+      this.appendFilter(column, `ov.{${value.map(toPostgrestArrayLiteral).join(',')}}`)
     }
     return this
   }
@@ -2213,4 +2213,11 @@ export default class PostgrestFilterBuilder<
   private appendFilter(column: string, value: string): void {
     this.url.searchParams.append(filterKey(column), value)
   }
+}
+
+function toPostgrestArrayLiteral(element: unknown): string {
+  if (typeof element === 'string') {
+    return `"${element.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+  }
+  return `${element}`
 }
