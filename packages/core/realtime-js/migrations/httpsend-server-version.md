@@ -83,7 +83,7 @@ services:
 
 ### If you cannot update the server right now
 
-For binary payloads, join the channel first and send an `ArrayBuffer`: the WebSocket does not use this endpoint, and the batch endpoint cannot carry bytes.
+For binary payloads, join the channel first and send an `ArrayBuffer`: the WebSocket does not use this endpoint, and the batch endpoint cannot carry bytes. This needs a client on protocol 2.0.0, which is the default. With `vsn: '1.0.0'`, the WebSocket sends an `ArrayBuffer` as `{}`, so send the bytes as JSON instead, for example `payload: { bytes: Array.from(bytes) }`.
 
 For `httpSend()`, use the downgrade below.
 
