@@ -316,6 +316,12 @@ export default class RealtimeChannel {
   presence: RealtimePresence
   /** @internal */
   channelAdapter: ChannelAdapter
+  /**
+   * Set when the access token changes while a join is in flight. The join already
+   * carries the previous token, so the current one is pushed once the join succeeds.
+   * @internal
+   */
+  _pushAccessTokenAfterJoin = false
 
   get state() {
     return this.channelAdapter.state
@@ -479,6 +485,12 @@ export default class RealtimeChannel {
       this.channelAdapter
         .subscribe(joinTimeout)
         .receive('ok', async ({ postgres_changes }: PostgresChangesFilters) => {
+          if (this._pushAccessTokenAfterJoin) {
+            this._pushAccessTokenAfterJoin = false
+            this.channelAdapter.push(CHANNEL_EVENTS.access_token, {
+              access_token: this.socket.accessTokenValue,
+            })
+          }
           // Only refresh auth if using callback-based tokens
           if (!this.socket._isManualToken()) {
             this.socket.setAuth()

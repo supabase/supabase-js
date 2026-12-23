@@ -1,8 +1,8 @@
 import assert from 'assert'
 import { describe, expect, test, vi } from 'vitest'
-import { WebSocket as MockWebSocket } from 'mock-socket'
+import { Client, WebSocket as MockWebSocket } from 'mock-socket'
 import { DEFAULT_VERSION } from '../src/lib/constants'
-import { setupRealtimeTest } from './helpers/setup'
+import { phxReply, setupRealtimeTest } from './helpers/setup'
 import { utils, authHelpers as testHelpers } from './helpers/auth'
 
 describe('token setting and updates', () => {
@@ -385,6 +385,113 @@ describe('auth during connection states', () => {
     })
 
     await testSetup.socketConnected()
+
+    testSetup.cleanup()
+  })
+})
+
+describe('auth while a channel is joining', () => {
+  const setupWithHeldJoin = (options: Parameters<typeof setupRealtimeTest>[0] = {}) => {
+    let heldJoin: { socket: Client; message: string } | null = null
+    const testSetup = setupRealtimeTest({
+      ...options,
+      socketHandlers: {
+        phx_join: (socket, message) => {
+          heldJoin = { socket, message }
+        },
+      },
+    })
+    const waitForJoin = async () => {
+      await vi.waitFor(() => expect(heldJoin).not.toBeNull())
+      return JSON.parse(heldJoin!.message)
+    }
+    const acceptJoin = () =>
+      heldJoin!.socket.send(
+        phxReply(heldJoin!.message, { status: 'ok', response: { postgres_changes: [] } })
+      )
+    return { testSetup, waitForJoin, acceptJoin }
+  }
+
+  test('pushes a token set during the join once the join succeeds', async () => {
+    const oldToken = utils.generateJWT('1h')
+    const newToken = utils.generateJWT('2h')
+    const { testSetup, waitForJoin, acceptJoin } = setupWithHeldJoin()
+
+    await testSetup.client.setAuth(oldToken)
+    const channel = testSetup.client.channel('test-topic')
+    channel.subscribe()
+
+    const join = await waitForJoin()
+    expect(join.payload.access_token).toBe(oldToken)
+
+    await testSetup.client.setAuth(newToken)
+    acceptJoin()
+
+    await vi.waitFor(() =>
+      expect(testSetup.emitters.message).toHaveBeenCalledWith(
+        'realtime:test-topic',
+        'access_token',
+        {
+          access_token: newToken,
+        }
+      )
+    )
+    expect(channel.state).toBe('joined')
+
+    testSetup.cleanup()
+  })
+
+  test('pushes a token fetched by the callback during the join once the join succeeds', async () => {
+    const oldToken = utils.generateJWT('1h')
+    const newToken = utils.generateJWT('2h')
+    let currentToken = oldToken
+    const { testSetup, waitForJoin, acceptJoin } = setupWithHeldJoin({
+      accessToken: () => Promise.resolve(currentToken),
+    })
+
+    testSetup.connect()
+    await vi.waitFor(() => expect(testSetup.client.accessTokenValue).toBe(oldToken))
+    const channel = testSetup.client.channel('test-topic')
+    channel.subscribe()
+
+    const join = await waitForJoin()
+    expect(join.payload.access_token).toBe(oldToken)
+
+    currentToken = newToken
+    await testSetup.client.setAuth()
+    acceptJoin()
+
+    await vi.waitFor(() =>
+      expect(testSetup.emitters.message).toHaveBeenCalledWith(
+        'realtime:test-topic',
+        'access_token',
+        {
+          access_token: newToken,
+        }
+      )
+    )
+
+    testSetup.cleanup()
+  })
+
+  test('does not push a token after the join when it did not change', async () => {
+    const token = utils.generateJWT('1h')
+    const { testSetup, waitForJoin, acceptJoin } = setupWithHeldJoin()
+
+    await testSetup.client.setAuth(token)
+    const channel = testSetup.client.channel('test-topic')
+    channel.subscribe()
+
+    await waitForJoin()
+    await testSetup.client.setAuth(token)
+    acceptJoin()
+
+    await vi.waitFor(() => expect(channel.state).toBe('joined'))
+    expect(testSetup.emitters.message).not.toHaveBeenCalledWith(
+      'realtime:test-topic',
+      'access_token',
+      expect.anything()
+    )
 
     testSetup.cleanup()
   })
