@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm'
 import assert from 'assert'
 import { describe, test, beforeEach, afterEach, vi, expect } from 'vitest'
 import type RealtimeChannel from '../src/RealtimeChannel'
@@ -536,6 +537,10 @@ describe('send', () => {
     test.each([
       { description: 'ArrayBuffer', payload: new Uint8Array([1, 2, 3]).buffer },
       { description: 'Uint8Array', payload: new Uint8Array([1, 2, 3]) },
+      {
+        description: 'ArrayBuffer from another realm',
+        payload: runInNewContext('new Uint8Array([1, 2, 3]).buffer'),
+      },
     ])('sends the bytes of an $description when not subscribed', async ({ payload }) => {
       const fetchStub = vi.fn().mockResolvedValue({ status: 202 })
       testSetup = setupRealtimeTest({ fetch: fetchStub as unknown as typeof fetch })
@@ -1169,6 +1174,20 @@ describe('httpSend', () => {
       expect(fetchStub).toHaveBeenCalledTimes(1)
       const [url, options] = fetchStub.mock.calls[0]
       expect(url).toContain('/api/broadcast/topic/events/bin')
+      expect(options.headers['Content-Type']).toBe('application/octet-stream')
+      expect(options.body).toBe(buffer)
+    })
+
+    test('sends an ArrayBuffer from another realm as application/octet-stream', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const testSetup = createSocket(false, fetchStub)
+      const channel = testSetup.client.channel('topic')
+      const buffer = runInNewContext('new Uint8Array([1, 2, 3]).buffer')
+
+      const result = await channel.httpSend('bin', buffer)
+
+      expect(result).toEqual({ success: true })
+      const [, options] = fetchStub.mock.calls[0]
       expect(options.headers['Content-Type']).toBe('application/octet-stream')
       expect(options.body).toBe(buffer)
     })

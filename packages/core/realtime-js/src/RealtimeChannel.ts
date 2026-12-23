@@ -303,8 +303,9 @@ type Binding = {
   id?: string
 }
 
+// `instanceof` misses an `ArrayBuffer` created in another realm, such as an iframe.
 const isBinaryPayload = (payload: unknown): payload is ArrayBuffer | ArrayBufferView =>
-  payload instanceof ArrayBuffer || ArrayBuffer.isView(payload)
+  Object.prototype.toString.call(payload) === '[object ArrayBuffer]' || ArrayBuffer.isView(payload)
 
 const copyBytes = (payload: ArrayBuffer | ArrayBufferView): Uint8Array =>
   ArrayBuffer.isView(payload)
