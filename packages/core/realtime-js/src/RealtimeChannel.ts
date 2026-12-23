@@ -954,6 +954,9 @@ export default class RealtimeChannel {
    * Payloads that are `ArrayBuffer` or `ArrayBufferView` (e.g. `Uint8Array`) are sent as
    * `application/octet-stream`; all other payloads are JSON-encoded.
    *
+   * Neither the topic nor the event can be empty, `.` or `..`. For a binary payload, the event
+   * and the topic (with its `realtime:` prefix) are limited to 255 bytes each.
+   *
    * @param event The name of the broadcast event
    * @param payload Payload to be sent (required)
    * @param opts Options including timeout and persist
@@ -1081,7 +1084,10 @@ export default class RealtimeChannel {
    * - When using REST you don't need to subscribe to the channel
    * - REST calls are only available from 2.37.0 onwards
    * - Over REST, an `ArrayBuffer` or `ArrayBufferView` payload is sent as raw bytes, which
-   *   requires Realtime server v2.97.0 or newer
+   *   requires Realtime server v2.97.0 or newer. As with `httpSend()`, the topic (with its
+   *   `realtime:` prefix) and the event are then limited to 255 bytes, and neither can be
+   *   `.` or `..`
+   * - Subscribers on protocol 1.0.0 do not receive binary broadcasts
    * - If you create a channel only to send a REST broadcast, remove it from
    *   the client when the send completes
    *
