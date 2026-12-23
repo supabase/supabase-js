@@ -1246,7 +1246,7 @@ describe('httpSend', () => {
       const [url, options] = fetchStub.mock.calls[0]
       expect(url).toContain('/api/broadcast/topic/events/bin')
       expect(options.headers['Content-Type']).toBe('application/octet-stream')
-      expect(options.body).toBe(buffer)
+      expect(options.body).toEqual(new Uint8Array([1, 2, 3, 4]))
     })
 
     test('sends an ArrayBuffer from another realm as application/octet-stream', async () => {
@@ -1260,7 +1260,31 @@ describe('httpSend', () => {
       expect(result).toEqual({ success: true })
       const [, options] = fetchStub.mock.calls[0]
       expect(options.headers['Content-Type']).toBe('application/octet-stream')
-      expect(options.body).toBe(buffer)
+      expect(options.body).toEqual(new Uint8Array([1, 2, 3]))
+    })
+
+    test('sends the bytes as they were when httpSend() was called', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const testSetup = createSocket(false, fetchStub)
+      const channel = testSetup.client.channel('topic')
+      const bytes = new Uint8Array([1, 2, 3])
+
+      const sent = channel.httpSend('bin', bytes)
+      bytes.fill(9)
+      await sent
+
+      expect(fetchStub.mock.calls[0][1].body).toEqual(new Uint8Array([1, 2, 3]))
+    })
+
+    test('rejects a detached buffer without calling fetch', async () => {
+      const fetchStub = vi.fn()
+      const testSetup = createSocket(false, fetchStub)
+      const channel = testSetup.client.channel('topic')
+      const buffer = new ArrayBuffer(1)
+      structuredClone(buffer, { transfer: [buffer] })
+
+      await expect(channel.httpSend('bin', buffer)).rejects.toThrow()
+      expect(fetchStub).not.toHaveBeenCalled()
     })
 
     test('sends Uint8Array payload as application/octet-stream', async () => {
@@ -1277,7 +1301,7 @@ describe('httpSend', () => {
       expect(fetchStub).toHaveBeenCalledTimes(1)
       const [, options] = fetchStub.mock.calls[0]
       expect(options.headers['Content-Type']).toBe('application/octet-stream')
-      expect(options.body).toBe(bytes)
+      expect(options.body).toEqual(bytes)
     })
   })
 
