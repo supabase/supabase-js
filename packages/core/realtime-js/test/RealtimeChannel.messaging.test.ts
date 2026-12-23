@@ -1305,6 +1305,73 @@ describe('httpSend', () => {
     })
   })
 
+  describe('topic and event names', () => {
+    const payloads = [
+      { type: 'JSON', payload: { a: 1 } },
+      { type: 'binary', payload: new ArrayBuffer(1) },
+    ]
+
+    describe.each(payloads)('$type payload', ({ payload }) => {
+      test.each([
+        ['topic', undefined],
+        ['topic', null],
+        ['topic', ''],
+        ['topic', '.'],
+        ['topic', '..'],
+        ['', 'test'],
+        ['.', 'test'],
+        ['..', 'test'],
+      ])('rejects topic %j with event %j without calling fetch', async (topic, event) => {
+        const fetchStub = vi.fn()
+        const channel = createSocket(false, fetchStub).client.channel(topic)
+
+        await expect(channel.httpSend(event as string, payload)).rejects.toThrow(
+          'needs a topic and an event'
+        )
+        expect(fetchStub).not.toHaveBeenCalled()
+      })
+
+      test.each(['.a', 'a.b', '...', 'a/..'])('sends the event %j', async (event) => {
+        const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+        const channel = createSocket(false, fetchStub).client.channel('topic')
+
+        await channel.httpSend(event, payload)
+
+        expect(new URL(fetchStub.mock.calls[0][0]).pathname).toMatch(
+          `/topic/events/${encodeURIComponent(event)}`
+        )
+      })
+    })
+
+    // The server counts the `realtime:` prefix in the topic.
+    test.each([
+      { name: 'event', topic: 'topic', event: 'e'.repeat(256) },
+      { name: 'multibyte event', topic: 'topic', event: 'é'.repeat(128) },
+      { name: 'topic', topic: 't'.repeat(247), event: 'test' },
+    ])('refuses a binary message when the $name is over 255 bytes', async ({ topic, event }) => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const channel = createSocket(false, fetchStub).client.channel(topic)
+
+      await expect(channel.httpSend(event, new ArrayBuffer(1))).rejects.toThrow('255 bytes')
+      expect(await channel.send({ type: 'broadcast', event, payload: new ArrayBuffer(1) })).toBe(
+        'error'
+      )
+      expect(fetchStub).not.toHaveBeenCalled()
+
+      await channel.httpSend(event, { a: 1 })
+      expect(fetchStub).toHaveBeenCalledTimes(1)
+    })
+
+    test('sends a binary message with names of 255 bytes', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const channel = createSocket(false, fetchStub).client.channel('t'.repeat(246))
+
+      await channel.httpSend('e'.repeat(255), new ArrayBuffer(1))
+
+      expect(fetchStub).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('request URL', () => {
     const createSocketWithParams = (fetchMock: any) =>
       setupRealtimeTest({

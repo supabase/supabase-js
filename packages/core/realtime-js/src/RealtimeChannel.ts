@@ -312,6 +312,10 @@ const copyBytes = (payload: ArrayBuffer | ArrayBufferView): Uint8Array =>
     ? new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength).slice()
     : new Uint8Array(payload).slice()
 
+const MAX_NAME_BYTES = 255
+
+const byteLength = (name: string): number => new TextEncoder().encode(name).length
+
 /** A channel is the basic building block of Realtime
  * and narrows the scope of data flow to subscribed clients.
  * You can think of a channel as a chatroom where participants are able to see who's online
@@ -966,7 +970,23 @@ export default class RealtimeChannel {
       return Promise.reject(new Error('Payload is required for httpSend()'))
     }
 
+    // Both names are segments of the URL, which drops `.` and `..`.
+    if ([this.subTopic, event].some((name) => ['', '.', '..'].includes(name ?? ''))) {
+      return Promise.reject(
+        new Error("httpSend() needs a topic and an event, and neither can be '.' or '..'")
+      )
+    }
+
     const isBinary = isBinaryPayload(payload)
+
+    // The server answers 202 for a longer name, then drops the binary message.
+    if (isBinary && [this.topic, event].some((name) => byteLength(name) > MAX_NAME_BYTES)) {
+      return Promise.reject(
+        new Error(
+          `The topic and the event of a binary message are limited to ${MAX_NAME_BYTES} bytes`
+        )
+      )
+    }
 
     const headers: Record<string, string> = {
       apikey: this.socket.apiKey ? this.socket.apiKey : '',
