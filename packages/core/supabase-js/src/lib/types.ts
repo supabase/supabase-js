@@ -151,6 +151,12 @@ export type SupabaseClientOptions<SchemaName> = {
      */
     autoRefreshToken?: boolean
     /**
+     * Whether reading the stored session refreshes it when its access token is about to expire.
+     * Defaults to true. Set it to false on a server client whose cookies are read-only, so a
+     * render returns the stored session and refreshing stays in a proxy or route handler.
+     */
+    refreshOnRead?: boolean
+    /**
      * Optional key name used for storing tokens in local storage.
      */
     storageKey?: string
