@@ -325,6 +325,19 @@ describe('SupabaseClient', () => {
       expect(client.getChannels()).toHaveLength(0)
     })
 
+    test('should pass lingerMs to the realtime client', async () => {
+      const client = createClient(URL, KEY)
+      const channel = client.channel('test-channel')
+      const spy = jest.spyOn(client.realtime, 'removeChannel')
+
+      const removal = client.removeChannel(channel, { lingerMs: 10 })
+      expect(spy).toHaveBeenCalledWith(channel, { lingerMs: 10 })
+      expect(client.getChannels()).toHaveLength(1)
+
+      expect(await removal).toBe('ok')
+      expect(client.getChannels()).toHaveLength(0)
+    })
+
     test('should remove all channels', async () => {
       const client = createClient(URL, KEY)
       client.channel('channel1')
