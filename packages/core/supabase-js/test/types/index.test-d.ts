@@ -16,6 +16,18 @@ const supabase = createClient<Database>(URL, KEY)
 {
   expectError(supabase.from(42))
   expectError(supabase.from('some_table_that_does_not_exist'))
+  expectError(supabase.from('some_table_that_does_not_exist').select('id'))
+  expectError(supabase.schema('public').from('some_table_that_does_not_exist').select('id'))
+
+  // valid unions of table names continue to infer shared columns
+  const channelRelation = 'channels' as 'channels' | 'channel_details'
+  const { data: unionData } = await supabase.from(channelRelation).select('id')
+  expectType<{ id: number }[] | null>(unionData)
+
+  // untyped clients continue to accept unions of relation names
+  const untyped = createClient(URL, KEY)
+  const { data: untypedUnionData } = await untyped.from(channelRelation).select('id')
+  expectType<{ id: any }[] | null>(untypedUnionData)
 }
 
 // `null` can't be used with `.eq()`
