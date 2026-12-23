@@ -748,6 +748,21 @@ describe('SupabaseClient', () => {
       expect(options.headers.get('Authorization')).toBe('Bearer user-token')
     })
   })
+
+  describe('urlLengthLimit', () => {
+    test('exposes default and custom db.urlLengthLimit on the client and query builders', () => {
+      const defaultClient = createClient(URL, KEY)
+      expect(defaultClient.urlLengthLimit).toBe(8000)
+
+      const customClient = createClient(URL, KEY, { db: { urlLengthLimit: 4096 } })
+      expect(customClient.urlLengthLimit).toBe(4096)
+
+      const builder = customClient.from('users').select('id').in('id', [1, 2, 3])
+      expect(builder.urlLengthLimit).toBe(4096)
+      expect(builder.toURL().pathname).toBe('/rest/v1/users')
+      expect(builder.toURL().searchParams.get('id')).toBe('in.(1,2,3)')
+    })
+  })
 })
 
 describe('data requests after a lost refresh race', () => {
