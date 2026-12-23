@@ -5,6 +5,7 @@ import { GetRpcFunctionFilterBuilderByArgs } from './types/common/rpc'
 import PostgrestError from './PostgrestError'
 import { fetchWithRetry } from './fetchWithRetry'
 import { applyPreferences } from './prefer'
+import { reachesFunctionAsQueryParam } from './rpcArguments'
 import {
   PostgrestOpenApiSpec,
   PostgrestQueryBuilderOptions,
@@ -383,10 +384,23 @@ export default class PostgrestClient<
    * Perform a function call.
    *
    * Keeps the `Prefer` header set on the client. A `count` option, and the
-   * `return=minimal` that a `head` call with object arguments needs, replace any
+   * `return=minimal` that a `head` call sent as `POST` needs, replace any
    * earlier `count` or `return` preference, including one from the client
    * headers. Every other client preference, such as `timezone=` or `tx=`, is
    * left alone.
+   *
+   * A `head` or `get` call sends each argument as a query parameter. The call
+   * is sent as `POST` instead, with the arguments in the body, when one of them
+   * would not reach the function that way:
+   * - a `null` or an object;
+   * - an argument named like a request option of PostgREST (`select`,
+   *   `columns`, `on_conflict`, `order`, `limit`, `offset`, `and`, `or`), or
+   *   with a `.` in its name;
+   * - a string that PostgREST reads as a filter on the result, such as `eq.1`
+   *   or `not.available`.
+   *
+   * PostgREST runs a `POST` in a read-only transaction only for a function
+   * declared `STABLE` or `IMMUTABLE`.
    *
    * @param fn - The function name to call
    * @param args - The arguments to pass to the function call
@@ -579,11 +593,14 @@ export default class PostgrestClient<
     let method: 'HEAD' | 'GET' | 'POST'
     const url = new URL(`${this.url}/rpc/${fn}`)
     let body: unknown | undefined
-    // objects/arrays-of-objects can't be serialized to URL params, use POST + return=minimal instead
-    const _isObject = (v: unknown): boolean =>
-      v !== null && typeof v === 'object' && (!Array.isArray(v) || v.some(_isObject))
-    const _hasObjectArg = head && Object.values(args as object).some(_isObject)
-    if (_hasObjectArg) {
+    // A read-only call sends its arguments as query parameters. When one of them would not
+    // reach the function that way, the call is sent as POST with the arguments in the body.
+    const _needsBody =
+      (head || get) &&
+      Object.entries(args as object).some(
+        ([name, value]) => !reachesFunctionAsQueryParam(name, value)
+      )
+    if (_needsBody) {
       method = 'POST'
       body = args
     } else if (head || get) {
@@ -605,7 +622,8 @@ export default class PostgrestClient<
     const headers = new Headers(this.headers)
     const preferences: string[] = []
     if (count) preferences.push(`count=${count}`)
-    if (_hasObjectArg) preferences.push('return=minimal')
+    // A `head` call wants no rows back, which a POST only honors with `return=minimal`.
+    if (_needsBody && head) preferences.push('return=minimal')
     applyPreferences(headers, preferences)
 
     return new PostgrestFilterBuilder({

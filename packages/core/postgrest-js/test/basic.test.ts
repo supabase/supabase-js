@@ -1399,6 +1399,33 @@ test('rpc with get:true, array param', async () => {
   `)
 })
 
+test('rpc with get:true, null param reaches the function as null', async () => {
+  // As a query parameter the function would receive the text "null".
+  const res = await postgrest.rpc('function_with_optional_param', { param: null } as any, {
+    get: true,
+  })
+  expect(res.error).toBeNull()
+  expect(res.data).toBeNull()
+})
+
+test('rpc with get:true, param that starts like a filter reaches the function', async () => {
+  // As a query parameter PostgREST would read `eq.5` as a filter on the result.
+  const res = await postgrest.rpc('function_with_optional_param', { param: 'eq.5' }, { get: true })
+  expect(res.error).toBeNull()
+  expect(res.data).toBe('eq.5')
+})
+
+test('rpc with get:true, filter-like param on a table function', async () => {
+  const res = await postgrest.rpc(
+    'get_username_and_status',
+    { name_param: 'eq.supabot' },
+    { get: true }
+  )
+  // No user is named `eq.supabot`, and the call is not answered with PGRST202.
+  expect(res.error).toBeNull()
+  expect(res.data).toEqual([])
+})
+
 test('rpc with dynamic schema', async () => {
   const res = await postgrest.schema('personal').rpc('get_status', { name_param: 'kiwicopple' })
   expect(res).toMatchInlineSnapshot(`
