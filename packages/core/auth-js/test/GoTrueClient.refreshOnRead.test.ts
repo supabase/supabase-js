@@ -5,23 +5,23 @@ import { memoryLocalStorageAdapter } from '../src/lib/local-storage'
 const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 
 /** An unsigned JWT whose `exp` matches the session, enough for `decodeJWT` and `validateExp`. */
-const makeAccessToken = (exp: number) =>
+const makeAccessToken = (exp: number, sub: string) =>
   `${base64url({ alg: 'HS256', typ: 'JWT' })}.${base64url({
-    sub: 'test-user-id',
+    sub,
     role: 'authenticated',
     exp,
-  })}.signature`
+  })}.${Buffer.from('signature').toString('base64url')}`
 
-const makeSession = (suffix: string, expiresInSeconds: number) => {
+const makeSession = (suffix: string, expiresInSeconds: number, userId = 'test-user-id') => {
   const expiresAt = Math.floor(Date.now() / 1000) + expiresInSeconds
   return {
-    access_token: makeAccessToken(expiresAt),
+    access_token: makeAccessToken(expiresAt, userId),
     refresh_token: `test-refresh-token-${suffix}`,
     token_type: 'bearer',
     expires_in: expiresInSeconds,
     expires_at: expiresAt,
     user: {
-      id: 'test-user-id',
+      id: userId,
       aud: 'authenticated',
       role: 'authenticated',
       email: 'user@example.com',
@@ -60,7 +60,7 @@ describe('refreshOnRead', () => {
       ...options,
     })
     clients.push(client)
-    return { client, fetch }
+    return { client, fetch, storage }
   }
 
   afterEach(async () => {
@@ -211,6 +211,54 @@ describe('refreshOnRead', () => {
         expect((await client.getSession()).data.session).toBeNull()
       }
     )
+
+    it.each(['global', 'local'] as const)(
+      '%s: keeps the session of another user who signed in during the refresh',
+      async (scope) => {
+        const { client, fetch, storage } = setup(makeSession('stored', 30), {
+          refreshOnRead: false,
+        })
+        const other = makeSession('other', 3600, 'other-user-id')
+        fetch.mockImplementation(async (url: string) => {
+          if (String(url).includes('grant_type=refresh_token')) {
+            await storage.setItem(storageKey, JSON.stringify(other))
+            return new Response(JSON.stringify(makeSession('refreshed', 3600)), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            })
+          }
+          return new Response(null, { status: 204 })
+        })
+
+        const { error } = await client.signOut({ scope })
+
+        expect(error).not.toBeNull()
+        expect(logoutCall(fetch)).toBeUndefined()
+        expect((await client.getSession()).data.session?.refresh_token).toBe(other.refresh_token)
+      }
+    )
+
+    it('global: signs out with a session of the same user that another tab stored', async () => {
+      const { client, fetch, storage } = setup(makeSession('stored', 30), { refreshOnRead: false })
+      const rotated = makeSession('rotated', 3600)
+      fetch.mockImplementation(async (url: string) => {
+        if (String(url).includes('grant_type=refresh_token')) {
+          await storage.setItem(storageKey, JSON.stringify(rotated))
+          return new Response(JSON.stringify(makeSession('refreshed', 3600)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response(null, { status: 204 })
+      })
+
+      const { error } = await client.signOut({ scope: 'global' })
+
+      expect(error).toBeNull()
+      expect(new Headers(logoutCall(fetch)?.[1]?.headers).get('Authorization')).toBe(
+        `Bearer ${rotated.access_token}`
+      )
+    })
 
     it('local: returns the refresh error and clears an expired session', async () => {
       const { client, fetch } = setup(makeSession('stored', -60), { refreshOnRead: false })

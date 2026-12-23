@@ -4147,11 +4147,22 @@ export default class GoTrueClient {
         // refresh in `__loadSession` with the option on: when the refresh
         // fails but the stored access token is still valid, sign out with
         // it; only when no valid token is left, return the refresh error.
+        // A stored session of another user, for example one saved by a
+        // sign-in that landed during the refresh, is never signed out here.
+        const expiring: Session = session
         const { data: refreshed, error: refreshError } = await this._callRefreshToken(
           session.refresh_token
         )
         if (refreshError) {
           const stored = (await getItemAsync(this.storage, this.storageKey)) as Session | null
+          if (
+            stored &&
+            this._isValidSession(stored) &&
+            stored.access_token !== expiring.access_token &&
+            !this._isSameUser(expiring, stored)
+          ) {
+            return this._returnResult({ error: refreshError })
+          }
           if (
             stored &&
             this._isValidSession(stored) &&
@@ -5279,6 +5290,19 @@ export default class GoTrueClient {
     } finally {
       this.refreshingDeferred = null
       this._debug(debugName, 'end')
+    }
+  }
+
+  /**
+   * Whether two sessions belong to the same user, by the `sub` claim of their access tokens.
+   * A token that cannot be decoded counts as a different user.
+   */
+  private _isSameUser(a: Session, b: Session): boolean {
+    try {
+      const subA = decodeJWT(a.access_token).payload.sub
+      return !!subA && subA === decodeJWT(b.access_token).payload.sub
+    } catch {
+      return false
     }
   }
 
