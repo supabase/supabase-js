@@ -6,7 +6,12 @@ import {
   waitForChannelSubscribed,
 } from './helpers/setup'
 import RealtimeChannel from '../src/RealtimeChannel'
-import { CHANNEL_STATES, MAX_PUSH_BUFFER_SIZE } from '../src/lib/constants'
+import {
+  CHANNEL_STATES,
+  MAX_PUSH_BUFFER_SIZE,
+  RATE_LIMIT_JOIN_ERRORS,
+  RATE_LIMIT_REJOIN_DELAY,
+} from '../src/lib/constants'
 
 let testSetup: TestSetup
 let channel: RealtimeChannel
@@ -571,6 +576,108 @@ describe('Trigger Function Error Handling', () => {
 
       expect(spy).toHaveBeenCalledTimes(1)
     })
+  })
+})
+
+describe('Rejoin after a join error', () => {
+  type JoinReply = { status: 'ok' | 'error'; response: object }
+
+  const joined: JoinReply = { status: 'ok', response: { postgres_changes: [] } }
+  const refused = (reason: string): JoinReply => ({ status: 'error', response: { reason } })
+
+  // The server answers each join with the next reply, and repeats the last one.
+  const setupWithJoinReplies = (...replies: JoinReply[]) => {
+    testSetup.cleanup()
+    testSetup = setupRealtimeTest({
+      useFakeTimers: true,
+      timeout: defaultTimeout,
+      socketHandlers: {
+        phx_join: (socket, message) => {
+          const reply = replies.length > 1 ? replies.shift()! : replies[0]
+          socket.send(phxReply(message as string, reply))
+        },
+      },
+    })
+    channel = testSetup.client.channel('test-rejoin')
+  }
+
+  const joinAttempts = () =>
+    testSetup.emitters.message.mock.calls.filter(([, event]) => event === 'phx_join').length
+
+  const waitForJoinAttempts = (count: number) =>
+    vi.waitFor(() => expect(joinAttempts()).toBe(count))
+
+  test.each(RATE_LIMIT_JOIN_ERRORS)('waits 30 seconds after %s', async (code) => {
+    setupWithJoinReplies(refused(`${code}: slow down`))
+
+    channel.subscribe()
+    await vi.waitFor(() => expect(channel.state).toBe(CHANNEL_STATES.errored))
+
+    // The usual steps would have rejoined four times by now: after 1, 2, 5 and 10 seconds.
+    await vi.advanceTimersByTimeAsync(RATE_LIMIT_REJOIN_DELAY - 1000)
+    expect(joinAttempts()).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(1000)
+    await waitForJoinAttempts(2)
+  })
+
+  test('keeps the usual steps after any other join error', async () => {
+    setupWithJoinReplies(refused('Unauthorized: invalid token'))
+
+    channel.subscribe()
+    await vi.waitFor(() => expect(channel.state).toBe(CHANNEL_STATES.errored))
+
+    await vi.advanceTimersByTimeAsync(1000)
+    await waitForJoinAttempts(2)
+
+    await vi.advanceTimersByTimeAsync(2000)
+    await waitForJoinAttempts(3)
+  })
+
+  test('keeps the usual steps when the reason only mentions a rate limit code', async () => {
+    setupWithJoinReplies(refused('Unauthorized: not a ChannelRateLimitReached error'))
+
+    channel.subscribe()
+    await vi.waitFor(() => expect(channel.state).toBe(CHANNEL_STATES.errored))
+
+    await vi.advanceTimersByTimeAsync(1000)
+    await waitForJoinAttempts(2)
+  })
+
+  test('counts the long wait as one attempt, so the next step is the second one', async () => {
+    setupWithJoinReplies(
+      refused('ChannelRateLimitReached: Too many channels'),
+      refused('Unauthorized: invalid token')
+    )
+
+    channel.subscribe()
+    await vi.waitFor(() => expect(channel.state).toBe(CHANNEL_STATES.errored))
+    await vi.advanceTimersByTimeAsync(RATE_LIMIT_REJOIN_DELAY)
+    await waitForJoinAttempts(2)
+
+    // The second step is 2 seconds, not the 1 second of a first attempt.
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(joinAttempts()).toBe(2)
+
+    await vi.advanceTimersByTimeAsync(1000)
+    await waitForJoinAttempts(3)
+  })
+
+  test('subscribes once the server accepts the join again', async () => {
+    setupWithJoinReplies(refused('ChannelRateLimitReached: Too many channels'), joined)
+    const callback = vi.fn()
+
+    channel.subscribe(callback)
+    await vi.waitFor(() =>
+      expect(callback).toHaveBeenCalledWith('CHANNEL_ERROR', expect.any(Error))
+    )
+    expect(callback.mock.calls[0][1].message).toBe('ChannelRateLimitReached: Too many channels')
+
+    await vi.advanceTimersByTimeAsync(RATE_LIMIT_REJOIN_DELAY)
+    await waitForChannelSubscribed(channel)
+
+    expect(callback).toHaveBeenLastCalledWith('SUBSCRIBED')
+    expect(joinAttempts()).toBe(2)
   })
 })
 
