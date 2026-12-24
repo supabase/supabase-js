@@ -261,6 +261,7 @@ export default class RealtimeClient {
   private _pendingOnlineReconnect: boolean = false
   private _manuallyDisconnected: boolean = false
   private _reconnectCallback: (() => void) | null = null
+  private _socketHandlersRegistered: boolean = false
 
   /**
    * Initializes the Socket.
@@ -869,12 +870,20 @@ export default class RealtimeClient {
 
   /** @internal */
   private _setupConnectionHandlers(): void {
+    if (this._socketHandlersRegistered) {
+      return
+    }
+    this._socketHandlersRegistered = true
     this.socketAdapter.onOpen(() => {
       this._pendingOnlineReconnect = false
       try {
         this._connectivity?.markOnline?.()
       } catch (e) {
-        this.log('error', 'error in connectivity markOnline', e)
+        try {
+          this.log('error', 'error in connectivity markOnline', e)
+        } catch {
+          // Do not let a throwing logger interrupt remaining open setup.
+        }
       }
       const authPromise =
         this._authPromise ||
