@@ -36,8 +36,13 @@ export default class SocketAdapter {
     const internalSocket = this.socket as unknown as {
       conn: unknown
       closeWasClean: boolean
+      channels: Array<{
+        isErrored: () => boolean
+        isLeaving: () => boolean
+        isClosed: () => boolean
+        trigger: (event: string, reason?: unknown) => void
+      }>
       clearHeartbeats: () => void
-      triggerChanError: (reason?: unknown) => void
       teardown: (callback?: () => void, code?: number, reason?: string) => void
     }
     const originalTeardown = internalSocket.teardown.bind(this.socket)
@@ -48,15 +53,32 @@ export default class SocketAdapter {
           const shouldNotifyError = Boolean(
             connToClose && !internalSocket.conn && !internalSocket.closeWasClean
           )
+          let firstError: unknown
+          let hasError = false
           try {
             if (shouldNotifyError) {
               internalSocket.clearHeartbeats()
-              internalSocket.triggerChanError(new Error('Connection closed before close event'))
+              const errorReason = new Error('Connection closed before close event')
+              for (const channel of internalSocket.channels.slice()) {
+                if (!(channel.isErrored() || channel.isLeaving() || channel.isClosed())) {
+                  try {
+                    channel.trigger('phx_error', errorReason)
+                  } catch (error) {
+                    if (!hasError) {
+                      hasError = true
+                      firstError = error
+                    }
+                  }
+                }
+              }
             }
           } finally {
             if (!(shouldNotifyError && internalSocket.closeWasClean)) {
               callback?.()
             }
+          }
+          if (hasError) {
+            throw firstError
           }
         },
         code,

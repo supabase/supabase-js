@@ -146,7 +146,7 @@ describe('RealtimeClient late close after visibilitychange (#3117)', () => {
     expect(statuses).not.toContain('CHANNEL_ERROR')
   })
 
-  test('runs teardown callback even when a CHANNEL_ERROR handler throws', async () => {
+  test('notifies all channels and runs teardown callback even when first CHANNEL_ERROR handler throws', async () => {
     FakeSocket.made = []
     const client = new RealtimeClient('wss://example.supabase.co/realtime/v1', {
       params: { apikey: 'test-key' },
@@ -154,19 +154,27 @@ describe('RealtimeClient late close after visibilitychange (#3117)', () => {
       rejoinAfterMs: () => 20,
     })
 
-    const channel = client.channel('room')
+    const channel1 = client.channel('room-1')
+    const channel2 = client.channel('room-2')
+    const channel2Statuses: string[] = []
     let shouldThrow = true
-    channel.subscribe((status) => {
+    channel1.subscribe((status) => {
       if (status === 'CHANNEL_ERROR' && shouldThrow) {
         shouldThrow = false
         throw new Error('handler boom')
       }
     })
+    channel2.subscribe((status) => {
+      channel2Statuses.push(status)
+    })
 
     await vi.waitFor(() => expect(FakeSocket.made.length).toBe(1))
     const first = FakeSocket.made[0]
     first.open()
-    await vi.waitFor(() => expect(channel.state).toBe('joined'))
+    await vi.waitFor(() => {
+      expect(channel1.state).toBe('joined')
+      expect(channel2.state).toBe('joined')
+    })
 
     first.readyState = 3
     const socket = client.socketAdapter.getSocket() as unknown as {
@@ -177,6 +185,13 @@ describe('RealtimeClient late close after visibilitychange (#3117)', () => {
     expect(() => socket.teardown(reconnectCallback)).toThrow('handler boom')
     expect(reconnectCallback).toHaveBeenCalledTimes(1)
     expect(FakeSocket.made.length).toBe(2)
+
+    const second = FakeSocket.made[1]
+    second.open()
+    await vi.waitFor(() => expect(second.joins).toBe(2))
+    expect(channel1.state).toBe('joined')
+    expect(channel2.state).toBe('joined')
+    expect(channel2Statuses).toEqual(['SUBSCRIBED', 'CHANNEL_ERROR', 'SUBSCRIBED'])
 
     await client.disconnect()
   })
