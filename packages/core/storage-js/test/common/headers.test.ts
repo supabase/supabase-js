@@ -1,4 +1,4 @@
-import { normalizeHeaders, setHeader } from '../../src/lib/common/headers'
+import { deleteHeader, normalizeHeaders, setHeader } from '../../src/lib/common/headers'
 
 describe('setHeader', () => {
   it('sets a new header with lowercase key', () => {
@@ -112,5 +112,19 @@ describe('normalizeHeaders', () => {
 
   it('returns empty object for empty input', () => {
     expect(normalizeHeaders({})).toEqual({})
+  })
+})
+
+describe('deleteHeader', () => {
+  it('removes all case variants without mutating the input', () => {
+    const original = {
+      'Content-Type': 'application/json',
+      'x-custom': '1',
+      authorization: 'Bearer token',
+    }
+    const result = deleteHeader(original, 'content-type')
+
+    expect(result).toEqual({ 'x-custom': '1', authorization: 'Bearer token' })
+    expect(original['Content-Type']).toBe('application/json')
   })
 })

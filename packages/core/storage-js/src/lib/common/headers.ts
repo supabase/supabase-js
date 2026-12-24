@@ -27,6 +27,29 @@ export function setHeader(
 }
 
 /**
+ * Removes a header case-insensitively without mutating the input object.
+ *
+ * @param headers - Existing headers object
+ * @param name - Header name to remove
+ * @returns New headers object with every casing of the header removed
+ */
+export function deleteHeader(
+  headers: Record<string, string>,
+  name: string
+): Record<string, string> {
+  const result = { ...headers }
+  const nameLower = name.toLowerCase()
+
+  for (const key of Object.keys(result)) {
+    if (key.toLowerCase() === nameLower) {
+      delete result[key]
+    }
+  }
+
+  return result
+}
+
+/**
  * Normalizes all header keys to lowercase with case-insensitive deduplication.
  * When duplicate keys exist (differing only in case), the last value wins.
  * Does not mutate the input object.
