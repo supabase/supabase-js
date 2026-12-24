@@ -13,6 +13,22 @@ const okJson = (payload: unknown) => ({
 })
 
 describe('maybeSingle cardinality handling', () => {
+  test('preserves the JSON plan array when explaining a previous maybeSingle query', async () => {
+    const plan = [{ Plan: { 'Node Type': 'Seq Scan' } }]
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(okJson([{ username: 'supabot' }]))
+      .mockResolvedValueOnce(okJson(plan))
+    const postgrest = new PostgrestClient<Database>(REST_URL, { fetch: fetchMock })
+    const query = postgrest.from('users').select('username')
+
+    expect((await query.maybeSingle()).data).toEqual({ username: 'supabot' })
+
+    const result = await query.explain({ format: 'json' })
+    expect(result.error).toBeNull()
+    expect(result.data).toEqual(plan)
+  })
+
   test('unwraps a single row', async () => {
     const fetchMock = jest.fn().mockResolvedValue(okJson([{ username: 'supabot' }]))
     const postgrest = new PostgrestClient<Database>(REST_URL, { fetch: fetchMock as any })

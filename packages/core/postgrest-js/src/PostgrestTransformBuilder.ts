@@ -910,6 +910,8 @@ export default class PostgrestTransformBuilder<
     wal?: boolean
     format?: 'json' | 'text'
   } = {}) {
+    // A plan describes the query, so its array is independent of the expected row count.
+    this.isMaybeSingle = false
     const options = [
       analyze ? 'analyze' : null,
       verbose ? 'verbose' : null,
