@@ -339,6 +339,43 @@ describe('Callback URL handling', () => {
     expect(session?.refresh_token).toBe('test-refresh-token')
   })
 
+  it('scrubs implicit grant tokens received in the query string', async () => {
+    window.history.pushState(
+      null,
+      '',
+      '/callback?access_token=query-token&refresh_token=query-refresh-token&expires_in=3600&expires_at=9999999999&token_type=bearer&type=implicit&provider_token=provider-token&keep=1#section'
+    )
+
+    mockFetch.mockImplementation((url: string) => {
+      if (url.includes('/user')) {
+        return Promise.resolve({
+          ok: true,
+          headers: new Headers(),
+          json: () =>
+            Promise.resolve({
+              id: 'test-user',
+              email: 'test@example.com',
+              created_at: new Date().toISOString(),
+            }),
+        })
+      }
+      return Promise.resolve({ ok: true, headers: new Headers(), json: () => Promise.resolve({}) })
+    })
+
+    const client = getClientWithSpecificStorage(mockStorage)
+    await client.initialize()
+
+    expect(window.location.search).toBe('?keep=1')
+    expect(window.location.hash).toBe('')
+    expect(window.location.href).not.toContain('query-token')
+    expect(window.location.href).not.toContain('query-refresh-token')
+
+    const {
+      data: { session },
+    } = await client.getSession()
+    expect(session?.access_token).toBe('query-token')
+  })
+
   it('should handle error in callback URL', async () => {
     // Set up URL with error parameters
     window.history.pushState(
