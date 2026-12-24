@@ -65,13 +65,216 @@ export const checkApiKeyFormat = (key: string): void => {
   )
 }
 
+function createProjectApiMatcher(supabaseUrl: string): (input: RequestInfo | URL) => boolean {
+  let projectOrigin: string | null = null
+  let projectBasePath = ''
+  try {
+    const parsed = new URL(supabaseUrl)
+    projectOrigin = parsed.origin
+    const trimmed = parsed.pathname.replace(/\/+$/, '')
+    projectBasePath = trimmed === '/' ? '' : trimmed
+  } catch {
+    projectOrigin = null
+  }
+
+  return (input: RequestInfo | URL): boolean => {
+    if (!projectOrigin) {
+      return false
+    }
+    const rawUrl =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.href
+          : typeof Request !== 'undefined' && input instanceof Request
+            ? input.url
+            : ''
+    if (!rawUrl) {
+      return false
+    }
+    try {
+      const parsed = new URL(rawUrl, projectOrigin)
+      if (parsed.origin !== projectOrigin) {
+        return false
+      }
+      if (!projectBasePath) {
+        return true
+      }
+      return (
+        parsed.pathname === projectBasePath || parsed.pathname.startsWith(`${projectBasePath}/`)
+      )
+    } catch {
+      return false
+    }
+  }
+}
+
+function isReplayableBody(body: BodyInit | null | undefined): boolean {
+  if (body === null || body === undefined || typeof body === 'string') {
+    return true
+  }
+  if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
+    return true
+  }
+  if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+    return true
+  }
+  if (typeof Blob !== 'undefined' && body instanceof Blob) {
+    return true
+  }
+  if (typeof FormData !== 'undefined' && body instanceof FormData) {
+    try {
+      for (const value of body.values()) {
+        if (typeof value === 'string') {
+          continue
+        }
+        if (typeof Blob !== 'undefined' && value instanceof Blob) {
+          continue
+        }
+        return false
+      }
+      return true
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
+function isReplayableRequestBody(input: RequestInfo | URL, init?: RequestInit): boolean {
+  if (init && 'body' in init && init.body !== undefined && init.body !== null) {
+    return isReplayableBody(init.body)
+  }
+  if (typeof Request !== 'undefined' && input instanceof Request) {
+    return input.body === null
+  }
+  return true
+}
+
+function cloneReplayableBody(body: BodyInit | null | undefined): BodyInit | null | undefined {
+  if (body === null || body === undefined || typeof body === 'string') {
+    return body
+  }
+  if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
+    return new URLSearchParams(body.toString())
+  }
+  if (body instanceof ArrayBuffer) {
+    return body.slice(0)
+  }
+  if (ArrayBuffer.isView(body)) {
+    return new Uint8Array(body.buffer, body.byteOffset, body.byteLength).slice()
+  }
+  if (typeof Blob !== 'undefined' && body instanceof Blob) {
+    return body
+  }
+  if (typeof FormData !== 'undefined' && body instanceof FormData) {
+    const copy = new FormData()
+    for (const [key, value] of body.entries()) {
+      if (typeof value === 'string') {
+        copy.append(key, value)
+      } else if (typeof File !== 'undefined' && value instanceof File) {
+        copy.append(key, value, value.name)
+      } else {
+        copy.append(key, value)
+      }
+    }
+    return copy
+  }
+  return body
+}
+
+function getJwtPrincipal(token: string | null): { sub: string; iss: string | null } | null {
+  if (!token) {
+    return null
+  }
+  const parts = token.split('.')
+  if (parts.length !== 3 || !parts[1]) {
+    return null
+  }
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
+    const json =
+      typeof atob === 'function'
+        ? new TextDecoder().decode(Uint8Array.from(atob(padded), (c) => c.charCodeAt(0)))
+        : Buffer.from(padded, 'base64').toString('utf8')
+    const payload = JSON.parse(json) as { sub?: unknown; iss?: unknown }
+    if (typeof payload?.sub !== 'string' || payload.sub.length === 0) {
+      return null
+    }
+    const iss = typeof payload.iss === 'string' && payload.iss.length > 0 ? payload.iss : null
+    return { sub: payload.sub, iss }
+  } catch {
+    return null
+  }
+}
+
+export function isSameTokenPrincipal(
+  failedToken: string | null,
+  refreshedToken: string | null,
+  anonKey?: string
+): boolean {
+  if (!failedToken || !refreshedToken || (anonKey && failedToken === anonKey)) {
+    return false
+  }
+  const failedPrincipal = getJwtPrincipal(failedToken)
+  if (failedPrincipal !== null) {
+    const refreshedPrincipal = getJwtPrincipal(refreshedToken)
+    return (
+      refreshedPrincipal !== null &&
+      refreshedPrincipal.sub === failedPrincipal.sub &&
+      refreshedPrincipal.iss === failedPrincipal.iss
+    )
+  }
+  return true
+}
+
+function createAbortError(signal: AbortSignal): Error {
+  if ('reason' in signal && signal.reason instanceof Error) {
+    return signal.reason
+  }
+  if ('reason' in signal && signal.reason !== undefined) {
+    return Object.assign(new Error(String(signal.reason)), { name: 'AbortError' })
+  }
+  return Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+}
+
+function awaitWithAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal | null): Promise<T> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    return Promise.reject(createAbortError(signal))
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(createAbortError(signal))
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+  })
+}
+
+export interface FetchWithAuthOptions {
+  omitApiKeyAsBearer?: boolean
+  retryOnUnauthorized?: boolean
+  refreshAccessToken?: (failedToken: string | null) => Promise<string | null>
+}
+
 export const fetchWithAuth = (
   supabaseKey: string,
   supabaseUrl: string,
   getAccessToken: () => Promise<string | null>,
   customFetch?: Fetch,
   tracePropagationOptions?: TracePropagationOptions,
-  options?: { omitApiKeyAsBearer?: boolean }
+  options?: FetchWithAuthOptions
 ): Fetch => {
   const fetch = resolveFetch(customFetch)
   const HeadersConstructor = resolveHeadersConstructor()
@@ -88,24 +291,46 @@ export const fetchWithAuth = (
   // session token. Disabled for Edge Functions with a new-format key (see `isNewApiKey`).
   // Static per instance, so it is computed once here rather than on every request.
   const allowKeyAsBearer = !(options?.omitApiKeyAsBearer && isNewApiKey(supabaseKey))
+  const retryOnUnauthorized = options?.retryOnUnauthorized === true
+  const refreshAccessToken = options?.refreshAccessToken
+  const isProjectApiUrl = retryOnUnauthorized ? createProjectApiMatcher(supabaseUrl) : null
 
   return async (input, init) => {
+    const requestInput =
+      typeof URL !== 'undefined' && input instanceof URL ? new URL(input.href) : input
     const realToken = await getAccessToken()
-    let headers = new HeadersConstructor(init?.headers)
+    const headers = new HeadersConstructor(init?.headers)
 
     if (!headers.has('apikey')) {
       headers.set('apikey', supabaseKey)
     }
 
-    if (!headers.has('Authorization')) {
+    const hasCallerAuthorization =
+      headers.has('Authorization') ||
+      (typeof Request !== 'undefined' &&
+        requestInput instanceof Request &&
+        requestInput.headers.has('Authorization'))
+
+    if (
+      typeof Request !== 'undefined' &&
+      requestInput instanceof Request &&
+      !headers.has('Authorization') &&
+      requestInput.headers.has('Authorization')
+    ) {
+      headers.set('Authorization', requestInput.headers.get('Authorization') as string)
+    }
+
+    let sentBearer: string | null = null
+    if (!hasCallerAuthorization) {
       const bearer = realToken ?? (allowKeyAsBearer ? supabaseKey : null)
       if (bearer) {
+        sentBearer = bearer
         headers.set('Authorization', `Bearer ${bearer}`)
       }
     }
 
     if (traceTargets) {
-      const traceHeaders = getTraceHeaders(input, traceTargets, respectSampling)
+      const traceHeaders = getTraceHeaders(requestInput, traceTargets, respectSampling)
 
       if (traceHeaders) {
         if (traceHeaders.traceparent && !headers.has('traceparent')) {
@@ -120,7 +345,51 @@ export const fetchWithAuth = (
       }
     }
 
-    return fetch(input, { ...init, headers })
+    const initSignal = init?.signal
+    const requestSignal =
+      initSignal === null
+        ? undefined
+        : initSignal !== undefined
+          ? initSignal
+          : typeof Request !== 'undefined' && requestInput instanceof Request
+            ? requestInput.signal
+            : undefined
+    const canRetry =
+      retryOnUnauthorized &&
+      Boolean(refreshAccessToken) &&
+      !hasCallerAuthorization &&
+      isProjectApiUrl?.(requestInput) &&
+      isReplayableRequestBody(requestInput, init)
+
+    const requestInit: RequestInit =
+      canRetry && init && 'body' in init && init.body !== undefined && init.body !== null
+        ? { ...init, body: cloneReplayableBody(init.body), headers }
+        : { ...init, headers }
+
+    const response = await fetch(requestInput, requestInit)
+
+    if (canRetry && refreshAccessToken && response.status === 401 && !requestSignal?.aborted) {
+      let refreshedToken: string | null
+      try {
+        refreshedToken = await awaitWithAbortSignal(refreshAccessToken(sentBearer), requestSignal)
+      } catch (error) {
+        void response.body?.cancel?.().catch(() => {})
+        throw error
+      }
+      if (
+        refreshedToken &&
+        refreshedToken !== sentBearer &&
+        isSameTokenPrincipal(sentBearer, refreshedToken, supabaseKey) &&
+        !requestSignal?.aborted
+      ) {
+        void response.body?.cancel?.().catch(() => {})
+        const retryHeaders = new HeadersConstructor(headers)
+        retryHeaders.set('Authorization', `Bearer ${refreshedToken}`)
+        return fetch(requestInput, { ...requestInit, headers: retryHeaders })
+      }
+    }
+
+    return response
   }
 }
 
