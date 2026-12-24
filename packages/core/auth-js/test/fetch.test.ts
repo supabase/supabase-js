@@ -29,7 +29,7 @@ describe('fetch', () => {
       expect(route).toHaveBeenCalledTimes(1)
     })
 
-    test('should throw AuthUnknownError if the error response does not contain valid json', async () => {
+    test('should throw AuthApiError preserving status if the 4xx error response does not contain valid json', async () => {
       const route = server
         .get('/')
         .mockImplementationOnce((ctx) => {
@@ -42,8 +42,39 @@ describe('fetch', () => {
 
       const url = server.getURL().toString()
 
-      await expect(_request(fetch, 'GET', url)).rejects.toBeInstanceOf(AuthUnknownError)
+      const error = await _request(fetch, 'GET', url).catch((e) => e)
 
+      expect(error).toBeInstanceOf(AuthApiError)
+      expect(error.status).toEqual(400)
+      expect(error.message).toEqual('Bad Request')
+      expect(error.code).toBeUndefined()
+
+      expect(route).toHaveBeenCalledTimes(1)
+    })
+
+    test('should return session and user for a successful authentication response', async () => {
+      const user = { id: 'user-id', email: 'user@example.com' }
+      const route = server.post('/token').mockImplementationOnce((ctx) => {
+        ctx.status = 200
+        ctx.body = {
+          access_token: 'access-token',
+          refresh_token: 'refresh-token',
+          expires_in: 3600,
+          token_type: 'bearer',
+          user,
+        }
+      })
+
+      const url = new URL('/token?grant_type=password', server.getURL()).toString()
+      const result = await _request(fetch, 'POST', url, {
+        body: { email: 'user@example.com', password: 'password' },
+        xform: _sessionResponse,
+      })
+
+      expect(result.error).toBeNull()
+      expect(result.data.user).toEqual(user)
+      expect(result.data.session?.access_token).toEqual('access-token')
+      expect(result.data.session?.refresh_token).toEqual('refresh-token')
       expect(route).toHaveBeenCalledTimes(1)
     })
 
@@ -346,6 +377,107 @@ describe('handleError', () => {
     expect(error).toBeInstanceOf(AuthRetryableFetchError)
     expect(error.status).toEqual(502)
     expect(error.message).toEqual('HTTP 502')
+  })
+
+  it('throws AuthApiError with status fallback for an empty 400 response', async () => {
+    const response = new Response('', {
+      status: 400,
+      headers: { 'content-length': '0' },
+    })
+
+    const error: any = await handleError(response).catch((e) => e)
+
+    expect(error).toBeInstanceOf(AuthApiError)
+    expect(error.status).toEqual(400)
+    expect(error.message).toEqual('HTTP 400')
+    expect(error.code).toBeUndefined()
+  })
+
+  it('throws AuthApiError with statusText for an empty 400 response when statusText is set', async () => {
+    const response = new Response('', {
+      status: 400,
+      statusText: 'Bad Request',
+      headers: { 'content-length': '0' },
+    })
+
+    const error: any = await handleError(response).catch((e) => e)
+
+    expect(error).toBeInstanceOf(AuthApiError)
+    expect(error.status).toEqual(400)
+    expect(error.message).toEqual('Bad Request')
+    expect(error.code).toBeUndefined()
+  })
+
+  it('throws AuthApiError preserving status for a non-JSON 400 response', async () => {
+    const response = new Response('<html><body>Bad Request</body></html>', {
+      status: 400,
+      headers: { 'content-type': 'text/html' },
+    })
+
+    const error: any = await handleError(response).catch((e) => e)
+
+    expect(error).toBeInstanceOf(AuthApiError)
+    expect(error.status).toEqual(400)
+    expect(error.message).toEqual('HTTP 400')
+    expect(error.code).toBeUndefined()
+  })
+
+  it('throws AuthApiError preserving status for an empty 401 response', async () => {
+    const response = new Response('', {
+      status: 401,
+      headers: { 'content-length': '0' },
+    })
+
+    const error: any = await handleError(response).catch((e) => e)
+
+    expect(error).toBeInstanceOf(AuthApiError)
+    expect(error.status).toEqual(401)
+    expect(error.message).toEqual('HTTP 401')
+    expect(error.code).toBeUndefined()
+  })
+
+  it.each([403, 404])(
+    'throws AuthApiError preserving status for an empty %i response',
+    async (status) => {
+      const response = new Response('', {
+        status,
+        headers: { 'content-length': '0' },
+      })
+
+      const error: any = await handleError(response).catch((e) => e)
+
+      expect(error).toBeInstanceOf(AuthApiError)
+      expect(error.status).toEqual(status)
+      expect(error.message).toEqual(`HTTP ${status}`)
+      expect(error.code).toBeUndefined()
+    }
+  )
+
+  it.each([401, 403, 404])(
+    'throws AuthApiError preserving status for a non-JSON %i response',
+    async (status) => {
+      const response = new Response('<html><body>Gateway Error</body></html>', {
+        status,
+        headers: { 'content-type': 'text/html' },
+      })
+
+      const error: any = await handleError(response).catch((e) => e)
+
+      expect(error).toBeInstanceOf(AuthApiError)
+      expect(error.status).toEqual(status)
+      expect(error.message).toEqual(`HTTP ${status}`)
+      expect(error.code).toBeUndefined()
+    }
+  )
+
+  it('throws AuthUnknownError for a non-JSON response outside 4xx and retryable network codes', async () => {
+    const response = new Response('', {
+      status: 505,
+    })
+
+    const error: any = await handleError(response).catch((e) => e)
+
+    expect(error).toBeInstanceOf(AuthUnknownError)
   })
 })
 

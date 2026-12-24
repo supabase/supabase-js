@@ -35,6 +35,7 @@ import {
   _sessionResponsePassword,
   _ssoResponse,
   _userResponse,
+  isNonJsonAuthApiError,
 } from './lib/fetch'
 import {
   appendFlowIdToRedirectTo,
@@ -4165,6 +4166,7 @@ export default class GoTrueClient {
           error &&
           !(
             (isAuthApiError(error) &&
+              !isNonJsonAuthApiError(error) &&
               (error.status === 404 || error.status === 401 || error.status === 403)) ||
             isAuthSessionMissingError(error)
           )
