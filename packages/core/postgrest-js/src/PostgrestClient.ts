@@ -61,48 +61,123 @@ function toTransportFailure(
   }
 }
 
+function createAbortError(): Error {
+  const error = new Error('The operation was aborted')
+  error.name = 'AbortError'
+  return error
+}
+
+const BODY_METHODS = new Set(['text', 'json', 'blob', 'arrayBuffer', 'formData', 'bytes'])
+
 /**
  * Bounds every call of `fetch` to `timeout` milliseconds by aborting it through
- * an `AbortController`. A signal already present on the request keeps working:
- * its abort also aborts the timed request. A missing or non-positive timeout
- * returns `fetch` unchanged.
+ * an `AbortController`. The timeout stays active until the response body has
+ * been consumed, not just until response headers arrive, so a stalled body
+ * cannot hang the request. A signal already present on the request keeps
+ * working: its abort also aborts the timed request. A missing or non-positive
+ * timeout returns `fetch` unchanged.
  */
 function withTimeout(fetch: Fetch, timeout?: number): Fetch {
   if (timeout === undefined || timeout <= 0) return fetch
 
   return (input, init) => {
     const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), timeout)
-
-    // Merge abort signals if one already exists
     const existingSignal = init?.signal
-    if (existingSignal) {
-      // If the existing signal is already aborted, use it directly
-      if (existingSignal.aborted) {
-        clearTimeout(timeoutId)
-        return fetch(input, init)
-      }
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    let cleanedUp = false
 
-      // Listen to existing signal and abort our controller too
-      const abortHandler = () => {
-        clearTimeout(timeoutId)
-        controller.abort()
-      }
-      existingSignal.addEventListener('abort', abortHandler, { once: true })
-
-      return fetch(input, {
-        ...init,
-        signal: controller.signal,
-      }).finally(() => {
-        clearTimeout(timeoutId)
-        existingSignal.removeEventListener('abort', abortHandler)
-      })
+    const onExistingAbort = () => {
+      cleanup()
+      abort(existingSignal?.reason ?? createAbortError())
     }
 
-    return fetch(input, {
-      ...init,
-      signal: controller.signal,
-    }).finally(() => clearTimeout(timeoutId))
+    const cleanup = () => {
+      if (cleanedUp) return
+      cleanedUp = true
+      if (timeoutId !== undefined) clearTimeout(timeoutId)
+      existingSignal?.removeEventListener('abort', onExistingAbort)
+    }
+
+    const abort = (reason?: unknown) => {
+      if (!controller.signal.aborted) {
+        controller.abort(reason)
+      }
+    }
+
+    if (existingSignal) {
+      if (existingSignal.aborted) {
+        cleanup()
+        abort(existingSignal.reason ?? createAbortError())
+      } else {
+        existingSignal.addEventListener('abort', onExistingAbort, { once: true })
+      }
+    }
+
+    if (!controller.signal.aborted) {
+      timeoutId = setTimeout(() => {
+        abort(createAbortError())
+        cleanup()
+      }, timeout)
+    }
+
+    const abortPromise = new Promise<never>((_, reject) => {
+      const onAbort = () => {
+        const reason = controller.signal.reason
+        reject(reason instanceof Error ? reason : createAbortError())
+      }
+      if (controller.signal.aborted) {
+        onAbort()
+      } else {
+        controller.signal.addEventListener('abort', onAbort, { once: true })
+      }
+    })
+    // A body may never be read (HEAD) or the fetch may resolve before the
+    // timer fires; avoid an unhandled rejection when the abort never happens.
+    abortPromise.catch(() => {})
+
+    const fetchPromise = Promise.resolve().then(() =>
+      fetch(input, {
+        ...init,
+        signal: controller.signal,
+      })
+    )
+
+    return Promise.race([fetchPromise, abortPromise]).then(
+      (response) => {
+        const responseBody = response as Response
+        const hasNoBody =
+          init?.method === 'HEAD' ||
+          responseBody.status === 204 ||
+          responseBody.status === 205 ||
+          responseBody.status === 304 ||
+          responseBody.body === null
+
+        if (hasNoBody) {
+          cleanup()
+          return response
+        }
+
+        return new Proxy(response, {
+          get(target, prop, receiver) {
+            if (typeof prop === 'string' && BODY_METHODS.has(prop)) {
+              const method = (target as any)[prop]
+              if (typeof method === 'function') {
+                return (...args: unknown[]) => {
+                  const bodyPromise = Promise.resolve().then(() => method.apply(target, args))
+                  return Promise.race([bodyPromise, abortPromise]).finally(cleanup)
+                }
+              }
+            }
+            const value = Reflect.get(target, prop, receiver)
+            return typeof value === 'function' ? value.bind(target) : value
+          },
+        })
+      },
+      (error) => {
+        cleanup()
+        throw error
+      }
+    )
   }
 }
 

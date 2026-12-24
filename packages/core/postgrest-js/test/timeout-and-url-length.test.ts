@@ -46,6 +46,62 @@ describe('URL length validation and timeout protection', () => {
       expect(error?.message).toContain('AbortError')
     })
 
+    test('should abort when response headers arrive but the body stalls', async () => {
+      const fetchMock = jest.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+        const stream = new ReadableStream({
+          start(controller) {
+            init?.signal?.addEventListener(
+              'abort',
+              () => controller.error(new DOMException('The operation was aborted', 'AbortError')),
+              { once: true }
+            )
+          },
+        })
+        return Promise.resolve(
+          new Response(stream, {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+      })
+
+      const postgrest = new PostgrestClient(REST_URL, {
+        timeout: 50,
+        fetch: fetchMock as unknown as typeof fetch,
+      })
+
+      const res = await Promise.race([
+        postgrest.from('users').select(),
+        new Promise<never>((_, reject) => {
+          setTimeout(() => reject(new Error('request stayed pending after timeout')), 500)
+        }),
+      ])
+
+      expect(res.error).toBeDefined()
+      expect(res.error?.message).toContain('AbortError')
+    })
+
+    test('should reject a body read that ignores the abort signal after timeout', async () => {
+      const fetchMock = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers(),
+        body: {},
+        text: () => new Promise(() => {}),
+      })
+
+      const postgrest = new PostgrestClient(REST_URL, {
+        timeout: 50,
+        fetch: fetchMock as unknown as typeof fetch,
+      })
+
+      const res = await postgrest.from('users').select()
+
+      expect(res.error).toBeDefined()
+      expect(res.error?.message).toContain('AbortError')
+    })
+
     test('should complete fast requests within timeout', async () => {
       const fastFetch: typeof fetch = () =>
         Promise.resolve(
