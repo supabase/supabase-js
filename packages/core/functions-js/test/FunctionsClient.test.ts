@@ -47,4 +47,79 @@ describe('FunctionsClient', () => {
       expect(addedFn).toBe(removedFn)
     })
   })
+
+  describe('invoke – case-insensitive header precedence', () => {
+    const responseWith = (body = 'ok') => jest.fn().mockResolvedValue(new Response(body))
+
+    test('invoke-level authorization overrides a differently-cased client header', async () => {
+      const mockFetch = responseWith()
+      const client = new FunctionsClient('http://localhost', {
+        headers: { Authorization: 'Bearer client-token' },
+        customFetch: mockFetch,
+      })
+
+      await client.invoke('test-fn', {
+        headers: { authorization: 'Bearer invoke-token' },
+      })
+
+      const headers = mockFetch.mock.calls[0][1].headers as Record<string, string>
+      const authHeaders = Object.entries(headers).filter(
+        ([key]) => key.toLowerCase() === 'authorization'
+      )
+      expect(authHeaders).toEqual([['authorization', 'Bearer invoke-token']])
+    })
+
+    test('client content-type is not duplicated or overridden by the default JSON type', async () => {
+      const mockFetch = responseWith()
+      const client = new FunctionsClient('http://localhost', {
+        headers: { 'content-type': 'application/vnd.api+json' },
+        customFetch: mockFetch,
+      })
+
+      await client.invoke('test-fn', { body: { a: 1 } })
+
+      const headers = mockFetch.mock.calls[0][1].headers as Record<string, string>
+      const contentTypeHeaders = Object.entries(headers).filter(
+        ([key]) => key.toLowerCase() === 'content-type'
+      )
+      expect(contentTypeHeaders).toEqual([['content-type', 'application/vnd.api+json']])
+      expect(mockFetch.mock.calls[0][1].body).toBe('{"a":1}')
+    })
+
+    test('invoke-level content-type overrides a differently-cased client header', async () => {
+      const mockFetch = responseWith()
+      const client = new FunctionsClient('http://localhost', {
+        headers: { 'Content-Type': 'text/plain' },
+        customFetch: mockFetch,
+      })
+
+      await client.invoke('test-fn', {
+        body: { a: 1 },
+        headers: { 'content-type': 'application/json' },
+      })
+
+      const headers = mockFetch.mock.calls[0][1].headers as Record<string, string>
+      const contentTypeHeaders = Object.entries(headers).filter(
+        ([key]) => key.toLowerCase() === 'content-type'
+      )
+      expect(contentTypeHeaders).toEqual([['content-type', 'application/json']])
+    })
+
+    test('setAuth replaces an existing lowercase authorization header', async () => {
+      const mockFetch = responseWith()
+      const client = new FunctionsClient('http://localhost', {
+        headers: { authorization: 'Bearer old-token' },
+        customFetch: mockFetch,
+      })
+
+      client.setAuth('new-token')
+      await client.invoke('test-fn')
+
+      const headers = mockFetch.mock.calls[0][1].headers as Record<string, string>
+      const authHeaders = Object.entries(headers).filter(
+        ([key]) => key.toLowerCase() === 'authorization'
+      )
+      expect(authHeaders).toEqual([['Authorization', 'Bearer new-token']])
+    })
+  })
 })
