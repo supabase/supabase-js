@@ -1,7 +1,7 @@
 import { StorageApiError, StorageError } from '../lib/common/errors'
 import { get, post, put, remove, Fetch } from '../lib/common/fetch'
 import { setHeader } from '../lib/common/headers'
-import { encodeStoragePath, recursiveToCamel } from '../lib/common/helpers'
+import { encodeStorageBucketId, encodeStoragePath, recursiveToCamel } from '../lib/common/helpers'
 import BaseApiClient from '../lib/common/BaseApiClient'
 import {
   FileObject,
@@ -804,7 +804,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     return this.handleOperation(async () => {
       const data = await post(
         this.fetch,
-        `${this.url}/object/sign/${this.bucketId}`,
+        `${this.url}/object/sign/${encodeStorageBucketId(String(this.bucketId))}`,
         { expiresIn, paths },
         { headers: this.headers }
       )
@@ -1167,7 +1167,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     return this.handleOperation(async () => {
       return await remove(
         this.fetch,
-        `${this.url}/object/${this.bucketId}`,
+        `${this.url}/object/${encodeStorageBucketId(String(this.bucketId))}`,
         { prefixes: paths },
         { headers: this.headers }
       )
@@ -1414,7 +1414,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       const body = { ...DEFAULT_SEARCH_OPTIONS, ...options, sortBy, prefix: path || '' }
       return await post(
         this.fetch,
-        `${this.url}/object/list/${this.bucketId}`,
+        `${this.url}/object/list/${encodeStorageBucketId(String(this.bucketId))}`,
         body,
         { headers: this.headers },
         parameters
@@ -1486,7 +1486,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       const body = { ...options }
       return await post(
         this.fetch,
-        `${this.url}/object/list-v2/${this.bucketId}`,
+        `${this.url}/object/list-v2/${encodeStorageBucketId(String(this.bucketId))}`,
         body,
         { headers: this.headers },
         parameters
