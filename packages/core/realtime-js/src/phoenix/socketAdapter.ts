@@ -45,11 +45,19 @@ export default class SocketAdapter {
       const connToClose = internalSocket.conn
       return originalTeardown(
         () => {
-          if (connToClose && !internalSocket.conn && !internalSocket.closeWasClean) {
-            internalSocket.clearHeartbeats()
-            internalSocket.triggerChanError(new Error('Connection closed before close event'))
+          const shouldNotifyError = Boolean(
+            connToClose && !internalSocket.conn && !internalSocket.closeWasClean
+          )
+          try {
+            if (shouldNotifyError) {
+              internalSocket.clearHeartbeats()
+              internalSocket.triggerChanError(new Error('Connection closed before close event'))
+            }
+          } finally {
+            if (!(shouldNotifyError && internalSocket.closeWasClean)) {
+              callback?.()
+            }
           }
-          callback?.()
         },
         code,
         reason

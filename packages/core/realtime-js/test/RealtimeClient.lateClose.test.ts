@@ -145,4 +145,71 @@ describe('RealtimeClient late close after visibilitychange (#3117)', () => {
     expect(statuses).toEqual(['SUBSCRIBED'])
     expect(statuses).not.toContain('CHANNEL_ERROR')
   })
+
+  test('runs teardown callback even when a CHANNEL_ERROR handler throws', async () => {
+    FakeSocket.made = []
+    const client = new RealtimeClient('wss://example.supabase.co/realtime/v1', {
+      params: { apikey: 'test-key' },
+      transport: FakeSocket as unknown as typeof WebSocket,
+      rejoinAfterMs: () => 20,
+    })
+
+    const channel = client.channel('room')
+    let shouldThrow = true
+    channel.subscribe((status) => {
+      if (status === 'CHANNEL_ERROR' && shouldThrow) {
+        shouldThrow = false
+        throw new Error('handler boom')
+      }
+    })
+
+    await vi.waitFor(() => expect(FakeSocket.made.length).toBe(1))
+    const first = FakeSocket.made[0]
+    first.open()
+    await vi.waitFor(() => expect(channel.state).toBe('joined'))
+
+    first.readyState = 3
+    const socket = client.socketAdapter.getSocket() as unknown as {
+      teardown: (cb?: () => void) => void
+      connect: () => void
+    }
+    const reconnectCallback = vi.fn(() => socket.connect())
+    expect(() => socket.teardown(reconnectCallback)).toThrow('handler boom')
+    expect(reconnectCallback).toHaveBeenCalledTimes(1)
+    expect(FakeSocket.made.length).toBe(2)
+
+    await client.disconnect()
+  })
+
+  test('skips pending reconnect callback when CHANNEL_ERROR handler disconnects manually', async () => {
+    FakeSocket.made = []
+    const client = new RealtimeClient('wss://example.supabase.co/realtime/v1', {
+      params: { apikey: 'test-key' },
+      transport: FakeSocket as unknown as typeof WebSocket,
+      rejoinAfterMs: () => 20,
+    })
+
+    const channel = client.channel('room')
+    channel.subscribe((status) => {
+      if (status === 'CHANNEL_ERROR') {
+        void client.disconnect()
+      }
+    })
+
+    await vi.waitFor(() => expect(FakeSocket.made.length).toBe(1))
+    const first = FakeSocket.made[0]
+    first.open()
+    await vi.waitFor(() => expect(channel.state).toBe('joined'))
+
+    first.readyState = 3
+    const socket = client.socketAdapter.getSocket() as unknown as {
+      teardown: (cb?: () => void) => void
+      connect: () => void
+    }
+    const reconnectCallback = vi.fn(() => socket.connect())
+    socket.teardown(reconnectCallback)
+
+    expect(reconnectCallback).not.toHaveBeenCalled()
+    expect(FakeSocket.made.length).toBe(1)
+  })
 })
