@@ -3971,9 +3971,23 @@ export default class GoTrueClient {
         user: data.user,
       }
 
-      // Remove tokens from URL
-      window.location.hash = ''
-      this._debug('#_getSessionFromURL()', 'clearing window.location.hash')
+      // Remove tokens from URL (they may arrive in the query string or hash)
+      const url = new URL(window.location.href)
+      for (const param of [
+        'access_token',
+        'refresh_token',
+        'expires_in',
+        'expires_at',
+        'token_type',
+        'provider_token',
+        'provider_refresh_token',
+        'type',
+      ]) {
+        url.searchParams.delete(param)
+      }
+      url.hash = ''
+      window.history.replaceState(window.history.state, '', url.toString())
+      this._debug('#_getSessionFromURL()', 'cleared auth parameters from URL')
 
       return this._returnResult({ data: { session, redirectType: params.type }, error: null })
     } catch (error) {
