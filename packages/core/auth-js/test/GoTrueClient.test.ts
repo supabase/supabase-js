@@ -5179,5 +5179,52 @@ describe('Refresh-token lifecycle (proactive/reactive, cooldown)', () => {
 
       errorSpy.mockRestore()
     })
+
+    test('concurrent refreshSession calls with different refresh tokens refresh both tokens', async () => {
+      const storage = memoryLocalStorageAdapter()
+      const client = buildClient(storage)
+      await client.initialize()
+      await plantSession(storage, {
+        secondsUntilExpiry: 3600,
+        refreshToken: 'refresh-token-initial',
+      })
+
+      const requestedTokens: string[] = []
+      let releaseFirst: (() => void) | undefined
+      // @ts-expect-error access protected for test
+      client._refreshAccessToken = jest.fn(async (token: string) => {
+        requestedTokens.push(token)
+        if (token === 'refresh-token-A') {
+          await new Promise<void>((resolve) => {
+            releaseFirst = resolve
+          })
+        }
+        const session: Session = {
+          access_token: `access-token-${token}`,
+          refresh_token: `${token}-rotated`,
+          token_type: 'bearer',
+          expires_in: 3600,
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          user: { id: 'user-1', email: 'u@example.com' } as any,
+        }
+        return { data: { session, user: session.user }, error: null }
+      })
+
+      const resultA = client.refreshSession({ refresh_token: 'refresh-token-A' })
+      for (let i = 0; i < 50 && requestedTokens.length === 0; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 1))
+      }
+      expect(requestedTokens).toEqual(['refresh-token-A'])
+
+      const resultB = client.refreshSession({ refresh_token: 'refresh-token-B' })
+      releaseFirst?.()
+
+      const [resA, resB] = await Promise.all([resultA, resultB])
+      expect(requestedTokens).toEqual(['refresh-token-A', 'refresh-token-B'])
+      expect(resA.error).toBeNull()
+      expect(resA.data.session?.access_token).toBe('access-token-refresh-token-A')
+      expect(resB.error).toBeNull()
+      expect(resB.data.session?.access_token).toBe('access-token-refresh-token-B')
+    })
   })
 })

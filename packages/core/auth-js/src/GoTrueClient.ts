@@ -304,6 +304,13 @@ export default class GoTrueClient {
   protected visibilityChangedCallback: (() => Promise<any>) | null = null
   protected refreshingDeferred: Deferred<CallRefreshTokenResult> | null = null
   /**
+   * The refresh token of the in-flight refresh tracked by
+   * {@link refreshingDeferred}. Callers with the same token share its result;
+   * callers with a different token wait for it to finish and then start their
+   * own refresh instead of receiving the other session's tokens.
+   */
+  protected refreshingRefreshToken: string | null = null
+  /**
    * Cache of the most recent refresh failure, keyed by the refresh token
    * that failed. Serial callers passing the *same* token within
    * `REFRESH_FAILURE_COOLDOWN_MS` (including subsequent auto-refresh ticks)
@@ -5052,9 +5059,18 @@ export default class GoTrueClient {
       throw new AuthSessionMissingError()
     }
 
-    // refreshing is already in progress
-    if (this.refreshingDeferred) {
-      return this.refreshingDeferred.promise
+    // Deduplicate concurrent callers refreshing the same token. Callers with
+    // a different refresh token must not reuse this promise: wait for the
+    // in-flight refresh to finish and then attempt their own token.
+    while (this.refreshingDeferred) {
+      if (this.refreshingRefreshToken === refreshToken) {
+        return this.refreshingDeferred.promise
+      }
+      const inFlight = this.refreshingDeferred
+      await Promise.resolve(inFlight.promise).catch(() => {})
+      // Yield once so the in-flight call can clear the field in its finally
+      // block before this waiter re-checks it.
+      await Promise.resolve()
     }
 
     // Serial failure cooldown: callers passing the *same* refresh token
@@ -5084,16 +5100,18 @@ export default class GoTrueClient {
 
     this._debug(debugName, 'begin')
 
-    try {
-      this.refreshingDeferred = new Deferred<CallRefreshTokenResult>()
+    const deferred = new Deferred<CallRefreshTokenResult>()
+    this.refreshingDeferred = deferred
+    this.refreshingRefreshToken = refreshToken
 
+    try {
       // Only callers that arrive while this refresh is in flight await the
       // deferred; the original caller is served by the `throw` in the catch
       // below. Pre-attach a no-op rejection handler so a failing refresh with
       // no concurrent callers cannot surface as an unhandled rejection —
       // concurrent callers attach their own handlers via `.promise` and still
       // observe the rejection.
-      this.refreshingDeferred.promise.then(undefined, () => {})
+      deferred.promise.then(undefined, () => {})
 
       // Snapshot storage before the fetch. The commit guard discards the
       // rotated tokens only when a non-null pre-fetch snapshot changed under
@@ -5131,7 +5149,7 @@ export default class GoTrueClient {
           data: null,
           error: new AuthRefreshDiscardedError(),
         }
-        this.refreshingDeferred.resolve(discarded)
+        deferred.resolve(discarded)
         return discarded
       }
 
@@ -5160,7 +5178,7 @@ export default class GoTrueClient {
           data: null,
           error: new AuthRefreshDiscardedError(),
         }
-        this.refreshingDeferred.resolve(discarded)
+        deferred.resolve(discarded)
         return discarded
       }
 
@@ -5172,7 +5190,7 @@ export default class GoTrueClient {
       // (including the auto-refresh ticker) attempts a real refresh again.
       this.lastRefreshFailure = null
 
-      this.refreshingDeferred.resolve(result)
+      deferred.resolve(result)
 
       return result
     } catch (error) {
@@ -5218,15 +5236,18 @@ export default class GoTrueClient {
           expiresAt: Date.now() + REFRESH_FAILURE_COOLDOWN_MS,
         }
 
-        this.refreshingDeferred?.resolve(result)
+        deferred.resolve(result)
 
         return result
       }
 
-      this.refreshingDeferred?.reject(error)
+      deferred.reject(error)
       throw error
     } finally {
-      this.refreshingDeferred = null
+      if (this.refreshingDeferred === deferred) {
+        this.refreshingDeferred = null
+        this.refreshingRefreshToken = null
+      }
       this._debug(debugName, 'end')
     }
   }
