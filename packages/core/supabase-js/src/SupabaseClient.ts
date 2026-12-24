@@ -434,7 +434,12 @@ export default class SupabaseClient<
             return realtimeHttpFetch(input, init)
           }
           const headers = new Headers(init.headers)
-          headers.delete('Authorization')
+          const cachedToken = (
+            this.realtime as unknown as { accessTokenValue?: string | null } | undefined
+          )?.accessTokenValue
+          if (cachedToken && headers.get('Authorization') === `Bearer ${cachedToken}`) {
+            headers.delete('Authorization')
+          }
           return realtimeHttpFetch(input, { ...init, headers })
         }
       : realtimeHttpFetch

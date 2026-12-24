@@ -805,6 +805,33 @@ describe('Shared connectivity signal', () => {
     }
   })
 
+  it('preserves explicit per-call Authorization header passed directly to realtime.fetch', async () => {
+    const fetchMock = jest.fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>(
+      async () => new Response(null, { status: 200 })
+    )
+    const client = createClient('https://example.supabase.co', 'anon-key', {
+      auth: { autoRefreshToken: false, persistSession: false },
+      accessToken: async () => 'client-level-token',
+      global: { fetch: fetchMock },
+      connectivity: {
+        getSnapshot: () => 'online',
+        subscribe: () => () => {},
+      },
+    })
+
+    try {
+      await new Promise((r) => setTimeout(r, 0))
+      await client.realtime.fetch('https://example.supabase.co/realtime/v1/api/broadcast', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer explicit-caller-token' },
+      })
+      const sentHeaders = new Headers(fetchMock.mock.calls[0][1]?.headers)
+      expect(sentHeaders.get('Authorization')).toBe('Bearer explicit-caller-token')
+    } finally {
+      await client.realtime.disconnect()
+    }
+  })
+
   it('reads current session token after offline wait on Realtime httpSend', async () => {
     let externalStatus: 'online' | 'offline' = 'online'
     const listeners = new Set<() => void>()
