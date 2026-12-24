@@ -393,6 +393,14 @@ export default class RealtimeClient {
         this.socketAdapter.getSocket().remove(channel.channelAdapter.getChannel())
         channel.teardown()
       } else {
+        // setAuth may have run while the channel was out of the list, so catch its join
+        // payload up with the current token.
+        if (this.accessTokenValue) {
+          channel.updateJoinPayload({
+            access_token: this.accessTokenValue,
+            version: DEFAULT_VERSION,
+          })
+        }
         this.channels.push(channel)
       }
     }

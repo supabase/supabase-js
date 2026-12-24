@@ -200,6 +200,22 @@ describe('channel', () => {
     expect(testSetup.client.getChannels()).toEqual([channel2])
   })
 
+  test('refreshes the join payload of a channel restored after a failed leave', async () => {
+    const channel = testSetup.client.channel('topic').subscribe()
+    await waitForChannelSubscribed(channel)
+    channel.channelAdapter.getChannel().onMessage = () => ({ status: 'error' })
+
+    const removal = testSetup.client.removeChannel(channel)
+    // setAuth runs while the channel is out of the list
+    await testSetup.client.setAuth('rotated-token')
+
+    expect(await removal).toBe('error')
+    expect(testSetup.client.getChannels()).toEqual([channel])
+    expect(channel.channelAdapter.getChannel().joinPush.payload().access_token).toBe(
+      'rotated-token'
+    )
+  })
+
   test.each([
     { private: undefined },
     { broadcast: undefined },
