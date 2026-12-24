@@ -805,7 +805,14 @@ export default class SupabaseClient<
 
   private _listenForAuthEvents() {
     const data = this.auth.onAuthStateChange((event, session) => {
-      this._handleTokenChanged(event, 'CLIENT', session?.access_token, session?.user?.id)
+      let userId: string | undefined
+      try {
+        userId = session?.user?.id
+      } catch {
+        // userStorage sessions can carry userNotAvailableProxy which throws on property access.
+        userId = undefined
+      }
+      this._handleTokenChanged(event, 'CLIENT', session?.access_token, userId)
     })
     return data
   }
