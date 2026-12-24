@@ -89,6 +89,10 @@ export async function handleError(error: unknown) {
       // statusText can be empty — HTTP/2 has no reason phrase
       throw new AuthRetryableFetchError(error.statusText || `HTTP ${error.status}`, error.status)
     }
+    if (error.status >= 400 && error.status < 500) {
+      // statusText can be empty — HTTP/2 has no reason phrase
+      throw new AuthApiError(error.statusText || `HTTP ${error.status}`, error.status, undefined)
+    }
     throw new AuthUnknownError(_getErrorMessage(e), e)
   }
 
