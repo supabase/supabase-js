@@ -9,6 +9,33 @@ import {
   FunctionsResponse,
 } from './types'
 
+function setHeaderCaseInsensitive(
+  headers: Record<string, string>,
+  name: string,
+  value: string
+): void {
+  const nameLower = name.toLowerCase()
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() === nameLower) {
+      delete headers[key]
+    }
+  }
+  headers[name] = value
+}
+
+function mergeHeaders(
+  ...sources: Array<Record<string, string> | undefined>
+): Record<string, string> {
+  const result: Record<string, string> = {}
+  for (const source of sources) {
+    if (!source) continue
+    for (const [key, value] of Object.entries(source)) {
+      setHeaderCaseInsensitive(result, key, value)
+    }
+  }
+  return result
+}
+
 /**
  * Client for invoking Supabase Edge Functions.
  */
@@ -71,7 +98,7 @@ export class FunctionsClient {
    * ```
    */
   setAuth(token: string) {
-    this.headers.Authorization = `Bearer ${token}`
+    setHeaderCaseInsensitive(this.headers, 'Authorization', `Bearer ${token}`)
   }
 
   /**
@@ -287,7 +314,7 @@ export class FunctionsClient {
         // 1. invoke-level headers
         // 2. client-level headers
         // 3. default Content-Type header
-        headers: { ..._headers, ...this.headers, ...headers },
+        headers: mergeHeaders(_headers, this.headers, headers),
         body,
         signal: effectiveSignal,
       }).catch((fetchError) => {
