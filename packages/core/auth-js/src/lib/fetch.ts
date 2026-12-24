@@ -17,6 +17,7 @@ import {
   AuthWeakPasswordError,
   AuthUnknownError,
   AuthSessionMissingError,
+  isAuthApiError,
 } from './errors'
 
 export type Fetch = typeof fetch
@@ -76,6 +77,14 @@ const NETWORK_ERROR_CODES = [
   500, 501, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530,
 ]
 
+// Tracks AuthApiError instances synthesized when a 4xx response had an empty
+// or non-JSON body (e.g. a gateway/proxy error rather than an Auth JSON error).
+const nonJsonAuthApiErrors = new WeakSet<AuthApiError>()
+
+export function isNonJsonAuthApiError(error: unknown): boolean {
+  return isAuthApiError(error) && nonJsonAuthApiErrors.has(error)
+}
+
 export async function handleError(error: unknown) {
   if (!looksLikeFetchResponse(error)) {
     throw new AuthRetryableFetchError(_getErrorMessage(error), 0)
@@ -91,7 +100,13 @@ export async function handleError(error: unknown) {
     }
     if (error.status >= 400 && error.status < 500) {
       // statusText can be empty — HTTP/2 has no reason phrase
-      throw new AuthApiError(error.statusText || `HTTP ${error.status}`, error.status, undefined)
+      const apiError = new AuthApiError(
+        error.statusText || `HTTP ${error.status}`,
+        error.status,
+        undefined
+      )
+      nonJsonAuthApiErrors.add(apiError)
+      throw apiError
     }
     throw new AuthUnknownError(_getErrorMessage(e), e)
   }

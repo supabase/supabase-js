@@ -436,6 +436,40 @@ describe('handleError', () => {
     expect(error.code).toBeUndefined()
   })
 
+  it.each([403, 404])(
+    'throws AuthApiError preserving status for an empty %i response',
+    async (status) => {
+      const response = new Response('', {
+        status,
+        headers: { 'content-length': '0' },
+      })
+
+      const error: any = await handleError(response).catch((e) => e)
+
+      expect(error).toBeInstanceOf(AuthApiError)
+      expect(error.status).toEqual(status)
+      expect(error.message).toEqual(`HTTP ${status}`)
+      expect(error.code).toBeUndefined()
+    }
+  )
+
+  it.each([401, 403, 404])(
+    'throws AuthApiError preserving status for a non-JSON %i response',
+    async (status) => {
+      const response = new Response('<html><body>Gateway Error</body></html>', {
+        status,
+        headers: { 'content-type': 'text/html' },
+      })
+
+      const error: any = await handleError(response).catch((e) => e)
+
+      expect(error).toBeInstanceOf(AuthApiError)
+      expect(error.status).toEqual(status)
+      expect(error.message).toEqual(`HTTP ${status}`)
+      expect(error.code).toBeUndefined()
+    }
+  )
+
   it('throws AuthUnknownError for a non-JSON response outside 4xx and retryable network codes', async () => {
     const response = new Response('', {
       status: 505,
