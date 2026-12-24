@@ -85,10 +85,10 @@ pnpm nx test:coverage supabase-js
 Use the single Supabase instance workflow:
 
 ```bash
-# 1. Setup once (exports keys automatically)
+# 1. Setup once
 pnpm nx test:supabase:setup supabase-js
 
-# 2. Run integration tests (keys already exported)
+# 2. Run integration tests
 pnpm nx test:integration supabase-js
 
 # 3. Run browser tests
@@ -153,7 +153,7 @@ pnpm nx test:supabase:stop supabase-js
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | "Port 54322 already allocated"               | Run `pnpm nx test:supabase:stop supabase-js` or `pnpm exec supabase stop`                                        |
 | "503 Service Unavailable" for Edge Functions | Run `pnpm nx test:supabase:setup supabase-js` (serves functions automatically)                                   |
-| Integration tests fail with auth errors      | Run `pnpm nx test:supabase:setup supabase-js` (exports keys automatically)                                       |
+| Integration tests fail with auth errors      | Run `pnpm nx test:supabase:setup supabase-js` to restart Supabase with the default local keys                    |
 | "jq: command not found"                      | Install jq: `brew install jq` (macOS) or `apt-get install jq` (Linux)                                            |
 | "'psql' is required but was not found"       | Install psql: `brew install libpq` (macOS, then add it to `PATH`) or `apt-get install postgresql-client` (Linux) |
 | Functions log filling up disk                | Logs are in `/tmp/supabase-functions.log`, cleanup removes them                                                  |
