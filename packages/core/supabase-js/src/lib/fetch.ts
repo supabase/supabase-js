@@ -195,7 +195,9 @@ function getJwtPrincipal(token: string | null): { sub: string; iss: string | nul
     const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
     const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
     const json =
-      typeof atob === 'function' ? atob(padded) : Buffer.from(padded, 'base64').toString('utf8')
+      typeof atob === 'function'
+        ? new TextDecoder().decode(Uint8Array.from(atob(padded), (c) => c.charCodeAt(0)))
+        : Buffer.from(padded, 'base64').toString('utf8')
     const payload = JSON.parse(json) as { sub?: unknown; iss?: unknown }
     if (typeof payload?.sub !== 'string' || payload.sub.length === 0) {
       return null

@@ -1,5 +1,5 @@
 import { createClient } from '../../src/index'
-import { fetchWithAuth } from '../../src/lib/fetch'
+import { fetchWithAuth, isSameTokenPrincipal } from '../../src/lib/fetch'
 
 const URL = 'https://example.supabase.co'
 const KEY = 'test-anon-key'
@@ -892,5 +892,20 @@ describe('global.retryOnUnauthorized', () => {
     const heldRes = await heldPromise
     expect(triggerRes.status).toBe(200)
     expect(heldRes.status).toBe(200)
+  })
+
+  test('isSameTokenPrincipal decodes UTF-8 non-ASCII JWT claims before comparing', () => {
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
+    const rawUtf8Payload = Buffer.from(
+      '{"sub":"café","iss":"https://auth.example"}',
+      'utf8'
+    ).toString('base64url')
+    const escapedPayload = Buffer.from(
+      '{"sub":"caf\\u00e9","iss":"https://auth.example"}',
+      'utf8'
+    ).toString('base64url')
+    expect(
+      isSameTokenPrincipal(`${header}.${rawUtf8Payload}.sig`, `${header}.${escapedPayload}.sig`)
+    ).toBe(true)
   })
 })
