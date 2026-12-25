@@ -328,7 +328,8 @@ export default class RealtimeClient {
       if (!Number.isFinite(options.rejoinIntervalMs) || options.rejoinIntervalMs <= 0) {
         this._rejoinIntervalMs = 0
       } else {
-        this._rejoinIntervalMs = options.rejoinIntervalMs
+        // Clamp to Node.js 32-bit signed setTimeout max to avoid overflowing to 1ms.
+        this._rejoinIntervalMs = Math.min(options.rejoinIntervalMs, 2_147_483_647)
       }
     }
 
@@ -766,7 +767,7 @@ export default class RealtimeClient {
       }
     })
     this.socketAdapter.onClose(() => {
-      this._clearRejoinQueue()
+      this._pauseRejoinTimer()
       if (this.worker && this.workerRef) {
         this._terminateWorker()
       }
@@ -811,6 +812,17 @@ export default class RealtimeClient {
   }
 
   /** @internal */
+  private _pauseRejoinTimer(): void {
+    if (this._rejoinPacingTimer !== undefined) {
+      clearTimeout(this._rejoinPacingTimer)
+      this._rejoinPacingTimer = undefined
+    }
+    this._rejoinQueue = this._rejoinQueue.filter(
+      (channel) => channel.state === CHANNEL_STATES.errored
+    )
+  }
+
+  /** @internal */
   private _clearRejoinQueue(): void {
     if (this._rejoinPacingTimer !== undefined) {
       clearTimeout(this._rejoinPacingTimer)
@@ -823,14 +835,14 @@ export default class RealtimeClient {
   private _processNextRejoinBatch(): void {
     this._rejoinPacingTimer = undefined
     if (!this.socketAdapter.isConnected()) {
-      this._rejoinQueue = []
+      this._pauseRejoinTimer()
       return
     }
 
     let sent = 0
     while (sent < this._rejoinBatchSize && this._rejoinQueue.length > 0) {
       const nextChannel = this._rejoinQueue.shift()!
-      if (!this.channels.includes(nextChannel) || nextChannel.state !== CHANNEL_STATES.errored) {
+      if (nextChannel.state !== CHANNEL_STATES.errored) {
         continue
       }
       try {
@@ -841,9 +853,9 @@ export default class RealtimeClient {
       sent += 1
     }
 
-    // Prune any trailing stale channels before deciding whether another timer is needed.
+    // Prune any trailing non-errored channels before deciding whether another timer is needed.
     this._rejoinQueue = this._rejoinQueue.filter(
-      (channel) => this.channels.includes(channel) && channel.state === CHANNEL_STATES.errored
+      (channel) => channel.state === CHANNEL_STATES.errored
     )
 
     if (this._rejoinQueue.length > 0) {
