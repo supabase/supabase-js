@@ -55,6 +55,16 @@ function filterKey(column: string): string {
   return column
 }
 
+/**
+ * The text of a filter operand. A `Date` is sent as ISO 8601, the same as in an
+ * insert or update body, because Postgres rejects `Date.prototype.toString()`.
+ * An invalid `Date` has no ISO form, so it keeps its string form and the
+ * service answers with an error.
+ */
+function filterValue(value: unknown): string {
+  return value instanceof Date && !Number.isNaN(value.getTime()) ? value.toISOString() : `${value}`
+}
+
 // Match relationship filters with `table.column` syntax and resolve underlying
 // column value. If not matched, fallback to generic type.
 // TODO: Validate the relationship itself ala select-query-parser. Currently we
@@ -213,7 +223,7 @@ export default class PostgrestFilterBuilder<
         ? NonNullable<ResolvedFilterValue>
         : never
   ): this {
-    this.appendFilter(column as string, `eq.${value}`)
+    this.appendFilter(column as string, `eq.${filterValue(value)}`)
     return this
   }
 
@@ -282,7 +292,7 @@ export default class PostgrestFilterBuilder<
         ? Resolved
         : never
   ): this {
-    this.appendFilter(column as string, `neq.${value}`)
+    this.appendFilter(column as string, `neq.${filterValue(value)}`)
     return this
   }
 
@@ -338,7 +348,7 @@ export default class PostgrestFilterBuilder<
   gt<ColumnName extends string & keyof Row>(column: ColumnName, value: Row[ColumnName]): this
   gt(column: string, value: unknown): this
   gt(column: string, value: unknown): this {
-    this.appendFilter(column, `gt.${value}`)
+    this.appendFilter(column, `gt.${filterValue(value)}`)
     return this
   }
 
@@ -393,7 +403,7 @@ export default class PostgrestFilterBuilder<
   gte<ColumnName extends string & keyof Row>(column: ColumnName, value: Row[ColumnName]): this
   gte(column: string, value: unknown): this
   gte(column: string, value: unknown): this {
-    this.appendFilter(column, `gte.${value}`)
+    this.appendFilter(column, `gte.${filterValue(value)}`)
     return this
   }
 
@@ -444,7 +454,7 @@ export default class PostgrestFilterBuilder<
   lt<ColumnName extends string & keyof Row>(column: ColumnName, value: Row[ColumnName]): this
   lt(column: string, value: unknown): this
   lt(column: string, value: unknown): this {
-    this.appendFilter(column, `lt.${value}`)
+    this.appendFilter(column, `lt.${filterValue(value)}`)
     return this
   }
 
@@ -499,7 +509,7 @@ export default class PostgrestFilterBuilder<
   lte<ColumnName extends string & keyof Row>(column: ColumnName, value: Row[ColumnName]): this
   lte(column: string, value: unknown): this
   lte(column: string, value: unknown): this {
-    this.appendFilter(column, `lte.${value}`)
+    this.appendFilter(column, `lte.${filterValue(value)}`)
     return this
   }
 
@@ -791,7 +801,7 @@ export default class PostgrestFilterBuilder<
         ? ResolvedFilterValue
         : never
   ): this {
-    this.appendFilter(column, `isdistinct.${value}`)
+    this.appendFilter(column, `isdistinct.${filterValue(value)}`)
     return this
   }
 
@@ -861,7 +871,7 @@ export default class PostgrestFilterBuilder<
         // handle postgrest reserved characters
         // https://postgrest.org/en/v7.0.0/api.html#reserved-characters
         if (typeof s === 'string' && PostgrestReservedCharsRegexp.test(s)) return `"${s}"`
-        else return `${s}`
+        else return filterValue(s)
       })
       .join(',')
     this.appendFilter(column, `in.(${cleanedValues})`)
@@ -889,7 +899,7 @@ export default class PostgrestFilterBuilder<
         // handle postgrest reserved characters
         // https://postgrest.org/en/v7.0.0/api.html#reserved-characters
         if (typeof s === 'string' && PostgrestReservedCharsRegexp.test(s)) return `"${s}"`
-        else return `${s}`
+        else return filterValue(s)
       })
       .join(',')
     this.appendFilter(column, `not.in.(${cleanedValues})`)
@@ -1802,7 +1812,7 @@ export default class PostgrestFilterBuilder<
       // show up as `?column=eq.undefined`
       .filter(([_, value]) => value !== undefined)
       .forEach(([column, value]) => {
-        this.appendFilter(column, `eq.${value}`)
+        this.appendFilter(column, `eq.${filterValue(value)}`)
       })
     return this
   }
@@ -1918,7 +1928,7 @@ export default class PostgrestFilterBuilder<
     ThrowOnError
   > &
     this {
-    this.appendFilter(column, `not.${operator}.${value}`)
+    this.appendFilter(column, `not.${operator}.${filterValue(value)}`)
     return this as any
   }
 
@@ -2205,7 +2215,7 @@ export default class PostgrestFilterBuilder<
   ): this
   filter(column: string, operator: string, value: unknown): this
   filter(column: string, operator: string, value: unknown): this {
-    this.appendFilter(column, `${operator}.${value}`)
+    this.appendFilter(column, `${operator}.${filterValue(value)}`)
     return this
   }
 
