@@ -27,7 +27,7 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
     // if legacy uri is used, replace with new storage host (disables request buffering to allow > 50GB uploads)
     // "project-ref.supabase.co" becomes "project-ref.storage.supabase.co"
     if (opts?.useNewHostname) {
-      const isSupabaseHost = /supabase\.(co|in|red)$/.test(baseUrl.hostname)
+      const isSupabaseHost = /(^|\.)supabase\.(co|in|red)$/.test(baseUrl.hostname)
       if (isSupabaseHost && !baseUrl.hostname.includes('storage.supabase.')) {
         baseUrl.hostname = baseUrl.hostname.replace('supabase.', 'storage.supabase.')
       }
