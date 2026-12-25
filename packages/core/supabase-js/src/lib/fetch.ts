@@ -90,7 +90,6 @@ export const fetchWithAuth = (
   const allowKeyAsBearer = !(options?.omitApiKeyAsBearer && isNewApiKey(supabaseKey))
 
   return async (input, init) => {
-    const realToken = await getAccessToken()
     let headers = new HeadersConstructor(init?.headers)
 
     if (!headers.has('apikey')) {
@@ -98,6 +97,7 @@ export const fetchWithAuth = (
     }
 
     if (!headers.has('Authorization')) {
+      const realToken = await getAccessToken()
       const bearer = realToken ?? (allowKeyAsBearer ? supabaseKey : null)
       if (bearer) {
         headers.set('Authorization', `Bearer ${bearer}`)

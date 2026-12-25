@@ -3,12 +3,24 @@ import StorageBucketApi from './packages/StorageBucketApi'
 import StorageAnalyticsClient from './packages/StorageAnalyticsClient'
 import { Fetch } from './lib/common/fetch'
 import { StorageVectorsClient } from './packages/StorageVectorsClient'
+import { createUploadStore } from './lib/resumable/store'
+import type { ResumableUploadStore } from './lib/types'
 
 export interface StorageClientOptions {
   useNewHostname?: boolean
+  /** Defaults to IndexedDB in browsers and per-client memory when unavailable. */
+  resumableUploadStore?: ResumableUploadStore
+  /**
+   * Stable, non-secret account id for local records. Supabase Auth supplies it in browsers.
+   * For a request, the callback can set Authorization on the per-request headers
+   * using the same session. Local lookups have no headers.
+   */
+  resumableUploadScope?: (headers?: Headers) => string | null | Promise<string | null>
 }
 
 export class StorageClient extends StorageBucketApi {
+  private readonly uploadOptions: StorageClientOptions
+
   /**
    * Creates a client for Storage buckets, files, analytics, and vectors.
    *
@@ -40,6 +52,10 @@ export class StorageClient extends StorageBucketApi {
     opts?: StorageClientOptions
   ) {
     super(url, headers, fetch, opts)
+    this.uploadOptions = {
+      ...opts,
+      resumableUploadStore: opts?.resumableUploadStore ?? createUploadStore(),
+    }
   }
 
   /**
@@ -56,7 +72,7 @@ export class StorageClient extends StorageBucketApi {
    * ```
    */
   from(id: string): StorageFileApi {
-    return new StorageFileApi(this.url, this.headers, id, this.fetch)
+    return new StorageFileApi(this.url, this.headers, id, this.fetch, this.uploadOptions)
   }
 
   /**

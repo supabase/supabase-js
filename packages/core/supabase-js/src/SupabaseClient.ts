@@ -15,7 +15,7 @@ import {
   type RealtimeClientOptions,
   type RealtimeRemoveChannelResponse,
 } from '@supabase/realtime-js'
-import { StorageClient as SupabaseStorageClient } from '@supabase/storage-js'
+import { StorageClient as SupabaseStorageClient, StorageError } from '@supabase/storage-js'
 import {
   DEFAULT_AUTH_OPTIONS,
   DEFAULT_DB_OPTIONS,
@@ -27,6 +27,7 @@ import { checkApiKeyFormat, fetchWithAuth, resolveFetch } from './lib/fetch'
 import {
   applySettingDefaults,
   checkTopLevelSchemaOption,
+  isBrowser,
   validateSupabaseUrl,
   type ResolvedSupabaseClientOptions,
 } from './lib/helpers'
@@ -419,11 +420,15 @@ export default class SupabaseClient<
       retry: settings.db.retry,
     })
 
+    const storage = { ...options?.storage }
+    if (!this.accessToken && isBrowser()) {
+      storage.resumableUploadScope ??= this._getResumableUploadScope.bind(this)
+    }
     this.storage = new SupabaseStorageClient(
       this.storageUrl.href,
       this.headers,
       this.fetch,
-      options?.storage
+      storage
     )
 
     if (!settings.accessToken) {
@@ -654,6 +659,34 @@ export default class SupabaseClient<
     const { data } = await this.auth.getSession()
 
     return data.session?.access_token ?? null
+  }
+
+  private async _getResumableUploadScope(headers?: Headers): Promise<string | null> {
+    const {
+      data: { session },
+      error,
+    } = await this.auth.getSession()
+    if (error) throw error
+
+    // A second session read during dispatch could pick up another account's token.
+    // Pin the signed-out fallback too, in case a sign-in races the request.
+    if (headers) {
+      const expected = `Bearer ${session?.access_token ?? this.supabaseKey}`
+      const supplied = headers.get('Authorization')
+      if (supplied !== null && supplied.replace(/^Bearer +/i, 'Bearer ') !== expected) {
+        throw new StorageError(
+          'The resumable upload Authorization header does not match the current credentials. Omit it to use automatic authentication.'
+        )
+      }
+      headers.set('Authorization', expected)
+    }
+    if (!session) return null
+    if (session.user && 'id' in session.user && session.user.id) return session.user.id
+
+    // With separate userStorage, the user can be an empty proxy that throws on property access.
+    const { data, error: userError } = await this.auth.getUser(session.access_token)
+    if (userError) throw userError
+    return data.user.id
   }
 
   private async _getAccessToken() {

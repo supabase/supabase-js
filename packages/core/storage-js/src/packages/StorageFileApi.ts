@@ -3,7 +3,15 @@ import { get, post, put, remove, Fetch } from '../lib/common/fetch'
 import { setHeader } from '../lib/common/headers'
 import { encodeStoragePath, recursiveToCamel } from '../lib/common/helpers'
 import BaseApiClient from '../lib/common/BaseApiClient'
+import { UploadRegistry } from '../lib/resumable/store'
+import type { StorageClientOptions } from '../StorageClient'
+import { TusUpload } from '../lib/resumable/upload'
 import {
+  ApiResponse,
+  PendingUpload,
+  ResumableUpload,
+  ResumableUploadBody,
+  ResumableUploadOptions,
   FileObject,
   FileOptions,
   SearchOptions,
@@ -57,15 +65,18 @@ type FileBody =
 
 export default class StorageFileApi extends BaseApiClient<StorageError> {
   protected bucketId: string | undefined
+  private readonly uploads: UploadRegistry
 
   constructor(
     url: string,
     headers: { [key: string]: string } = {},
     bucketId?: string,
-    fetch?: Fetch
+    fetch?: Fetch,
+    options?: StorageClientOptions
   ) {
     super(url, headers, fetch, 'storage')
     this.bucketId = bucketId
+    this.uploads = new UploadRegistry(options)
   }
 
   /**
@@ -229,6 +240,65 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       }
   > {
     return this.uploadOrUpdate('POST', path, fileBody, fileOptions)
+  }
+
+  /**
+   * Start a resumable tus upload. Only confirmed bytes count toward progress.
+   * Creation sends no file bytes so the URL can be saved before the first chunk.
+   * With the default Supabase Auth browser scope, an Authorization header in
+   * `options.headers` or `global.headers` must match the current bearer token
+   * (the project key when signed out). Omit it to follow session refreshes.
+   *
+   * @category Storage
+   * @subcategory File Buckets
+   * @example Upload a file and wait for the committed object
+   * ```ts
+   * const upload = supabase.storage.from('videos').uploadResumable('clip.mp4', file, {
+   *   onProgress: (sent, total) => console.log(sent, total),
+   * })
+   * const { data, error } = await upload.done
+   * ```
+   */
+  uploadResumable(
+    path: string,
+    file: ResumableUploadBody,
+    options: ResumableUploadOptions = {}
+  ): ResumableUpload {
+    const upload = new TusUpload(
+      this.url,
+      String(this.bucketId),
+      this._removeEmptyFolders(path),
+      file,
+      options,
+      this.uploads,
+      this.fetch,
+      () => this.headers
+    )
+    return {
+      id: upload.id,
+      done: this.handleOperation(() => upload.run()),
+      pause: () => upload.pause(),
+      resume: () => upload.resume(),
+      cancel: () => upload.cancel(),
+    }
+  }
+
+  /**
+   * List unfinished uploads in this bucket and storage endpoint. Reattach the original
+   * file by id. The SDK does not persist the file, signed token or auth headers.
+   *
+   * @category Storage
+   * @subcategory File Buckets
+   * @example Continue a selected upload after a reload
+   * ```ts
+   * const bucket = supabase.storage.from('videos')
+   * const { data } = await bucket.listResumableUploads()
+   * const pending = data?.find(item => item.id === savedId)
+   * if (pending) await bucket.uploadResumable(pending.path, file, { uploadId: pending.id }).done
+   * ```
+   */
+  listResumableUploads(): Promise<ApiResponse<PendingUpload[]>> {
+    return this.handleOperation(() => this.uploads.list(this.url, String(this.bucketId)))
   }
 
   /**
