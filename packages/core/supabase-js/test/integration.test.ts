@@ -613,6 +613,26 @@ describe('Storage API', () => {
   const filePath = 'test-file.txt'
   const fileContent = new Blob(['Hello, Supabase Storage!'], { type: 'text/plain' })
 
+  test('commits a resumable upload through the client with the publishable key', async () => {
+    const files = supabase.storage.from(bucket).throwOnError()
+    const path = 'resumable-' + Date.now() + '.txt'
+    const upload = files.uploadResumable(path, fileContent, { metadata: { source: 'tus' } })
+    const { data } = await upload.done
+    try {
+      expect(data).toMatchObject({ path, id: expect.any(String), versionId: expect.any(String) })
+      const downloaded = await files.download(path)
+      expect(await downloaded.data?.text()).toEqual(await fileContent.text())
+      const info = await files.info(path)
+      expect(info.data).toMatchObject({
+        id: data?.id,
+        version: data?.versionId,
+        metadata: { source: 'tus' },
+      })
+    } finally {
+      await files.remove([path])
+    }
+  })
+
   test('upload and list file in bucket', async () => {
     // upload
     const { data: uploadData, error: uploadError } = await supabase.storage

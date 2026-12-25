@@ -295,6 +295,7 @@ await storageClient.analytics.deleteBucket('analytics-data')
   ```
 
   Use a `File`, `Blob`, `ArrayBuffer`, or `Uint8Array` (including Node.js buffers).
+  Creating an upload requires `crypto.randomUUID()` (a secure context in browsers).
   The SDK saves the upload URL before sending the first 6 MiB chunk. Call
   `upload.pause()` to stop after the current request or `upload.resume()` to check
   the server offset and continue. Progress may go down after a connection failure.
@@ -317,10 +318,23 @@ await storageClient.analytics.deleteBucket('analytics-data')
   Records contain the destination and upload metadata. File bytes, request headers
   and credentials are never saved. For signed uploads, pass the `token` returned by
   `createSignedUploadUrl` when starting and resuming. The token controls upsert.
-  Browser records live in IndexedDB, scoped to the Storage URL and bucket.
+  Browser records live in IndexedDB, scoped to the Storage URL, bucket and
+  signed-in Supabase Auth user. A change of account stops the transfer before
+  the next chunk. Signed-out users share the same local scope. With a custom
+  `accessToken` or standalone Storage client, set `resumableUploadScope` in the
+  Storage options to a function returning the current user's stable, non-secret
+  id. This separates listings on shared devices. Other scripts on the same
+  origin can still access IndexedDB.
+
   Without IndexedDB, records live only for the lifetime of the client. Supply
-  `resumableUploadStore` in the Storage client options to persist across server
-  restarts or isolate records per user on a shared device.
+  `resumableUploadStore` to persist across restarts. The store must provide
+  `getItem`, `setItem`, `removeItem` and `getAllKeys`. A failed record write stops
+  the upload before the first chunk. Local cleanup after a commit or cancellation
+  is best-effort.
+
+  Open each upload id in one place at a time. The SDK prevents concurrent use in
+  one JavaScript runtime and across tabs where Web Locks are available. If you
+  share a store across server processes, coordinate access in your application.
 
 - Download a file from an exisiting bucket:
 

@@ -102,6 +102,100 @@ test('sends utf-8 metadata, chunks and upsert through the configured endpoint', 
   expect((await bucket.listResumableUploads()).data).toEqual([])
 })
 
+test('leaves cache policy to Storage and prevents stale headers from changing the protocol', async () => {
+  const { bucket, requests } = setup(created(), patch(4, true))
+  const { error } = await bucket.uploadResumable('video', file, {
+    headers: {
+      'x-signature': 'stale',
+      'x-upsert': 'true',
+      'Content-Type': 'application/json',
+      'Upload-Offset': '999',
+      'Upload-Length': '999',
+      'Upload-Metadata': 'invalid',
+    },
+  }).done
+  expect(error).toBeNull()
+  const [post, chunk] = requests.map((r) => r.headers)
+  expect(post.get('Upload-Metadata')).not.toContain('cacheControl')
+  expect(post.has('Upload-Offset')).toBe(false)
+  expect(post.has('Content-Type')).toBe(false)
+  expect(chunk.has('Upload-Length')).toBe(false)
+  expect(chunk.has('Upload-Metadata')).toBe(false)
+  for (const headers of [post, chunk]) {
+    expect(headers.has('x-upsert')).toBe(false)
+    expect(headers.has('x-signature')).toBe(false)
+  }
+})
+
+test('surfaces an invalid signed token without retrying or switching to a session', async () => {
+  const { bucket, requests } = setup(new Response('Invalid signature', { status: 400 }))
+  const { error } = await bucket.uploadResumable('video', file, { token: 'bad' }).done
+  expect(error).toMatchObject({ status: 400, message: 'Invalid signature' })
+  expect(requests.map((r) => r.url)).toEqual([endpoint + '/sign'])
+})
+
+test('cross-origin browser requests use headers allowed by the Storage tus preflight', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'location')
+  Object.defineProperty(globalThis, 'location', {
+    value: new URL('https://app.test'),
+    configurable: true,
+  })
+  try {
+    const { bucket, requests } = setup(created(), patch(4, true))
+    bucket.setHeader('Authorization', 'Bearer session').setHeader('apikey', 'key')
+    expect((await bucket.uploadResumable('file', file).done).error).toBeNull()
+    for (const req of requests) {
+      expect(req.headers.has('X-Client-Info')).toBe(false)
+      expect(req.headers.get('Authorization')).toBe('Bearer session')
+      expect(req.headers.get('apikey')).toBe('key')
+    }
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'location', original)
+    else Reflect.deleteProperty(globalThis, 'location')
+  }
+})
+
+test('keeps in-memory recovery when browser storage and Web Locks are blocked', async () => {
+  const denied = new DOMException('Access denied', 'SecurityError')
+  const lock = jest.fn().mockRejectedValue(denied)
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { navigator: { locks: { request: lock } } },
+  })
+  try {
+    const { client, bucket, requests } = setup(
+      created(),
+      new Error('offline'),
+      head(2),
+      patch(4, true)
+    )
+    const first = bucket.uploadResumable('video', file, { retryDelays: [] })
+    await first.done
+    const resumed = client.from('videos').uploadResumable('video', file, { uploadId: first.id })
+    expect((await resumed.done).data?.id).toBe('object')
+    expect(lock).toHaveBeenCalledTimes(2)
+    expect(requests.map((r) => r.method)).toEqual(['POST', 'PATCH', 'HEAD', 'PATCH'])
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'window', original)
+    else Reflect.deleteProperty(globalThis, 'window')
+  }
+})
+
+test('can cancel while waiting for a retry without sending another PATCH', async () => {
+  const { bucket, requests } = setup(
+    created(),
+    new Response('busy', { status: 429 }),
+    new Response(null, { status: 204 })
+  )
+  const upload = bucket.uploadResumable('video', file, { retryDelays: [30000] })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  upload.cancel()
+  expect((await upload.done).error?.name).toBe('AbortError')
+  expect(requests.map((r) => r.method)).toEqual(['POST', 'PATCH', 'DELETE'])
+  expect((await bucket.listResumableUploads()).data).toEqual([])
+})
+
 test('finishes an empty upload on creation without saving a record', async () => {
   const { adapter } = store()
   const put = jest.spyOn(adapter, 'setItem')
@@ -302,6 +396,74 @@ test('stops if a replacement upload URL is also immediately gone', async () => {
   expect((await bucket.listResumableUploads()).data).toEqual([])
 })
 
+test('bounds restarts even when every new upload loses the same second chunk', async () => {
+  const gone = () => new Response(null, { status: 410 })
+  const { bucket, requests } = setup(
+    created(),
+    patch(2),
+    gone(),
+    created(url + '2'),
+    patch(2),
+    gone()
+  )
+  const { error } = await bucket.uploadResumable('video', file, { chunkSize: 2 }).done
+  expect(error?.status).toBe(410)
+  expect(requests).toHaveLength(6)
+  expect((await bucket.listResumableUploads()).data).toEqual([])
+})
+
+test('releases the remote upload if persistence fails before the first chunk', async () => {
+  const { adapter } = store()
+  adapter.setItem = () => {
+    throw new Error('quota')
+  }
+  const send = jest
+    .fn()
+    .mockResolvedValueOnce(created())
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  const bucket = new StorageClient(base, {}, send, { resumableUploadStore: adapter }).from('videos')
+  const { error } = await bucket.uploadResumable('video', file).done
+  expect(error?.message).toContain('upload store')
+  expect(send.mock.calls.map(([, init]) => init.method)).toEqual(['POST', 'DELETE'])
+})
+
+test('does not report a failed write when only local cleanup failed', async () => {
+  const { adapter } = store()
+  adapter.removeItem = () => {
+    throw new Error('storage unavailable')
+  }
+  const send = jest.fn().mockResolvedValueOnce(created()).mockResolvedValueOnce(patch(4, true))
+  const bucket = new StorageClient(base, {}, send, { resumableUploadStore: adapter }).from('videos')
+  const { data, error } = await bucket.uploadResumable('video', file).done
+  expect(error).toBeNull()
+  expect(data?.id).toBe('object')
+  expect(send).toHaveBeenCalledTimes(2)
+})
+
+test('one corrupt entry cannot hide another upload or impersonate its id', async () => {
+  const { adapter, items } = store()
+  const send = jest
+    .fn()
+    .mockResolvedValueOnce(created())
+    .mockRejectedValueOnce(new Error('offline'))
+  const bucket = new StorageClient(base, {}, send, { resumableUploadStore: adapter }).from('videos')
+  const upload = bucket.uploadResumable('video', file, { retryDelays: [] })
+  await upload.done
+  const [[key, record]] = items
+  items.set(key + '-corrupt', '{')
+  items.set(key + '-copy', record)
+  const { data, error } = await bucket.listResumableUploads()
+  expect(error).toBeNull()
+  expect(data?.map((item) => item.id)).toEqual([upload.id])
+})
+
+test('uses the returned same-origin forwarded prefix verbatim', async () => {
+  const location = 'https://example.test/external/upload/resumable/one'
+  const { bucket, requests } = setup(created(location), patch(4, true))
+  expect((await bucket.uploadResumable('video', file).done).error).toBeNull()
+  expect(requests[1].url).toBe(location)
+})
+
 test('rejects an offset beyond the end of the source', async () => {
   const { bucket, requests } = setup(created(), new TypeError('lost'), head(5))
   const { error } = await bucket.uploadResumable('video', file).done
@@ -322,6 +484,7 @@ test('a path conflict on the last PATCH is terminal', async () => {
     message: 'The resource already exists',
   })
   expect(requests).toHaveLength(2)
+  expect((await bucket.listResumableUploads()).data).toEqual([])
 })
 
 test('honors throwOnError and does not retry a file size rejection', async () => {

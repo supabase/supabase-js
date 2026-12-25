@@ -1,4 +1,45 @@
 import { createClient } from '../../src/index'
+import * as helpers from '../../src/lib/helpers'
+
+test('browser uploads stay with their original Supabase Auth user across a session change', async () => {
+  const browser = jest.spyOn(helpers, 'isBrowser').mockReturnValue(true)
+  try {
+    const send = jest
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 201,
+          headers: { Location: 'https://project.supabase.co/storage/v1/upload/resumable/id' },
+        })
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204, headers: { 'Upload-Offset': '1' } }))
+    const client = createClient('https://project.supabase.co', 'test-key', {
+      global: { fetch: send },
+    })
+    let userId = 'alice'
+    client.auth.getSession = jest.fn().mockImplementation(async () => ({
+      data: { session: { access_token: 'test-token', user: { id: userId } } },
+      error: null,
+    }))
+    const bucket = client.storage.from('videos')
+    const file = new Uint8Array(2)
+    const upload = bucket.uploadResumable('private', file, {
+      chunkSize: 1,
+      onProgress: () => {
+        userId = 'bob'
+      },
+    })
+    expect((await upload.done).error?.message).toContain('account changed')
+    expect((await bucket.listResumableUploads()).data).toEqual([])
+    const other = bucket.uploadResumable('private', file, { uploadId: upload.id })
+    expect((await other.done).error?.message).toContain('No matching')
+    expect(send).toHaveBeenCalledTimes(2)
+    userId = 'alice'
+    expect((await bucket.listResumableUploads()).data?.map(({ id }) => id)).toEqual([upload.id])
+  } finally {
+    browser.mockRestore()
+  }
+})
 
 test('resumable uploads use the current token and configured fetch for every chunk', async () => {
   let token = 'first'

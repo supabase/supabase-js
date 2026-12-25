@@ -964,6 +964,7 @@ features:
       - ResumableUploadStore.getItem
       - ResumableUploadStore.removeItem
       - ResumableUploadStore.setItem
+      - StorageClientOptions.resumableUploadScope
       - StorageClientOptions.resumableUploadStore
   storage.file_buckets.transfer_progress: not_implemented
   storage.vector_buckets.access_vector_index:

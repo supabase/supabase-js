@@ -4,6 +4,7 @@ import { setHeader } from '../lib/common/headers'
 import { encodeStoragePath, recursiveToCamel } from '../lib/common/helpers'
 import BaseApiClient from '../lib/common/BaseApiClient'
 import { UploadRegistry } from '../lib/resumable/store'
+import type { StorageClientOptions } from '../StorageClient'
 import { TusUpload } from '../lib/resumable/upload'
 import {
   ApiResponse,
@@ -64,16 +65,18 @@ type FileBody =
 
 export default class StorageFileApi extends BaseApiClient<StorageError> {
   protected bucketId: string | undefined
+  private readonly uploads: UploadRegistry
 
   constructor(
     url: string,
     headers: { [key: string]: string } = {},
     bucketId?: string,
     fetch?: Fetch,
-    private readonly uploads = new UploadRegistry()
+    options?: StorageClientOptions
   ) {
     super(url, headers, fetch, 'storage')
     this.bucketId = bucketId
+    this.uploads = new UploadRegistry(options)
   }
 
   /**

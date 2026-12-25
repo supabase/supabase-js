@@ -76,15 +76,27 @@ describe('Object API', () => {
       expect((await bucket.listResumableUploads()).data).toEqual([])
     }, 30000)
 
-    test('uploads with a signed token and no session', async () => {
+    test('reattaches a signed upload with no session and verifies the object bytes', async () => {
       const bucket = storage.from(bucketName).throwOnError()
       const { data } = await bucket.createSignedUploadUrl(uploadPath)
       assert(data)
-      const signed = new StorageClient(URL).from(bucketName).throwOnError()
-      const result = await signed.uploadResumable(uploadPath, new Blob([file]), {
+      const methods: string[] = []
+      const signed = new StorageClient(URL, {}, async (url, init) => {
+        methods.push(init?.method ?? 'GET')
+        if (methods.length === 2) throw new TypeError('offline')
+        return fetch(url, init)
+      }).from(bucketName)
+      const source = new Blob([file], { type: 'image/jpeg' })
+      const first = signed.uploadResumable(uploadPath, source, {
         token: data.token,
-        contentType: 'image/jpeg',
+        retryDelays: [],
+      })
+      expect((await first.done).error?.name).toBe('StorageUnknownError')
+      const result = await signed.throwOnError().uploadResumable(uploadPath, source, {
+        token: data.token,
+        uploadId: first.id,
       }).done
+      expect(methods).toEqual(['POST', 'PATCH', 'HEAD', 'PATCH'])
       expect(result.data?.path).toBe(uploadPath)
       const download = await bucket.download(uploadPath)
       assert(download.data)

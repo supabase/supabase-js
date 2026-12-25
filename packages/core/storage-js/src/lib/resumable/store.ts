@@ -1,4 +1,5 @@
-import { StorageError, StorageUnknownError } from '../common/errors'
+import type { StorageClientOptions } from '../../StorageClient'
+import { StorageUnknownError } from '../common/errors'
 import type { PendingUpload, ResumableUploadStore } from '../types'
 
 // Never persist request headers, credentials, source bytes or a speculative offset.
@@ -56,24 +57,34 @@ async function defaultStore(): Promise<ResumableUploadStore> {
   }
 }
 
-export function uploadKey(url: string, bucket: string, id: string) {
-  return 'supabase.tus:' + JSON.stringify([url, bucket]) + ':' + id
+export function createUploadStore(): ResumableUploadStore {
+  let store: Promise<ResumableUploadStore> | undefined
+  const open = () => (store ??= defaultStore().catch(memoryStore))
+  return {
+    getItem: async (key) => (await open()).getItem(key),
+    setItem: async (key, value) => (await open()).setItem(key, value),
+    removeItem: async (key) => (await open()).removeItem(key),
+    getAllKeys: async () => (await open()).getAllKeys(),
+  }
 }
 
 export class UploadRegistry {
-  private store?: Promise<ResumableUploadStore>
-  readonly active = new Set<string>()
+  private readonly store: ResumableUploadStore
 
-  constructor(private readonly adapter?: ResumableUploadStore) {}
+  constructor(private readonly options?: StorageClientOptions) {
+    this.store = options?.resumableUploadStore ?? createUploadStore()
+  }
+
+  async key(url: string, bucket: string, id: string) {
+    const scope = await this.withStore(() => this.options?.resumableUploadScope?.())
+    return 'supabase.tus:' + JSON.stringify([url, bucket, scope]) + ':' + id
+  }
 
   private async withStore<T>(
     operation: (store: ResumableUploadStore) => T | Promise<T>
   ): Promise<T> {
     try {
-      this.store ??= this.adapter
-        ? Promise.resolve(this.adapter)
-        : defaultStore().catch(memoryStore)
-      return await operation(await this.store)
+      return await operation(this.store)
     } catch (error) {
       throw new StorageUnknownError('Could not access the resumable upload store', error)
     }
@@ -93,32 +104,39 @@ export class UploadRegistry {
         typeof record.signed === 'boolean' &&
         typeof record.upsert === 'boolean' &&
         Number.isSafeInteger(record.size) &&
+        record.size >= 0 &&
         Number.isFinite(record.createdAt)
       ) {
         return record
       }
     } catch {
-      // Report malformed JSON the same way as an invalid record.
+      // A damaged entry should not hide other recoverable uploads.
     }
-    throw new StorageError('Invalid resumable upload record')
+    return null
   }
 
   save(key: string, record: UploadRecord) {
     return this.withStore((store) => store.setItem(key, JSON.stringify(record)))
   }
 
-  remove(key: string) {
-    return this.withStore((store) => store.removeItem(key))
+  async remove(key: string) {
+    // A cleanup failure must not turn a committed object into a failed upload
+    // or obscure the server's error. Reattaching always checks HEAD first.
+    try {
+      await this.withStore((store) => store.removeItem(key))
+    } catch {
+      // The local store may have become unavailable during the upload.
+    }
   }
 
   async list(url: string, bucket: string): Promise<PendingUpload[]> {
-    const prefix = uploadKey(url, bucket, '')
-    const keys = await this.withStore((store) => store.getAllKeys())
-    const records = await Promise.all(
-      keys.filter((key) => key.startsWith(prefix)).map((key) => this.read(key))
+    const prefix = await this.key(url, bucket, '')
+    const keys = (await this.withStore((store) => store.getAllKeys())).filter((key) =>
+      key.startsWith(prefix)
     )
-    return records.flatMap((record) => {
-      if (!record || record.bucket !== bucket) return []
+    const records = await Promise.all(keys.map((key) => this.read(key)))
+    return records.flatMap((record, i) => {
+      if (!record || record.bucket !== bucket || keys[i] !== prefix + record.id) return []
       const { id, path, size, createdAt } = record
       return [{ id, bucket, path, size, createdAt }]
     })

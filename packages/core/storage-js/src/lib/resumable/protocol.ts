@@ -1,6 +1,5 @@
 import { StorageApiError, StorageError, StorageUnknownError } from '../common/errors'
 import { isPlainObject } from '../common/helpers'
-import { validateStorageUrl } from '../common/url'
 import type { ResumableUploadOptions } from '../types'
 
 function base64(value: string) {
@@ -19,8 +18,8 @@ export function uploadMetadata(
     bucketName: bucket,
     objectName: path,
     contentType: options.contentType ?? type,
-    cacheControl: options.cacheControl ?? '3600',
   }
+  if (options.cacheControl !== undefined) fields.cacheControl = options.cacheControl
   if (options.contentEncoding !== undefined) fields.contentEncoding = options.contentEncoding
   if (options.metadata !== undefined) {
     // Storage silently drops malformed custom metadata rather than rejecting the upload.
@@ -43,7 +42,21 @@ export function uploadUrl(location: string | null, endpoint: string): string {
   if (location) {
     try {
       const url = new URL(location)
-      if (!url.username && !url.password) return validateStorageUrl(url.href, new URL(endpoint))
+      // A proxy may add or replace the public prefix. Keep the returned URL,
+      // but never send credentials outside this origin or to another API.
+      const route = endpoint.endsWith('/sign') ? '/upload/resumable/sign/' : '/upload/resumable/'
+      const index = url.pathname.lastIndexOf(route)
+      const id = url.pathname.slice(index + route.length)
+      if (
+        url.origin === new URL(endpoint).origin &&
+        !url.username &&
+        !url.password &&
+        index !== -1 &&
+        id &&
+        !id.includes('/')
+      ) {
+        return url.href
+      }
     } catch {
       // Never forward the API key, token or file to an untrusted URL.
     }

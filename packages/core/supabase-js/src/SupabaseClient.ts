@@ -27,6 +27,7 @@ import { checkApiKeyFormat, fetchWithAuth, resolveFetch } from './lib/fetch'
 import {
   applySettingDefaults,
   checkTopLevelSchemaOption,
+  isBrowser,
   validateSupabaseUrl,
   type ResolvedSupabaseClientOptions,
 } from './lib/helpers'
@@ -419,12 +420,18 @@ export default class SupabaseClient<
       retry: settings.db.retry,
     })
 
-    this.storage = new SupabaseStorageClient(
-      this.storageUrl.href,
-      this.headers,
-      this.fetch,
-      options?.storage
-    )
+    this.storage = new SupabaseStorageClient(this.storageUrl.href, this.headers, this.fetch, {
+      // IndexedDB outlives the session. Keep pending uploads separate on shared browsers.
+      ...(!this.accessToken &&
+        isBrowser() && {
+          resumableUploadScope: async () => {
+            const { data, error } = await this.auth.getSession()
+            if (error) throw error
+            return data.session?.user.id ?? null
+          },
+        }),
+      ...options?.storage,
+    })
 
     if (!settings.accessToken) {
       this._listenForAuthEvents()

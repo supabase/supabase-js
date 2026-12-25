@@ -1,15 +1,16 @@
 import { StorageApiError, StorageError } from '../common/errors'
 import type { ResumableUploadBody, ResumableUploadOptions, ResumableUploadResult } from '../types'
 import { delay, readOffset, request, retryable, uploadMetadata, uploadUrl } from './protocol'
-import { uploadKey, UploadRegistry } from './store'
+import { UploadRegistry } from './store'
 
 const DEFAULT_CHUNK_SIZE = 6 * 1024 * 1024
 const RETRY_DELAYS = [0, 3000, 5000, 10000, 20000]
+const activeUploads = new Set<string>()
 
 /** One sequential request loop owns the upload, including pauses and retries. */
 export class TusUpload {
   readonly id: string
-  private readonly key: string
+  private key = ''
   private readonly endpoint: string
   private readonly size: number
   private readonly source: Blob | Uint8Array
@@ -21,7 +22,7 @@ export class TusUpload {
   private upsert: boolean
 
   constructor(
-    baseUrl: string,
+    private readonly baseUrl: string,
     private readonly bucket: string,
     private readonly path: string,
     file: ResumableUploadBody,
@@ -30,8 +31,7 @@ export class TusUpload {
     private readonly fetcher: typeof fetch,
     private readonly getHeaders: () => Record<string, string>
   ) {
-    this.id = options.uploadId ?? crypto.randomUUID()
-    this.key = uploadKey(baseUrl, bucket, this.id)
+    this.id = options.uploadId ?? globalThis.crypto?.randomUUID?.() ?? ''
     this.endpoint = baseUrl + '/upload/resumable' + (options.token === undefined ? '' : '/sign')
     this.source = file instanceof ArrayBuffer ? new Uint8Array(file) : file
     this.size = this.source instanceof Uint8Array ? this.source.byteLength : this.source.size
@@ -48,7 +48,7 @@ export class TusUpload {
 
   resume() {
     if (!this.paused) return
-    this.needsHead = true
+    this.needsHead = this.url !== undefined
     this.wake?.()
     this.paused = this.wake = undefined
   }
@@ -59,8 +59,41 @@ export class TusUpload {
   }
 
   async run(): Promise<ResumableUploadResult> {
-    if (this.registry.active.has(this.key)) throw new StorageError('This upload is already running')
-    this.registry.active.add(this.key)
+    if (this.options.uploadId === undefined && !this.id) {
+      throw new StorageError('Creating a resumable upload requires crypto.randomUUID()')
+    }
+    this.key = await this.registry.key(this.baseUrl, this.bucket, this.id)
+    const busy = new StorageError('This upload is already running')
+    if (activeUploads.has(this.key)) throw busy
+    activeUploads.add(this.key)
+    try {
+      // The same IndexedDB record can also be opened in another tab.
+      let entered = false
+      try {
+        if (typeof window !== 'undefined' && window.navigator?.locks) {
+          return await window.navigator.locks.request(
+            'supabase.tus:' + this.id,
+            { ifAvailable: true },
+            (lock) => {
+              if (!lock) throw busy
+              entered = true
+              return this.start()
+            }
+          )
+        }
+      } catch (error) {
+        // Sandboxed frames can deny access to both Web Locks and IndexedDB.
+        // Only fall back before starting a transfer, never replay a failed one.
+        if (entered || !(error instanceof DOMException && error.name === 'SecurityError'))
+          throw error
+      }
+      return await this.start()
+    } finally {
+      activeUploads.delete(this.key)
+    }
+  }
+
+  private async start(): Promise<ResumableUploadResult> {
     const { signal, chunkSize = DEFAULT_CHUNK_SIZE } = this.options
     const cancel = () => this.cancel()
     signal?.addEventListener('abort', cancel, { once: true })
@@ -76,19 +109,29 @@ export class TusUpload {
       return await this.transfer(metadata, chunkSize)
     } catch (error) {
       if (!this.controller.signal.aborted) throw error
-      if (this.url) {
-        // Termination cannot use the already aborted transfer signal.
-        await Promise.allSettled([
-          this.send('DELETE', this.url, AbortSignal.timeout(5000)),
-          this.registry.remove(this.key),
-        ])
-      }
+      await this.terminate()
       const cancelled = new StorageError('Resumable upload cancelled')
       cancelled.name = 'AbortError'
       throw cancelled
     } finally {
       signal?.removeEventListener('abort', cancel)
-      this.registry.active.delete(this.key)
+    }
+  }
+
+  private async terminate() {
+    if (!this.url) return
+    // Termination cannot use the already aborted transfer signal.
+    const url = this.url
+    this.url = undefined
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 5000)
+    try {
+      await Promise.allSettled([
+        this.send('DELETE', url, controller.signal),
+        this.registry.remove(this.key),
+      ])
+    } finally {
+      clearTimeout(timer)
     }
   }
 
@@ -125,11 +168,29 @@ export class TusUpload {
     body: BodyInit | null = null
   ) {
     // Use the supplied authenticated fetch on every request, including retries.
+    if (this.key !== (await this.registry.key(this.baseUrl, this.bucket, this.id))) {
+      throw new StorageError('The account changed during the resumable upload')
+    }
+    if (signal.aborted) throw signal.reason
     const headers = new Headers(this.getHeaders())
+    // The Storage tus preflight allows Authorization and apikey, but not the
+    // SDK's default X-Client-Info. Explicit upload headers still take precedence.
+    if (typeof location !== 'undefined' && new URL(url).origin !== location.origin) {
+      headers.delete('x-client-info')
+    }
     for (const [name, value] of Object.entries(this.options.headers ?? {})) headers.set(name, value)
     headers.set('Tus-Resumable', '1.0.0')
-    headers.delete('x-upsert')
-    headers.delete('x-signature')
+    for (const name of [
+      'x-upsert',
+      'x-signature',
+      'Upload-Offset',
+      'Upload-Length',
+      'Upload-Metadata',
+      'Content-Type',
+      'Content-Length',
+    ]) {
+      headers.delete(name)
+    }
     if (this.options.token !== undefined) {
       headers.set('x-signature', this.options.token)
     } else if (this.upsert && (method === 'POST' || method === 'PATCH')) {
@@ -146,17 +207,22 @@ export class TusUpload {
     })
     if (this.size === 0 && this.committed(headers)) return this.finish(headers)
     this.url = uploadUrl(headers.get('Location'), this.endpoint)
-    await this.registry.save(this.key, {
-      id: this.id,
-      bucket: this.bucket,
-      path: this.path,
-      size: this.size,
-      url: this.url,
-      createdAt: Date.now(),
-      metadata,
-      upsert: this.upsert,
-      signed: this.options.token !== undefined,
-    })
+    try {
+      await this.registry.save(this.key, {
+        id: this.id,
+        bucket: this.bucket,
+        path: this.path,
+        size: this.size,
+        url: this.url,
+        createdAt: Date.now(),
+        metadata,
+        upsert: this.upsert,
+        signed: this.options.token !== undefined,
+      })
+    } catch (error) {
+      await this.terminate()
+      throw error
+    }
     return null
   }
 
@@ -184,7 +250,7 @@ export class TusUpload {
     const { signal } = this.controller
     let offset = 0
     let retry: { attempt: number; deadline: number; error: unknown } | undefined
-    let restarted = false
+    let lastExpiredOffset = -1
 
     for (;;) {
       while (this.paused) await this.paused
@@ -201,9 +267,11 @@ export class TusUpload {
       // The retry budget also bounds a pending resync or retransmission.
       const remaining = retry ? retry.deadline - Date.now() : 0
       if (retry && remaining <= 0) throw retry.error
-      const requestSignal = retry
-        ? AbortSignal.any([signal, AbortSignal.timeout(remaining)])
-        : signal
+      const deadline = retry ? new AbortController() : undefined
+      const abort = () => deadline?.abort()
+      const timer = deadline ? setTimeout(abort, remaining) : undefined
+      if (deadline) signal.addEventListener('abort', abort, { once: true })
+      const requestSignal = deadline?.signal ?? signal
       let headers: Headers
       try {
         headers =
@@ -225,14 +293,16 @@ export class TusUpload {
         if (error instanceof StorageApiError && (error.status === 404 || error.status === 410)) {
           await this.registry.remove(this.key)
           this.url = undefined
-          // A new URL that is immediately gone usually indicates a misconfigured proxy.
-          // Do not create an unbounded series of resources without making progress.
-          if (restarted) throw error
-          restarted = true
+          // Replaying the same prefix on every replacement is not progress.
+          if (offset <= lastExpiredOffset) throw error
+          lastExpiredOffset = offset
           retry = undefined
           offset = 0
           onProgress?.(0, this.size)
           continue
+        }
+        if (error instanceof StorageApiError && error.code === 'KeyAlreadyExists') {
+          await this.registry.remove(this.key)
         }
         if (!retryable(error, method)) throw error
         retry ??= { attempt: 0, deadline: Date.now() + retryTimeout, error }
@@ -242,6 +312,9 @@ export class TusUpload {
         this.needsHead = true
         if (wait) await delay(wait, signal)
         continue
+      } finally {
+        clearTimeout(timer)
+        if (deadline) signal.removeEventListener('abort', abort)
       }
 
       if (signal.aborted) throw signal.reason
@@ -249,7 +322,6 @@ export class TusUpload {
       if (method === 'PATCH') {
         if (offset !== end) throw new StorageError('Unexpected offset after uploading a chunk')
         retry = undefined
-        restarted = false
       } else if (headers.get('Upload-Length') !== String(this.size)) {
         throw new StorageError('Resumable upload length does not match the file')
       }

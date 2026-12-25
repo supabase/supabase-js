@@ -283,13 +283,15 @@ export type ResumableUploadBody = Blob | ArrayBuffer | Uint8Array
 
 /** Options for a tus upload. A signed token controls upsert when supplied. */
 export interface ResumableUploadOptions extends Omit<FileOptions, 'duplex'> {
+  /** Cache lifetime in seconds. When omitted, Storage applies its tus default. */
+  cacheControl?: string | undefined
   /** Continue an existing upload by the id returned by listResumableUploads. */
   uploadId?: string
   /** Token returned by createSignedUploadUrl. Supply it again when resuming. */
   token?: string
   /** Defaults to 6 MiB. Change only for a self-hosted server with another TUS_PART_SIZE. */
   chunkSize?: number
-  /** Milliseconds before each retry of a chunk. Pass [] to disable retries. */
+  /** Delays in milliseconds. Defaults to [0, 3000, 5000, 10000, 20000]. Pass [] to disable retries. */
   retryDelays?: readonly number[]
   /** Maximum retry time per chunk in milliseconds. Defaults to 120000. */
   retryTimeout?: number
@@ -301,10 +303,13 @@ export interface ResumableUploadOptions extends Omit<FileOptions, 'duplex'> {
 
 /** Identifies one unfinished upload, even when several target the same path. */
 export interface PendingUpload {
+  /** Local upload id used to reattach the source. */
   id: string
   bucket: string
   path: string
+  /** File length in bytes. */
   size: number
+  /** Time of creation in milliseconds since the Unix epoch. */
   createdAt: number
 }
 
