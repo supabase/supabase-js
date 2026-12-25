@@ -357,6 +357,30 @@ describe('signed URLs returned by the server', () => {
     )
   })
 
+  // The server returns the key as stored, with only `?` encoded, so a `%` that
+  // is part of the key must reach it as `%25`.
+  test('createSignedUrl keeps a literal %20 in the key', async () => {
+    respondWith({ signedURL: '/object/sign/uploads/Q3%20report.pdf?token=t' })
+
+    const { data } = await files.createSignedUrl('Q3%20report.pdf', 60)
+
+    expect(data?.signedUrl).toBe(`${base}/object/sign/uploads/Q3%2520report.pdf?token=t`)
+  })
+
+  test('createSignedUrls keeps a literal %XX in a key next to an encoded ?', async () => {
+    respondWith([
+      {
+        error: null,
+        path: 'what? 100%25.png',
+        signedURL: '/object/sign/uploads/what%3F 100%25.png?token=t',
+      },
+    ])
+
+    const { data } = await files.createSignedUrls(['what? 100%25.png'], 60)
+
+    expect(data?.[0].signedUrl).toBe(`${base}/object/sign/uploads/what%3F%20100%2525.png?token=t`)
+  })
+
   test('createSignedUrls works with a relative storage URL', async () => {
     respondWith([
       { error: null, path: 'a b.png', signedURL: '/object/sign/uploads/a b.png?token=t' },
