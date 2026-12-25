@@ -1752,7 +1752,8 @@ export default class PostgrestFilterBuilder<
 
   /**
    * Match only rows where each column in `query` keys is equal to its
-   * associated value. Shorthand for multiple `.eq()`s.
+   * associated value. Shorthand for multiple `.eq()`s, with a `null` value
+   * matched as `.is(column, null)`.
    *
    * @param query - The object to filter with, with column names as keys mapped
    * to their filter values
@@ -1802,7 +1803,8 @@ export default class PostgrestFilterBuilder<
       // show up as `?column=eq.undefined`
       .filter(([_, value]) => value !== undefined)
       .forEach(([column, value]) => {
-        this.appendFilter(column, `eq.${value}`)
+        // `eq.null` would compare against the string 'null', not SQL NULL
+        this.appendFilter(column, value === null ? 'is.null' : `eq.${value}`)
       })
     return this
   }
