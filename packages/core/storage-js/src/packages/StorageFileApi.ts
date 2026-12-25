@@ -1,10 +1,5 @@
-import {
-  StorageApiError,
-  StorageError,
-  StorageUnknownError,
-  isStorageError,
-} from '../lib/common/errors'
-import { get, head, post, put, remove, Fetch } from '../lib/common/fetch'
+import { StorageApiError, StorageError } from '../lib/common/errors'
+import { get, post, put, remove, Fetch } from '../lib/common/fetch'
 import { setHeader } from '../lib/common/headers'
 import { encodeStoragePath, recursiveToCamel } from '../lib/common/helpers'
 import BaseApiClient from '../lib/common/BaseApiClient'
@@ -15,6 +10,7 @@ import {
   FetchParameters,
   TransformOptions,
   DestinationOptions,
+  CopyOptions,
   FileObjectV2,
   Camelize,
   SearchV2Options,
@@ -23,6 +19,7 @@ import {
   DeleteObjectEntry,
 } from '../lib/types'
 import BlobDownloadBuilder from './BlobDownloadBuilder'
+import { validateStorageUrl } from '../lib/common/url'
 
 const DEFAULT_SEARCH_OPTIONS = {
   limit: 100,
@@ -37,6 +34,13 @@ const DEFAULT_FILE_OPTIONS: FileOptions = {
   cacheControl: '3600',
   contentType: 'text/plain;charset=UTF-8',
   upsert: false,
+}
+
+function mergeFileOptions(fileOptions?: FileOptions): FileOptions {
+  const definedOptions = Object.fromEntries(
+    Object.entries(fileOptions ?? {}).filter(([, value]) => value !== undefined)
+  )
+  return { ...DEFAULT_FILE_OPTIONS, ...definedOptions }
 }
 
 type FileBody =
@@ -88,7 +92,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   > {
     return this.handleOperation(async () => {
       let body
-      const options = { ...DEFAULT_FILE_OPTIONS, ...fileOptions }
+      const options = mergeFileOptions(fileOptions)
       let headers: Record<string, string> = {
         ...this.headers,
         ...(method === 'POST' && { 'x-upsert': String(options.upsert as boolean) }),
@@ -96,26 +100,19 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
 
       const metadata = options.metadata
 
-      if (typeof Blob !== 'undefined' && fileBody instanceof Blob) {
-        body = new FormData()
-        body.append('cacheControl', options.cacheControl as string)
-        if (metadata) {
-          body.append('metadata', this.encodeMetadata(metadata))
-        }
-        body.append('', fileBody)
-      } else if (typeof FormData !== 'undefined' && fileBody instanceof FormData) {
-        body = fileBody
-        // Only append if not already present
-        if (!body.has('cacheControl')) {
-          body.append('cacheControl', options.cacheControl as string)
-        }
-        if (metadata && !body.has('metadata')) {
-          body.append('metadata', this.encodeMetadata(metadata))
-        }
+      if (
+        (typeof Blob !== 'undefined' && fileBody instanceof Blob) ||
+        (typeof FormData !== 'undefined' && fileBody instanceof FormData)
+      ) {
+        body = this.prepareUploadFormData(fileBody, options)
       } else {
         body = fileBody
         headers['cache-control'] = `max-age=${options.cacheControl}`
         headers['content-type'] = options.contentType as string
+
+        if (options.contentEncoding) {
+          headers['content-encoding'] = options.contentEncoding
+        }
 
         if (metadata) {
           headers['x-metadata'] = this.toBase64(this.encodeMetadata(metadata))
@@ -139,10 +136,9 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       }
 
       const cleanPath = this._removeEmptyFolders(path)
-      const _path = this._getFinalPath(cleanPath)
       const data = await (method == 'PUT' ? put : post)(
         this.fetch,
-        `${this.url}/object/${_path}`,
+        this._getRequestUrl('object', cleanPath),
         body as object,
         { headers, ...(options?.duplex ? { duplex: options.duplex } : {}) }
       )
@@ -158,7 +154,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    * @subcategory File Buckets
    * @param path The file path, including the file name. Should be of the format `folder/subfolder/filename.png`. The bucket must already exist before attempting to upload.
    * @param fileBody The body of the file to be stored in the bucket.
-   * @param fileOptions Optional file upload options including cacheControl, contentType, upsert, and metadata.
+   * @param fileOptions Optional file upload options including cacheControl, contentType, contentEncoding, upsert, and metadata.
    * @returns Promise with response containing file path, id, and fullPath or error
    *
    * @example Upload file
@@ -243,7 +239,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    * @param path The file path, including the file name. Should be of the format `folder/subfolder/filename.png`. The bucket must already exist before attempting to upload.
    * @param token The token generated from `createSignedUploadUrl`
    * @param fileBody The body of the file to be stored in the bucket.
-   * @param fileOptions HTTP headers (cacheControl, contentType, etc.).
+   * @param fileOptions HTTP headers (cacheControl, contentType, contentEncoding, etc.).
    * **Note:** The `upsert` option has no effect here. To enable upsert behavior,
    * pass `{ upsert: true }` when calling `createSignedUploadUrl()` instead.
    * @returns Promise with response containing file path and fullPath or error
@@ -280,14 +276,11 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     fileOptions?: FileOptions
   ) {
     const cleanPath = this._removeEmptyFolders(path)
-    const _path = this._getFinalPath(cleanPath)
-
-    const url = new URL(this.url + `/object/upload/sign/${_path}`)
-    url.searchParams.set('token', token)
-
     return this.handleOperation(async () => {
+      const url = new URL(this._getRequestUrl('object/upload/sign', cleanPath))
+      url.searchParams.set('token', token)
       let body
-      const options = { ...DEFAULT_FILE_OPTIONS, ...fileOptions }
+      const options = mergeFileOptions(fileOptions)
       let headers: Record<string, string> = {
         ...this.headers,
         ...{ 'x-upsert': String(options.upsert as boolean) },
@@ -295,25 +288,19 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
 
       const metadata = options.metadata
 
-      if (typeof Blob !== 'undefined' && fileBody instanceof Blob) {
-        body = new FormData()
-        body.append('cacheControl', options.cacheControl as string)
-        if (metadata) {
-          body.append('metadata', this.encodeMetadata(metadata))
-        }
-        body.append('', fileBody)
-      } else if (typeof FormData !== 'undefined' && fileBody instanceof FormData) {
-        body = fileBody
-        if (!body.has('cacheControl')) {
-          body.append('cacheControl', options.cacheControl as string)
-        }
-        if (metadata && !body.has('metadata')) {
-          body.append('metadata', this.encodeMetadata(metadata))
-        }
+      if (
+        (typeof Blob !== 'undefined' && fileBody instanceof Blob) ||
+        (typeof FormData !== 'undefined' && fileBody instanceof FormData)
+      ) {
+        body = this.prepareUploadFormData(fileBody, options)
       } else {
         body = fileBody
         headers['cache-control'] = `max-age=${options.cacheControl}`
         headers['content-type'] = options.contentType as string
+        if (options.contentEncoding) {
+          headers['content-encoding'] = options.contentEncoding
+        }
+
         if (metadata) {
           headers['x-metadata'] = this.toBase64(this.encodeMetadata(metadata))
         }
@@ -393,8 +380,6 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       }
   > {
     return this.handleOperation(async () => {
-      let _path = this._getFinalPath(path)
-
       const headers = { ...this.headers }
 
       if (options?.upsert) {
@@ -403,7 +388,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
 
       const data = await post(
         this.fetch,
-        `${this.url}/object/upload/sign/${_path}`,
+        this._getRequestUrl('object/upload/sign', path),
         {},
         { headers }
       )
@@ -427,7 +412,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    * @subcategory File Buckets
    * @param path The relative file path. Should be of the format `folder/subfolder/filename.png`. The bucket must already exist before attempting to update.
    * @param fileBody The body of the file to be stored in the bucket.
-   * @param fileOptions Optional file upload options including cacheControl, contentType, and metadata.
+   * @param fileOptions Optional file upload options including cacheControl, contentType, contentEncoding, and metadata.
    * **Note:** The `upsert` option has no effect here. `update()` always replaces the
    * file at the given path, so the `x-upsert` header is not sent. To control upsert
    * behavior, use `upload()` instead.
@@ -574,8 +559,10 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    * @subcategory File Buckets
    * @param fromPath The original file path, including the current file name. For example `folder/image.png`.
    * @param toPath The new file path, including the new file name. For example `folder/image-copy.png`.
-   * @param options The destination options.
+   * @param options The destination and metadata options.
    * @param options.sourceVersionId The version id of the source object to copy.
+   * @param options.copyMetadata Whether to copy the source metadata. Defaults to true. Set to false to apply metadata overrides; custom user metadata is not copied when false.
+   * @param options.metadata File metadata overrides, applied only when copyMetadata is false. Unspecified fields retain their source values.
    * @returns Promise with response containing copied file path or error
    *
    * @example Copy file
@@ -596,6 +583,18 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    * }
    * ```
    *
+   * @example Copy file with content encoding
+   * ```js
+   * const { data, error } = await supabase
+   *   .storage
+   *   .from('documents')
+   *   .copy('source.txt.gz', 'copy.txt.gz', {
+   *     copyMetadata: false,
+   *     metadata: { contentEncoding: 'gzip' },
+   *   })
+   * ```
+   * The source must already contain gzip-encoded bytes. Copying changes metadata only.
+   *
    * @remarks
    * - RLS policy permissions required:
    *   - `buckets` table permissions: none
@@ -605,7 +604,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   async copy(
     fromPath: string,
     toPath: string,
-    options?: DestinationOptions
+    options?: CopyOptions | DestinationOptions
   ): Promise<
     | {
         data: { path: string }
@@ -617,6 +616,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       }
   > {
     return this.handleOperation(async () => {
+      const copyOptions = options as CopyOptions | undefined
       const data = await post(
         this.fetch,
         `${this.url}/object/copy`,
@@ -626,6 +626,9 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
           destinationKey: toPath,
           destinationBucket: options?.destinationBucket,
           sourceVersionId: options?.sourceVersionId,
+          copyMetadata:
+            typeof copyOptions?.copyMetadata === 'boolean' ? copyOptions.copyMetadata : undefined,
+          metadata: copyOptions?.copyMetadata === false ? copyOptions.metadata : undefined,
         },
         { headers: this.headers }
       )
@@ -713,16 +716,14 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       }
   > {
     return this.handleOperation(async () => {
-      let _path = this._getFinalPath(path)
-
       const hasTransform =
         typeof options?.transform === 'object' &&
         options.transform !== null &&
         Object.keys(options.transform).length > 0
 
-      let data = await post(
+      const data = await post(
         this.fetch,
-        `${this.url}/object/sign/${_path}`,
+        this._getRequestUrl('object/sign', path),
         {
           expiresIn,
           ...(hasTransform ? { transform: options!.transform } : {}),
@@ -731,19 +732,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         { headers: this.headers }
       )
 
-      const query = new URLSearchParams()
-      if (options?.download)
-        query.set('download', options.download === true ? '' : options.download)
-      if (options?.cacheNonce != null) query.set('cacheNonce', String(options.cacheNonce))
-      const queryString = query.toString()
-
-      // `data.signedURL` contains a `token` query parameter, so append extra params with `&`
-      // only when we actually have something to add.
-      const signedUrl = encodeURI(
-        `${this.url}${data.signedURL}${queryString ? `&${queryString}` : ''}`
-      )
-
-      return { signedUrl }
+      return { signedUrl: this._toSignedUrl(data.signedURL, options) }
     })
   }
 
@@ -820,20 +809,10 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         { headers: this.headers }
       )
 
-      const query = new URLSearchParams()
-
-      if (options?.download)
-        query.set('download', options.download === true ? '' : options.download)
-      if (options?.cacheNonce != null) query.set('cacheNonce', String(options.cacheNonce))
-
-      const queryString = query.toString()
-
       return data.map(
         (datum: { error: string | null; path: string | null; signedURL: string | null }) => ({
           ...datum,
-          signedUrl: datum.signedURL
-            ? encodeURI(`${this.url}${datum.signedURL}${queryString ? `&${queryString}` : ''}`)
-            : null,
+          signedUrl: datum.signedURL ? this._toSignedUrl(datum.signedURL, options) : null,
         })
       )
     })
@@ -919,11 +898,10 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     if (options?.versionId != null) query.set('versionId', String(options.versionId))
     const queryString = query.toString()
 
-    const _path = this._getFinalPath(path)
     const downloadFn = () =>
       get(
         this.fetch,
-        `${this.url}/${renderPath}/${_path}${queryString ? `?${queryString}` : ''}`,
+        this._getRequestUrl(renderPath, path, { queryString }),
         {
           headers: this.headers,
           noResolveJson: true,
@@ -971,7 +949,6 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    const _path = this._getFinalPath(path)
     const query = new URLSearchParams()
     if (options?.versionId != null) query.set('versionId', String(options.versionId))
     const queryString = query.toString()
@@ -979,7 +956,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     return this.handleOperation(async () => {
       const data = await get(
         this.fetch,
-        `${this.url}/object/info/${_path}${queryString ? `?${queryString}` : ''}`,
+        this._getRequestUrl('object/info', path, { queryString }),
         {
           headers: this.headers,
         }
@@ -991,6 +968,14 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
 
   /**
    * Checks the existence of a file.
+   *
+   * This reads the object's metadata, so the result is `false` only when Storage reports that the
+   * key does not exist: an error with code `NoSuchKey`, or an HTTP 404 with no error code. In that
+   * case `data` is `false` and `error` holds the original error.
+   *
+   * Every other failure throws instead of returning `false`, including an invalid or expired JWT
+   * (`InvalidJWT`), a missing bucket (`NoSuchBucket`) and network errors. With `throwOnError()`,
+   * a missing key throws as well.
    *
    * @category Storage
    * @subcategory File Buckets
@@ -1015,34 +1000,22 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    const _path = this._getFinalPath(path)
+    // Reads the object info rather than sending a HEAD request: a HEAD response has no body,
+    // so an invalid JWT or a missing bucket cannot be told apart from a missing object.
+    const { error } = await this.info(path)
 
-    try {
-      await head(this.fetch, `${this.url}/object/${_path}`, {
-        headers: this.headers,
-      })
-
+    if (!error) {
       return { data: true, error: null }
-    } catch (error) {
-      if (this.shouldThrowOnError) {
-        throw error
-      }
-      if (isStorageError(error)) {
-        // HEAD requests produce StorageApiError (via handleError) or StorageUnknownError (legacy)
-        const status =
-          error instanceof StorageApiError
-            ? error.status
-            : error instanceof StorageUnknownError
-              ? (error.originalError as { status: number })?.status
-              : undefined
-
-        if (status !== undefined && [400, 404].includes(status)) {
-          return { data: false, error }
-        }
-      }
-
-      throw error
     }
+
+    if (
+      error instanceof StorageApiError &&
+      (error.code === 'NoSuchKey' || (error.status === 404 && error.code === undefined))
+    ) {
+      return { data: false, error }
+    }
+
+    throw error
   }
 
   /**
@@ -1257,7 +1230,6 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       }
   > {
     return this.handleOperation(async () => {
-      const _path = encodeStoragePath(this._getFinalPath(path))
       const query = new URLSearchParams()
       if (options?.transformations) {
         query.set('transformations', 'true')
@@ -1266,7 +1238,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
 
       return await remove(
         this.fetch,
-        `${this.url}/cdn/${_path}${queryString ? `?${queryString}` : ''}`,
+        this._getRequestUrl('cdn', path, { encodePath: true, queryString }),
         {},
         { headers: this.headers },
         parameters
@@ -1522,6 +1494,38 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     })
   }
 
+  private prepareUploadFormData(fileBody: Blob | FormData, options: FileOptions): FormData {
+    const body = new FormData()
+    const files: [string, Blob][] = []
+
+    // Storage reads metadata before consuming the file stream.
+    if (fileBody instanceof FormData) {
+      fileBody.forEach((value, name) => {
+        if (typeof value === 'string') {
+          body.append(name, value)
+        } else {
+          files.push([name, value])
+        }
+      })
+    } else {
+      files.push(['', fileBody])
+    }
+
+    if (!body.has('cacheControl')) {
+      body.append('cacheControl', options.cacheControl as string)
+    }
+    if (options.metadata && !body.has('metadata')) {
+      body.append('metadata', this.encodeMetadata(options.metadata))
+    }
+    if (options.contentEncoding && !body.has('contentEncoding')) {
+      body.append('contentEncoding', options.contentEncoding)
+    }
+    for (const [name, file] of files) {
+      body.append(name, file)
+    }
+    return body
+  }
+
   protected encodeMetadata(metadata: Record<string, any>) {
     return JSON.stringify(metadata)
   }
@@ -1531,6 +1535,55 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       return Buffer.from(data).toString('base64')
     }
     return btoa(data)
+  }
+
+  /** Builds a request URL and checks that it stays within the intended Storage route and bucket. */
+  private _getRequestUrl(
+    route: string,
+    path: string,
+    { encodePath = false, queryString = '' }: { encodePath?: boolean; queryString?: string } = {}
+  ) {
+    const finalPath = this._getFinalPath(path)
+    // Preserve each endpoint's existing encoding, including pre-encoded bucket
+    // names. The bucket is configured by the caller, independently of the key.
+    const bucket = encodePath ? encodeStoragePath(String(this.bucketId)) : this.bucketId
+    const url = `${this.url}/${route}/${encodePath ? encodeStoragePath(finalPath) : finalPath}${queryString ? `?${queryString}` : ''}`
+    const routeUrl = new URL(`${this.url}/${route}/`)
+    const requestUrl = validateStorageUrl(url, routeUrl)
+    const bucketUrl = new URL(`${this.url}/${route}/${bucket}/`)
+    // Nested bucket arguments are existing shorthand for object folders. Keep
+    // paths within the actual bucket, rather than requiring that folder prefix.
+    if (bucketUrl.pathname.startsWith(routeUrl.pathname)) {
+      const bucketSegment = bucketUrl.pathname.slice(routeUrl.pathname.length).split('/')[0]
+      if (bucketSegment) bucketUrl.pathname = `${routeUrl.pathname}${bucketSegment}/`
+    }
+    return validateStorageUrl(requestUrl, bucketUrl)
+  }
+
+  /**
+   * Builds the full signed URL from the path the server returns. The path is encoded like
+   * `encodeURI` does, except that the escapes already in it, such as a `%3F` for a `?` in the
+   * key, are kept. The query the server returned is kept as it is.
+   */
+  private _toSignedUrl(
+    signedPath: string,
+    options?: Pick<
+      NonNullable<Parameters<StorageFileApi['createSignedUrls']>[2]>,
+      'download' | 'cacheNonce'
+    >
+  ): string {
+    const queryStart = signedPath.indexOf('?')
+    const path = queryStart === -1 ? signedPath : signedPath.slice(0, queryStart)
+    const serverQuery = queryStart === -1 ? '' : signedPath.slice(queryStart + 1)
+
+    const extraQuery = new URLSearchParams()
+    if (options?.download)
+      extraQuery.set('download', options.download === true ? '' : options.download)
+    if (options?.cacheNonce != null) extraQuery.set('cacheNonce', String(options.cacheNonce))
+
+    const query = [serverQuery, extraQuery.toString()].filter(Boolean).join('&')
+    const url = encodeURI(`${this.url}${path}`).replace(/%25([0-9A-Fa-f]{2})/g, '%$1')
+    return query ? `${url}?${query}` : url
   }
 
   private _getFinalPath(path: string) {

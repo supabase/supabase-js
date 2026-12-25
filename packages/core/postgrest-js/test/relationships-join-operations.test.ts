@@ -1020,8 +1020,8 @@ test('join select via view name relationship', async () => {
   const ExpectedSchema = z.object({
     updatable_view: z
       .object({
-        non_updatable_column: z.number().nullable(),
-        username: z.string().nullable(),
+        non_updatable_column: z.number(),
+        username: z.string(),
       })
       .nullable(),
   })
