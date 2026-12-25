@@ -18,9 +18,78 @@ import type { HeartbeatTimer, WebSocketLikeConstructor } from '../RealtimeClient
 
 export default class SocketAdapter {
   private socket: Socket
+  private disconnectGeneration = 0
 
   constructor(endPoint: string, options: SocketOptions) {
     this.socket = new Socket(endPoint, options)
+    this._patchTeardown()
+  }
+
+  /**
+   * When Phoenix tears down an unclean connection before the browser delivers its
+   * `close` event (for example after a frozen tab resumes and `visibilitychange`
+   * triggers reconnect while `readyState === CLOSED`), `teardown()` replaces
+   * `conn.onclose` with a no-op and clears `this.conn` without calling
+   * `triggerChanError()`. Without this guard, channels remain `joined` and never
+   * rejoin on the replacement socket.
+   */
+  private _patchTeardown(): void {
+    const internalSocket = this.socket as unknown as {
+      conn: unknown
+      closeWasClean: boolean
+      channels: Array<{
+        isErrored: () => boolean
+        isLeaving: () => boolean
+        isClosed: () => boolean
+        trigger: (event: string, reason?: unknown) => void
+      }>
+      clearHeartbeats: () => void
+      teardown: (callback?: () => void, code?: number, reason?: string) => void
+    }
+    const originalTeardown = internalSocket.teardown.bind(this.socket)
+    internalSocket.teardown = (callback?: () => void, code?: number, reason?: string) => {
+      const connToClose = internalSocket.conn
+      const generationAtTeardown = this.disconnectGeneration
+      return originalTeardown(
+        () => {
+          const shouldNotifyError = Boolean(
+            connToClose && !internalSocket.conn && !internalSocket.closeWasClean
+          )
+          let firstError: unknown
+          let hasError = false
+          try {
+            if (shouldNotifyError) {
+              internalSocket.clearHeartbeats()
+              const errorReason = new Error('Connection closed before close event')
+              for (const channel of internalSocket.channels.slice()) {
+                if (!(channel.isErrored() || channel.isLeaving() || channel.isClosed())) {
+                  try {
+                    channel.trigger('phx_error', errorReason)
+                  } catch (error) {
+                    if (!hasError) {
+                      hasError = true
+                      firstError = error
+                    }
+                  }
+                }
+              }
+            }
+          } finally {
+            const disconnectedDuringTeardown =
+              shouldNotifyError &&
+              (internalSocket.closeWasClean || this.disconnectGeneration !== generationAtTeardown)
+            if (!disconnectedDuringTeardown) {
+              callback?.()
+            }
+          }
+          if (hasError) {
+            throw firstError
+          }
+        },
+        code,
+        reason
+      )
+    }
   }
 
   get timeout(): number {
@@ -93,6 +162,7 @@ export default class SocketAdapter {
     reason?: string,
     timeout: number = 10000
   ): Promise<'ok' | 'timeout'> {
+    this.disconnectGeneration += 1
     return new Promise((resolve) => {
       setTimeout(() => resolve('timeout'), timeout)
       this.socket.disconnect(
