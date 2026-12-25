@@ -1561,9 +1561,10 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   }
 
   /**
-   * Builds the full signed URL from the path the server returns. The path is encoded like
-   * `encodeURI` does, except that the escapes already in it, such as a `%3F` for a `?` in the
-   * key, are kept. The query the server returned is kept as it is.
+   * Builds the full signed URL from the path the server returns. The server sends the key as
+   * stored, with only a `?` encoded as `%3F`, so the path is encoded like `encodeURI` does and
+   * only that `%3F` is kept: any other `%` belongs to the key and must reach the server as `%25`.
+   * The query the server returned is kept as it is.
    */
   private _toSignedUrl(
     signedPath: string,
@@ -1582,7 +1583,9 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     if (options?.cacheNonce != null) extraQuery.set('cacheNonce', String(options.cacheNonce))
 
     const query = [serverQuery, extraQuery.toString()].filter(Boolean).join('&')
-    const url = encodeURI(`${this.url}${path}`).replace(/%25([0-9A-Fa-f]{2})/g, '%$1')
+    const url =
+      encodeURI(this.url).replace(/%25([0-9A-Fa-f]{2})/g, '%$1') +
+      encodeURI(path).replace(/%253F/gi, '%3F')
     return query ? `${url}?${query}` : url
   }
 
