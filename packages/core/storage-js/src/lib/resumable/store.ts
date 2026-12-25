@@ -75,9 +75,13 @@ export class UploadRegistry {
     this.store = options?.resumableUploadStore ?? createUploadStore()
   }
 
-  async key(url: string, bucket: string, id: string) {
-    const scope = await this.withStore(() => this.options?.resumableUploadScope?.())
-    return 'supabase.tus:' + JSON.stringify([url, bucket, scope]) + ':' + id
+  async key(url: string, bucket: string, id: string, headers?: Headers) {
+    try {
+      const scope = await this.options?.resumableUploadScope?.(headers)
+      return 'supabase.tus:' + JSON.stringify([url, bucket, scope]) + ':' + id
+    } catch (error) {
+      throw new StorageUnknownError('Could not determine the resumable upload account', error)
+    }
   }
 
   private async withStore<T>(

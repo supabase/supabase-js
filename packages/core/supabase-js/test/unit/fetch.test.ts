@@ -198,6 +198,7 @@ describe('fetch module', () => {
       await authFetch('https://example.com')
 
       expect(mockSet).not.toHaveBeenCalledWith('Authorization', expect.stringContaining('Bearer'))
+      expect(getAccessToken).not.toHaveBeenCalled()
     })
 
     describe('omitApiKeyAsBearer option', () => {

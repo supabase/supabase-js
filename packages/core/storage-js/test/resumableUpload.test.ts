@@ -340,6 +340,91 @@ test.each([408, 409, 429, 503])(
   }
 )
 
+test('starts a new retry budget when HEAD confirms the lost PATCH reached Storage', async () => {
+  const { bucket, requests } = setup(
+    created(),
+    new TypeError('first response lost'),
+    head(2),
+    new TypeError('last response lost'),
+    head(4, ids)
+  )
+  const { data, error } = await bucket.uploadResumable('video', file, {
+    chunkSize: 2,
+    retryDelays: [0],
+  }).done
+  expect(error).toBeNull()
+  expect(data?.id).toBe('object')
+  expect(requests.map((r) => r.method)).toEqual(['POST', 'PATCH', 'HEAD', 'PATCH', 'HEAD'])
+})
+
+test('a partial HEAD offset does not replenish the retry budget', async () => {
+  const { bucket, requests } = setup(
+    created(),
+    new TypeError('lost'),
+    head(1),
+    new Response('busy', { status: 503 })
+  )
+  const { error } = await bucket.uploadResumable('video', file, {
+    chunkSize: 2,
+    retryDelays: [0],
+  }).done
+  expect(error?.status).toBe(503)
+  expect(requests.map((r) => r.method)).toEqual(['POST', 'PATCH', 'HEAD', 'PATCH'])
+})
+
+test('cancel after a failed PATCH removes the record and attempts termination once', async () => {
+  const { bucket, requests } = setup(
+    created(),
+    new Error('offline'),
+    new Response(null, { status: 500 })
+  )
+  const upload = bucket.uploadResumable('video', file, { retryDelays: [] })
+  const result = await upload.done
+  expect(result.error?.name).toBe('StorageUnknownError')
+  expect((await bucket.listResumableUploads()).data).toHaveLength(1)
+  await Promise.all([upload.cancel(), upload.cancel()])
+  expect(requests.map((r) => r.method)).toEqual(['POST', 'PATCH', 'DELETE'])
+  expect((await bucket.listResumableUploads()).data).toEqual([])
+  expect(await upload.done).toBe(result)
+})
+
+test('an old handle cannot cancel a replacement upload with the same id', async () => {
+  const { bucket, requests } = setup(
+    created(),
+    new Error('offline'),
+    new Response(null, { status: 410 }),
+    created(endpoint + '/replacement'),
+    new Error('offline')
+  )
+  const first = bucket.uploadResumable('video', file, { retryDelays: [] })
+  await first.done
+  const replacement = bucket.uploadResumable('video', file, { uploadId: first.id, retryDelays: [] })
+  await replacement.done
+  await first.cancel()
+  expect((await bucket.listResumableUploads()).data?.map(({ id }) => id)).toEqual([first.id])
+  expect(requests.map((r) => r.method)).toEqual(['POST', 'PATCH', 'HEAD', 'POST', 'PATCH'])
+})
+
+test('a throwing progress listener cannot replace a committed result', async () => {
+  const { bucket, requests } = setup(created(), patch(4, true))
+  const failure = new Error('listener failed')
+  const report = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+  try {
+    const upload = bucket.throwOnError().uploadResumable('video', file, {
+      onProgress: () => {
+        throw failure
+      },
+    })
+    expect((await upload.done).data).toMatchObject({ id: 'object', versionId: 'version' })
+    expect(report).toHaveBeenCalledWith(expect.any(String), failure)
+    await upload.cancel()
+    expect(requests.map((r) => r.method)).toEqual(['POST', 'PATCH'])
+    expect((await bucket.listResumableUploads()).data).toEqual([])
+  } finally {
+    report.mockRestore()
+  }
+})
+
 test('stops when the next delay would exceed the time budget', async () => {
   const { bucket, requests } = setup(created(), new TypeError('offline'))
   const { error } = await bucket.uploadResumable('video', file, {

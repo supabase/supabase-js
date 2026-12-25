@@ -15,6 +15,8 @@ export class TusUpload {
   private readonly size: number
   private readonly source: Blob | Uint8Array
   private readonly controller = new AbortController()
+  private task?: Promise<ResumableUploadResult>
+  private cancellation?: Promise<void>
   private paused: Promise<void> | undefined
   private wake: (() => void) | undefined
   private needsHead = false
@@ -56,15 +58,39 @@ export class TusUpload {
   cancel() {
     this.controller.abort()
     this.resume()
+    return (this.cancellation ??= this.discardAfterFailure())
   }
 
-  async run(): Promise<ResumableUploadResult> {
+  private async discardAfterFailure() {
+    try {
+      await this.task
+    } catch {
+      // Active cancellation already terminates in start(). After a failure the
+      // handle must reacquire ownership before touching the saved upload.
+      if (!this.url) return
+      await this.withLock(async () => {
+        const record = await this.registry.read(this.key)
+        if (record?.url === this.url) await this.terminate()
+      })
+    }
+  }
+
+  run() {
+    return (this.task = this.execute())
+  }
+
+  private async execute(): Promise<ResumableUploadResult> {
     if (this.options.uploadId === undefined && !this.id) {
       throw new StorageError('Creating a resumable upload requires crypto.randomUUID()')
     }
     this.key = await this.registry.key(this.baseUrl, this.bucket, this.id)
-    const busy = new StorageError('This upload is already running')
-    if (activeUploads.has(this.key)) throw busy
+    const result = await this.withLock(() => this.start())
+    if (!result) throw new StorageError('This upload is already running')
+    return result
+  }
+
+  private async withLock<T>(operation: () => Promise<T>): Promise<T | undefined> {
+    if (activeUploads.has(this.key)) return
     activeUploads.add(this.key)
     try {
       // The same IndexedDB record can also be opened in another tab.
@@ -75,9 +101,9 @@ export class TusUpload {
             'supabase.tus:' + this.id,
             { ifAvailable: true },
             (lock) => {
-              if (!lock) throw busy
+              if (!lock) return
               entered = true
-              return this.start()
+              return operation()
             }
           )
         }
@@ -87,7 +113,7 @@ export class TusUpload {
         if (entered || !(error instanceof DOMException && error.name === 'SecurityError'))
           throw error
       }
-      return await this.start()
+      return await operation()
     } finally {
       activeUploads.delete(this.key)
     }
@@ -167,11 +193,6 @@ export class TusUpload {
     fields: Record<string, string> = {},
     body: BodyInit | null = null
   ) {
-    // Use the supplied authenticated fetch on every request, including retries.
-    if (this.key !== (await this.registry.key(this.baseUrl, this.bucket, this.id))) {
-      throw new StorageError('The account changed during the resumable upload')
-    }
-    if (signal.aborted) throw signal.reason
     const headers = new Headers(this.getHeaders())
     // The Storage tus preflight allows Authorization and apikey, but not the
     // SDK's default X-Client-Info. Explicit upload headers still take precedence.
@@ -179,6 +200,11 @@ export class TusUpload {
       headers.delete('x-client-info')
     }
     for (const [name, value] of Object.entries(this.options.headers ?? {})) headers.set(name, value)
+    // Resolve the account and its credentials together for every request, including retries.
+    if (this.key !== (await this.registry.key(this.baseUrl, this.bucket, this.id, headers))) {
+      throw new StorageError('The account changed during the resumable upload')
+    }
+    if (signal.aborted) throw signal.reason
     headers.set('Tus-Resumable', '1.0.0')
     for (const name of [
       'x-upsert',
@@ -237,16 +263,28 @@ export class TusUpload {
   private async finish(headers: Headers) {
     const id = headers.get('Supabase-Object-Id')
     const versionId = headers.get('Supabase-Object-Version-Id')
-    if (this.url) await this.registry.remove(this.key)
+    if (this.url) {
+      this.url = undefined
+      await this.registry.remove(this.key)
+    }
     if (!id || !versionId) {
       throw new StorageError('All bytes were received but the object commit could not be confirmed')
     }
-    this.options.onProgress?.(this.size, this.size)
+    void this.reportProgress(this.size)
     return { path: this.path, fullPath: this.bucket + '/' + this.path, id, versionId }
   }
 
+  // Listeners observe server progress. Their errors cannot undo a committed upload.
+  private async reportProgress(offset: number) {
+    try {
+      await this.options.onProgress?.(offset, this.size)
+    } catch (error) {
+      console.error('Resumable upload progress callback failed', error)
+    }
+  }
+
   private async transfer(metadata: string, chunkSize: number) {
-    const { onProgress, retryDelays = RETRY_DELAYS, retryTimeout = 120000 } = this.options
+    const { retryDelays = RETRY_DELAYS, retryTimeout = 120000 } = this.options
     const { signal } = this.controller
     let offset = 0
     let retry: { attempt: number; deadline: number; error: unknown } | undefined
@@ -298,10 +336,11 @@ export class TusUpload {
           lastExpiredOffset = offset
           retry = undefined
           offset = 0
-          onProgress?.(0, this.size)
+          void this.reportProgress(0)
           continue
         }
         if (error instanceof StorageApiError && error.code === 'KeyAlreadyExists') {
+          this.url = undefined
           await this.registry.remove(this.key)
         }
         if (!retryable(error, method)) throw error
@@ -321,16 +360,18 @@ export class TusUpload {
       offset = readOffset(headers, this.size)
       if (method === 'PATCH') {
         if (offset !== end) throw new StorageError('Unexpected offset after uploading a chunk')
-        retry = undefined
       } else if (headers.get('Upload-Length') !== String(this.size)) {
         throw new StorageError('Resumable upload length does not match the file')
       }
+      // A HEAD can confirm the entire previous PATCH even if its response was lost.
+      // A partial or unchanged offset still belongs to the same retry budget.
+      if (offset >= end) retry = undefined
       // A lost final response is resolved by HEAD. A full byte count alone
       // does not prove that Storage committed the object.
       if (offset === this.size && (method === 'HEAD' || this.committed(headers))) {
         return this.finish(headers)
       }
-      if (offset < this.size) onProgress?.(offset, this.size)
+      if (offset < this.size) void this.reportProgress(offset)
     }
   }
 }

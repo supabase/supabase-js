@@ -41,6 +41,124 @@ test('browser uploads stay with their original Supabase Auth user across a sessi
   }
 })
 
+describe('browser resumable upload sessions', () => {
+  const url = 'https://project.supabase.co'
+  const file = new Uint8Array(1)
+  const session = (id: string, token: string) => ({
+    data: { session: { user: { id }, access_token: token } },
+    error: null,
+  })
+  const created = () =>
+    new Response(null, {
+      status: 201,
+      headers: { Location: url + '/storage/v1/upload/resumable/id' },
+    })
+  const completed = () =>
+    new Response(null, {
+      status: 204,
+      headers: {
+        'Upload-Offset': '1',
+        'Supabase-Object-Id': 'object',
+        'Supabase-Object-Version-Id': 'version',
+      },
+    })
+  beforeEach(() => {
+    jest.spyOn(helpers, 'isBrowser').mockReturnValue(true)
+  })
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  test('uses one session snapshot per dispatch and stops before the next account sends bytes', async () => {
+    const send = jest.fn().mockResolvedValueOnce(created())
+    const client = createClient(url, 'test-key', { global: { fetch: send } })
+    client.auth.getSession = jest
+      .fn()
+      .mockResolvedValueOnce(session('alice', 'alice-at-start'))
+      .mockResolvedValueOnce(session('alice', 'alice-at-post'))
+      .mockResolvedValue(session('bob', 'bob-token'))
+    const { error } = await client.storage.from('videos').uploadResumable('private', file).done
+    expect(error?.message).toContain('account changed')
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0][1].headers.get('Authorization')).toBe('Bearer alice-at-post')
+  })
+
+  test('refreshes the token for the same account on the next chunk', async () => {
+    const send = jest.fn().mockResolvedValueOnce(created()).mockResolvedValueOnce(completed())
+    const client = createClient(url, 'test-key', { global: { fetch: send } })
+    client.auth.getSession = jest
+      .fn()
+      .mockResolvedValueOnce(session('alice', 'at-start'))
+      .mockResolvedValueOnce(session('alice', 'at-post'))
+      .mockResolvedValue(session('alice', 'at-patch'))
+    const { error } = await client.storage.from('videos').uploadResumable('private', file).done
+    expect(error).toBeNull()
+    expect(send.mock.calls.map(([, init]) => init.headers.get('Authorization'))).toEqual([
+      'Bearer at-post',
+      'Bearer at-patch',
+    ])
+    expect(client.auth.getSession).toHaveBeenCalledTimes(3)
+  })
+
+  test('resolves a token-only session with its own token and never lists it as a guest', async () => {
+    const send = jest
+      .fn()
+      .mockResolvedValueOnce(created())
+      .mockRejectedValueOnce(new Error('offline'))
+    const client = createClient(url, 'test-key', { global: { fetch: send } })
+    const missing = new Proxy(
+      {},
+      {
+        get: () => {
+          throw new Error('user not cached')
+        },
+      }
+    )
+    client.auth.getSession = jest.fn().mockResolvedValue({
+      data: { session: { user: missing, access_token: 'token-only' } },
+      error: null,
+    })
+    client.auth.getUser = jest
+      .fn()
+      .mockResolvedValue({ data: { user: { id: 'alice' } }, error: null })
+    const bucket = client.storage.from('videos')
+    const first = bucket.uploadResumable('private', file, { retryDelays: [] })
+    await first.done
+    expect(client.auth.getUser).toHaveBeenCalledWith('token-only')
+    expect(send).toHaveBeenCalledTimes(2)
+    client.auth.getSession = jest.fn().mockResolvedValue(session('alice', 'refreshed'))
+    expect((await bucket.listResumableUploads()).data?.map(({ id }) => id)).toEqual([first.id])
+    client.auth.getSession = jest.fn().mockResolvedValue({ data: { session: null }, error: null })
+    expect((await bucket.listResumableUploads()).data).toEqual([])
+  })
+
+  test('an undefined override preserves the default account scope', async () => {
+    const send = jest
+      .fn()
+      .mockResolvedValueOnce(created())
+      .mockRejectedValueOnce(new Error('offline'))
+    const client = createClient(url, 'test-key', {
+      global: { fetch: send },
+      storage: { resumableUploadScope: undefined },
+    })
+    client.auth.getSession = jest.fn().mockResolvedValue(session('alice', 'token'))
+    const bucket = client.storage.from('videos')
+    await bucket.uploadResumable('private', file, { retryDelays: [] }).done
+    expect((await bucket.listResumableUploads()).data).toHaveLength(1)
+    client.auth.getSession = jest.fn().mockResolvedValue(session('bob', 'token'))
+    expect((await bucket.listResumableUploads()).data).toEqual([])
+  })
+
+  test('keeps an explicit scope callback for custom account namespaces', async () => {
+    const scope = jest.fn().mockReturnValue('custom')
+    const client = createClient(url, 'test-key', { storage: { resumableUploadScope: scope } })
+    client.auth.getSession = jest.fn()
+    await client.storage.from('videos').listResumableUploads()
+    expect(scope).toHaveBeenCalledTimes(1)
+    expect(client.auth.getSession).not.toHaveBeenCalled()
+  })
+})
+
 test('resumable uploads use the current token and configured fetch for every chunk', async () => {
   let token = 'first'
   const requests: Request[] = []

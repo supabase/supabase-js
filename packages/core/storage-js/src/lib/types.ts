@@ -295,7 +295,7 @@ export interface ResumableUploadOptions extends Omit<FileOptions, 'duplex'> {
   retryDelays?: readonly number[]
   /** Maximum retry time per chunk in milliseconds. Defaults to 120000. */
   retryTimeout?: number
-  /** Called with the server offset, which may decrease on resync or expiry. */
+  /** Reports the server offset, which may decrease. Listener errors are logged and do not stop the upload. */
   onProgress?: (bytesUploaded: number, totalBytes: number) => void
   /** Aborting cancels the upload and discards its resume record. */
   signal?: AbortSignal
@@ -330,8 +330,8 @@ export interface ResumableUpload {
   pause(): void
   /** Read the server's offset and continue the paused upload. */
   resume(): void
-  /** Abort the active request and attempt to terminate the unfinished upload. */
-  cancel(): void
+  /** Abort the active request or discard an unfinished upload after failure. Resolves after cleanup. */
+  cancel(): Promise<void>
 }
 
 /** Optional adapter for durable recovery outside the browser or for per-user storage. */

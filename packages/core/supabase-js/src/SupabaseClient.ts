@@ -420,18 +420,16 @@ export default class SupabaseClient<
       retry: settings.db.retry,
     })
 
-    this.storage = new SupabaseStorageClient(this.storageUrl.href, this.headers, this.fetch, {
-      // IndexedDB outlives the session. Keep pending uploads separate on shared browsers.
-      ...(!this.accessToken &&
-        isBrowser() && {
-          resumableUploadScope: async () => {
-            const { data, error } = await this.auth.getSession()
-            if (error) throw error
-            return data.session?.user.id ?? null
-          },
-        }),
-      ...options?.storage,
-    })
+    const storage = { ...options?.storage }
+    if (!this.accessToken && isBrowser()) {
+      storage.resumableUploadScope ??= this._getResumableUploadScope.bind(this)
+    }
+    this.storage = new SupabaseStorageClient(
+      this.storageUrl.href,
+      this.headers,
+      this.fetch,
+      storage
+    )
 
     if (!settings.accessToken) {
       this._listenForAuthEvents()
@@ -661,6 +659,27 @@ export default class SupabaseClient<
     const { data } = await this.auth.getSession()
 
     return data.session?.access_token ?? null
+  }
+
+  private async _getResumableUploadScope(headers?: Headers): Promise<string | null> {
+    const {
+      data: { session },
+      error,
+    } = await this.auth.getSession()
+    if (error) throw error
+
+    // A second session read during dispatch could pick up another account's token.
+    // Pin the signed-out fallback too, in case a sign-in races the request.
+    if (headers && !headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${session?.access_token ?? this.supabaseKey}`)
+    }
+    if (!session) return null
+    if (session.user && 'id' in session.user && session.user.id) return session.user.id
+
+    // With separate userStorage, the user can be an empty proxy that throws on property access.
+    const { data, error: userError } = await this.auth.getUser(session.access_token)
+    if (userError) throw userError
+    return data.user.id
   }
 
   private async _getAccessToken() {

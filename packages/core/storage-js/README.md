@@ -300,8 +300,11 @@ await storageClient.analytics.deleteBucket('analytics-data')
   `upload.pause()` to stop after the current request or `upload.resume()` to check
   the server offset and continue. Progress may go down after a connection failure.
   If the URL expires, the SDK starts again from zero. Await `upload.done` for the
-  committed object. Calling `upload.cancel()` or aborting the supplied `signal`
-  discards the record and attempts to terminate the server upload.
+  committed object. The SDK logs progress callback errors and continues the
+  transfer. Call `await upload.cancel()` or abort the supplied `signal` to discard
+  the record and attempt to terminate the server upload. After a transfer error,
+  `await upload.cancel()` discards the unfinished upload without changing the
+  original result. A newer active transfer or replacement keeps its record.
 
   After a reload, ask the user for the **same file**. The SDK checks its size and
   destination but cannot distinguish two files of the same size by their contents.
@@ -323,8 +326,9 @@ await storageClient.analytics.deleteBucket('analytics-data')
   the next chunk. Signed-out users share the same local scope. With a custom
   `accessToken` or standalone Storage client, set `resumableUploadScope` in the
   Storage options to a function returning the current user's stable, non-secret
-  id. This separates listings on shared devices. Other scripts on the same
-  origin can still access IndexedDB.
+  id. For requests, the callback receives `headers` and can set `Authorization`
+  from the same session. Local lookups omit `headers`. This separates listings
+  on shared devices. Other scripts on the same origin can still access IndexedDB.
 
   Without IndexedDB, records live only for the lifetime of the client. Supply
   `resumableUploadStore` to persist across restarts. The store must provide
