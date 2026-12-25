@@ -497,6 +497,21 @@ test('bounds restarts even when every new upload loses the same second chunk', a
   expect((await bucket.listResumableUploads()).data).toEqual([])
 })
 
+test('a 404 from a custom account lookup does not expire the saved upload', async () => {
+  const send = jest.fn().mockResolvedValueOnce(created())
+  const bucket = new StorageClient(base, {}, send, {
+    resumableUploadScope: (headers) => {
+      if (headers && send.mock.calls.length) throw new StorageApiError('Lookup failed', 404, '404')
+      return 'alice'
+    },
+  }).from('videos')
+  const upload = bucket.uploadResumable('video', file, { retryDelays: [] })
+  const { error } = await upload.done
+  expect(send).toHaveBeenCalledTimes(1)
+  expect((await bucket.listResumableUploads()).data?.map(({ id }) => id)).toEqual([upload.id])
+  expect(error?.message).toContain('upload account')
+})
+
 test('releases the remote upload if persistence fails before the first chunk', async () => {
   const { adapter } = store()
   adapter.setItem = () => {

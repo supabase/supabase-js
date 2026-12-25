@@ -100,6 +100,62 @@ describe('browser resumable upload sessions', () => {
     expect(client.auth.getSession).toHaveBeenCalledTimes(3)
   })
 
+  test.each(['global', 'upload'])(
+    'rejects a conflicting %s Authorization before creating an upload',
+    async (source) => {
+      const send = jest.fn().mockResolvedValueOnce(created()).mockResolvedValueOnce(completed())
+      const headers = { authorization: 'Bearer bob-token' }
+      const client = createClient(url, 'test-key', {
+        global: { fetch: send, headers: source === 'global' ? headers : undefined },
+      })
+      client.auth.getSession = jest.fn().mockResolvedValue(session('alice', 'alice-token'))
+      const bucket = client.storage.from('videos')
+      const { error } = await bucket.uploadResumable('private', file, {
+        headers: source === 'upload' ? headers : undefined,
+      }).done
+      expect(send).not.toHaveBeenCalled()
+      expect(error?.message).toContain('Authorization')
+      expect((await bucket.listResumableUploads()).data).toEqual([])
+    }
+  )
+
+  test('does not send a user token under the signed-out scope', async () => {
+    const send = jest.fn().mockResolvedValueOnce(created()).mockResolvedValueOnce(completed())
+    const client = createClient(url, 'test-key', { global: { fetch: send } })
+    client.auth.getSession = jest.fn().mockResolvedValue({ data: { session: null }, error: null })
+    const bucket = client.storage.from('videos')
+    const { error } = await bucket.uploadResumable('private', file, {
+      headers: { Authorization: 'Bearer bob-token' },
+    }).done
+    expect(error?.message).toContain('Authorization')
+    expect(send).not.toHaveBeenCalled()
+    const guest = bucket.uploadResumable('public', file, {
+      headers: { Authorization: 'Bearer test-key' },
+    })
+    expect((await guest.done).error).toBeNull()
+  })
+
+  test('stops before PATCH if a matching upload header becomes stale after a refresh', async () => {
+    const send = jest.fn().mockResolvedValueOnce(created()).mockResolvedValueOnce(completed())
+    const client = createClient(url, 'test-key', {
+      global: { fetch: send, headers: { Authorization: 'Bearer other-token' } },
+    })
+    client.auth.getSession = jest
+      .fn()
+      .mockResolvedValueOnce(session('alice', 'original'))
+      .mockResolvedValueOnce(session('alice', 'original'))
+      .mockResolvedValue(session('alice', 'refreshed'))
+    const bucket = client.storage.from('videos')
+    const upload = bucket.uploadResumable('private', file, {
+      headers: { authorization: 'bearer original' },
+    })
+    expect((await upload.done).error?.message).toContain('Authorization')
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0][1].headers.get('Authorization')).toBe('Bearer original')
+    expect(client.auth.getSession).toHaveBeenCalledTimes(3)
+    expect((await bucket.listResumableUploads()).data?.map(({ id }) => id)).toEqual([upload.id])
+  })
+
   test('resolves a token-only session with its own token and never lists it as a guest', async () => {
     const send = jest
       .fn()

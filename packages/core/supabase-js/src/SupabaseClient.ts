@@ -15,7 +15,7 @@ import {
   type RealtimeClientOptions,
   type RealtimeRemoveChannelResponse,
 } from '@supabase/realtime-js'
-import { StorageClient as SupabaseStorageClient } from '@supabase/storage-js'
+import { StorageClient as SupabaseStorageClient, StorageError } from '@supabase/storage-js'
 import {
   DEFAULT_AUTH_OPTIONS,
   DEFAULT_DB_OPTIONS,
@@ -670,8 +670,15 @@ export default class SupabaseClient<
 
     // A second session read during dispatch could pick up another account's token.
     // Pin the signed-out fallback too, in case a sign-in races the request.
-    if (headers && !headers.has('Authorization')) {
-      headers.set('Authorization', `Bearer ${session?.access_token ?? this.supabaseKey}`)
+    if (headers) {
+      const expected = `Bearer ${session?.access_token ?? this.supabaseKey}`
+      const supplied = headers.get('Authorization')
+      if (supplied !== null && supplied.replace(/^Bearer +/i, 'Bearer ') !== expected) {
+        throw new StorageError(
+          'The resumable upload Authorization header does not match the current credentials. Omit it to use automatic authentication.'
+        )
+      }
+      headers.set('Authorization', expected)
     }
     if (!session) return null
     if (session.user && 'id' in session.user && session.user.id) return session.user.id

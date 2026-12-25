@@ -245,6 +245,9 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   /**
    * Start a resumable tus upload. Only confirmed bytes count toward progress.
    * Creation sends no file bytes so the URL can be saved before the first chunk.
+   * With the default Supabase Auth browser scope, an Authorization header in
+   * `options.headers` or `global.headers` must match the current bearer token
+   * (the project key when signed out). Omit it to follow session refreshes.
    *
    * @category Storage
    * @subcategory File Buckets

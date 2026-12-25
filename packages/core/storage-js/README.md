@@ -323,12 +323,21 @@ await storageClient.analytics.deleteBucket('analytics-data')
   `createSignedUploadUrl` when starting and resuming. The token controls upsert.
   Browser records live in IndexedDB, scoped to the Storage URL, bucket and
   signed-in Supabase Auth user. A change of account stops the transfer before
-  the next chunk. Signed-out users share the same local scope. With a custom
-  `accessToken` or standalone Storage client, set `resumableUploadScope` in the
-  Storage options to a function returning the current user's stable, non-secret
-  id. For requests, the callback receives `headers` and can set `Authorization`
-  from the same session. Local lookups omit `headers`. This separates listings
-  on shared devices. Other scripts on the same origin can still access IndexedDB.
+  the next chunk. Signed-out users share the same local scope.
+
+  With the default browser scope, omit `Authorization` so the SDK can refresh
+  the token between requests. If you supply it, `uploadResumable` headers
+  override `global.headers.Authorization`. Before each request, the SDK rejects
+  a bearer token that differs from the current session token or, when signed
+  out, the project key. If a token becomes stale, resume with the same upload
+  id after removing the override.
+
+  With a custom `accessToken` or standalone Storage client, set
+  `resumableUploadScope` in the Storage options to a function returning the
+  current user's stable, non-secret id. For requests, the callback receives
+  `headers` and can set `Authorization` from the same session. Local lookups
+  omit `headers`. This separates listings on shared devices. Other scripts on
+  the same origin can still access IndexedDB.
 
   Without IndexedDB, records live only for the lifetime of the client. Supply
   `resumableUploadStore` to persist across restarts. The store must provide

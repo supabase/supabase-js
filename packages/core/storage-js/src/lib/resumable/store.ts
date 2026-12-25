@@ -1,5 +1,5 @@
 import type { StorageClientOptions } from '../../StorageClient'
-import { StorageUnknownError } from '../common/errors'
+import { isStorageError, StorageApiError, StorageUnknownError } from '../common/errors'
 import type { PendingUpload, ResumableUploadStore } from '../types'
 
 // Never persist request headers, credentials, source bytes or a speculative offset.
@@ -80,6 +80,9 @@ export class UploadRegistry {
       const scope = await this.options?.resumableUploadScope?.(headers)
       return 'supabase.tus:' + JSON.stringify([url, bucket, scope]) + ':' + id
     } catch (error) {
+      // Keep credential conflicts non-retryable, but don't mistake an HTTP
+      // error from an account lookup for a response from the upload endpoint.
+      if (isStorageError(error) && !(error instanceof StorageApiError)) throw error
       throw new StorageUnknownError('Could not determine the resumable upload account', error)
     }
   }
