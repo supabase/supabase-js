@@ -18,6 +18,7 @@ import type { HeartbeatTimer, WebSocketLikeConstructor } from '../RealtimeClient
 
 export default class SocketAdapter {
   private socket: Socket
+  private disconnectGeneration = 0
 
   constructor(endPoint: string, options: SocketOptions) {
     this.socket = new Socket(endPoint, options)
@@ -48,6 +49,7 @@ export default class SocketAdapter {
     const originalTeardown = internalSocket.teardown.bind(this.socket)
     internalSocket.teardown = (callback?: () => void, code?: number, reason?: string) => {
       const connToClose = internalSocket.conn
+      const generationAtTeardown = this.disconnectGeneration
       return originalTeardown(
         () => {
           const shouldNotifyError = Boolean(
@@ -73,7 +75,10 @@ export default class SocketAdapter {
               }
             }
           } finally {
-            if (!(shouldNotifyError && internalSocket.closeWasClean)) {
+            const disconnectedDuringTeardown =
+              shouldNotifyError &&
+              (internalSocket.closeWasClean || this.disconnectGeneration !== generationAtTeardown)
+            if (!disconnectedDuringTeardown) {
               callback?.()
             }
           }
@@ -157,6 +162,7 @@ export default class SocketAdapter {
     reason?: string,
     timeout: number = 10000
   ): Promise<'ok' | 'timeout'> {
+    this.disconnectGeneration += 1
     return new Promise((resolve) => {
       setTimeout(() => resolve('timeout'), timeout)
       this.socket.disconnect(
