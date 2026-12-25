@@ -2,6 +2,7 @@ import WebSocketFactory, { WebSocketLike } from './lib/websocket-factory'
 
 import {
   CHANNEL_EVENTS,
+  CHANNEL_STATES,
   CONNECTION_STATE,
   DEFAULT_VERSION,
   DEFAULT_TIMEOUT,
@@ -46,6 +47,8 @@ const CONNECTION_TIMEOUTS = {
   HEARTBEAT_INTERVAL: 25000,
   RECONNECT_DELAY: 10,
   HEARTBEAT_TIMEOUT_FALLBACK: 100,
+  DEFAULT_REJOIN_BATCH_SIZE: 10,
+  DEFAULT_REJOIN_INTERVAL_MS: 100,
 } as const
 
 const RECONNECT_INTERVALS = [1000, 2000, 5000, 10000] as const
@@ -97,6 +100,21 @@ export type RealtimeClientOptions = {
    * Defaults to `globalThis.sessionStorage` when accessible, otherwise an in-memory store.
    */
   sessionStorage?: Storage
+  /**
+   * Maximum number of errored channels rejoined per batch after a socket reconnect.
+   * Set to `Infinity` or `0` to rejoin all errored channels at once.
+   *
+   * @default 10
+   */
+  rejoinBatchSize?: number
+  /**
+   * Delay in milliseconds between channel rejoin batches after a socket reconnect,
+   * and maximum jitter applied before the first batch when pacing multiple batches.
+   * Set to `0` to disable rejoin pacing.
+   *
+   * @default 100
+   */
+  rejoinIntervalMs?: number
 }
 
 function createMemorySessionStorage(): Storage {
@@ -240,6 +258,10 @@ export default class RealtimeClient {
   private _pendingWorkerHeartbeatRef: string | null = null
   private _pendingDisconnectTimer: ReturnType<typeof setTimeout> | null = null
   private _disconnectOnEmptyChannelsAfterMs: number = 0
+  private _rejoinBatchSize: number = CONNECTION_TIMEOUTS.DEFAULT_REJOIN_BATCH_SIZE
+  private _rejoinIntervalMs: number = CONNECTION_TIMEOUTS.DEFAULT_REJOIN_INTERVAL_MS
+  private _rejoinQueue: RealtimeChannel[] = []
+  private _rejoinPacingTimer: ReturnType<typeof setTimeout> | undefined = undefined
 
   /**
    * Initializes the Socket.
@@ -295,6 +317,22 @@ export default class RealtimeClient {
     this.socketAdapter = new SocketAdapter(endPoint, socketAdapterOptions)
     this.httpEndpoint = httpEndpointURL(endPoint)
 
+    if (options?.rejoinBatchSize !== undefined) {
+      if (options.rejoinBatchSize === 0 || options.rejoinBatchSize === Infinity) {
+        this._rejoinBatchSize = Infinity
+      } else if (Number.isFinite(options.rejoinBatchSize) && options.rejoinBatchSize > 0) {
+        this._rejoinBatchSize = Math.max(1, Math.floor(options.rejoinBatchSize))
+      }
+    }
+    if (options?.rejoinIntervalMs !== undefined) {
+      if (!Number.isFinite(options.rejoinIntervalMs) || options.rejoinIntervalMs <= 0) {
+        this._rejoinIntervalMs = 0
+      } else {
+        // Clamp to Node.js 32-bit signed setTimeout max to avoid overflowing to 1ms.
+        this._rejoinIntervalMs = Math.min(options.rejoinIntervalMs, 2_147_483_647)
+      }
+    }
+
     this.fetch = this._resolveFetch(options?.fetch)
   }
 
@@ -348,6 +386,7 @@ export default class RealtimeClient {
    */
   async disconnect(code?: number, reason?: string) {
     this._cancelPendingDisconnect()
+    this._clearRejoinQueue()
     if (this.isDisconnecting()) {
       return 'ok'
     }
@@ -728,6 +767,7 @@ export default class RealtimeClient {
       }
     })
     this.socketAdapter.onClose(() => {
+      this._pauseRejoinTimer()
       if (this.worker && this.workerRef) {
         this._terminateWorker()
       }
@@ -737,6 +777,92 @@ export default class RealtimeClient {
         this._pendingWorkerHeartbeatRef = null
       }
     })
+  }
+
+  /** @internal */
+  _shouldDeferChannelRejoin(channel: RealtimeChannel): boolean {
+    if (!this._isRejoinPacingEnabled() || !this.channels.includes(channel)) {
+      return false
+    }
+    if (this._rejoinQueue.length === 0) {
+      const erroredCount = this.channels.filter((c) => c.state === CHANNEL_STATES.errored).length
+      if (erroredCount <= this._rejoinBatchSize) {
+        return false
+      }
+    }
+    if (!this._rejoinQueue.includes(channel)) {
+      this._rejoinQueue.push(channel)
+    }
+    if (this._rejoinPacingTimer === undefined) {
+      const initialJitter = Math.floor(Math.random() * this._rejoinIntervalMs)
+      this._rejoinPacingTimer = setTimeout(() => {
+        this._processNextRejoinBatch()
+      }, initialJitter)
+    }
+    return true
+  }
+
+  /** @internal */
+  private _isRejoinPacingEnabled(): boolean {
+    return (
+      this._rejoinIntervalMs > 0 &&
+      Number.isFinite(this._rejoinBatchSize) &&
+      this._rejoinBatchSize > 0
+    )
+  }
+
+  /** @internal */
+  private _pauseRejoinTimer(): void {
+    if (this._rejoinPacingTimer !== undefined) {
+      clearTimeout(this._rejoinPacingTimer)
+      this._rejoinPacingTimer = undefined
+    }
+    this._rejoinQueue = this._rejoinQueue.filter(
+      (channel) => channel.state === CHANNEL_STATES.errored
+    )
+  }
+
+  /** @internal */
+  private _clearRejoinQueue(): void {
+    if (this._rejoinPacingTimer !== undefined) {
+      clearTimeout(this._rejoinPacingTimer)
+      this._rejoinPacingTimer = undefined
+    }
+    this._rejoinQueue = []
+  }
+
+  /** @internal */
+  private _processNextRejoinBatch(): void {
+    this._rejoinPacingTimer = undefined
+    if (!this.socketAdapter.isConnected()) {
+      this._pauseRejoinTimer()
+      return
+    }
+
+    let sent = 0
+    while (sent < this._rejoinBatchSize && this._rejoinQueue.length > 0) {
+      const nextChannel = this._rejoinQueue.shift()!
+      if (nextChannel.state !== CHANNEL_STATES.errored) {
+        continue
+      }
+      try {
+        nextChannel.channelAdapter.triggerOpenRejoin()
+      } catch (error) {
+        this.log('error', `Failed to rejoin channel ${nextChannel.topic}`, error)
+      }
+      sent += 1
+    }
+
+    // Prune any trailing non-errored channels before deciding whether another timer is needed.
+    this._rejoinQueue = this._rejoinQueue.filter(
+      (channel) => channel.state === CHANNEL_STATES.errored
+    )
+
+    if (this._rejoinQueue.length > 0) {
+      this._rejoinPacingTimer = setTimeout(() => {
+        this._processNextRejoinBatch()
+      }, this._rejoinIntervalMs)
+    }
   }
 
   /** @internal */
