@@ -827,6 +827,15 @@ describe('Shared connectivity signal', () => {
       })
       const sentHeaders = new Headers(fetchMock.mock.calls[0][1]?.headers)
       expect(sentHeaders.get('Authorization')).toBe('Bearer explicit-caller-token')
+
+      // Even if the caller passes the exact same bearer as accessTokenValue, preserve it.
+      await client.realtime.setAuth('cached-same-token')
+      await client.realtime.fetch('https://example.supabase.co/realtime/v1/api/broadcast', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer cached-same-token' },
+      })
+      const sameHeaders = new Headers(fetchMock.mock.calls[1][1]?.headers)
+      expect(sameHeaders.get('Authorization')).toBe('Bearer cached-same-token')
     } finally {
       await client.realtime.disconnect()
     }

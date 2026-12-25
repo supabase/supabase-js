@@ -91,6 +91,39 @@ export const wrapFetchWithConnectivityObserver = (
   }
 }
 
+function createAbortError(signal?: AbortSignal | null): Error {
+  if (signal && 'reason' in signal && signal.reason instanceof Error) {
+    return signal.reason
+  }
+  if (signal && 'reason' in signal && signal.reason !== undefined) {
+    return Object.assign(new Error(String(signal.reason)), { name: 'AbortError' })
+  }
+  return Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+}
+
+async function awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal | null): Promise<T> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    promise.catch(() => {})
+    throw createAbortError(signal)
+  }
+  let onAbort: (() => void) | undefined
+  const abortPromise = new Promise<never>((_, reject) => {
+    onAbort = () => reject(createAbortError(signal))
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    return await Promise.race([promise, abortPromise])
+  } finally {
+    promise.catch(() => {})
+    if (onAbort) {
+      signal.removeEventListener('abort', onAbort)
+    }
+  }
+}
+
 export const fetchWithAuth = (
   supabaseKey: string,
   supabaseUrl: string,
@@ -126,7 +159,7 @@ export const fetchWithAuth = (
       }
     }
 
-    const realToken = await getAccessToken()
+    const realToken = await awaitWithSignal(getAccessToken(), init?.signal)
     let headers = new HeadersConstructor(init?.headers)
 
     if (!headers.has('apikey')) {

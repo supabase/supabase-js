@@ -433,13 +433,15 @@ export default class SupabaseClient<
           if (isManualToken || !init?.headers) {
             return realtimeHttpFetch(input, init)
           }
-          const headers = new Headers(init.headers)
-          const cachedToken = (
-            this.realtime as unknown as { accessTokenValue?: string | null } | undefined
-          )?.accessTokenValue
-          if (cachedToken && headers.get('Authorization') === `Bearer ${cachedToken}`) {
-            headers.delete('Authorization')
+          const cachedAuthMarker = Symbol.for('supabase.realtime.cachedAuthHeader')
+          const rawHeaders = init.headers as Record<symbol, unknown>
+          const isCachedChannelAuth = Boolean(rawHeaders[cachedAuthMarker])
+          if (!isCachedChannelAuth) {
+            return realtimeHttpFetch(input, init)
           }
+          delete rawHeaders[cachedAuthMarker]
+          const headers = new Headers(init.headers)
+          headers.delete('Authorization')
           return realtimeHttpFetch(input, { ...init, headers })
         }
       : realtimeHttpFetch
