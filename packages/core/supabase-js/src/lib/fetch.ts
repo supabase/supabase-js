@@ -6,6 +6,7 @@ import {
   type TracePropagationTarget,
 } from '@supabase/tracing'
 import { isCloudflareWorkers } from './constants'
+import { isAbortLikeError, OfflineError, type ConnectivityManager } from './connectivity'
 import { getTraceContextExtractor } from './tracingRegistry'
 import type { TracePropagationOptions } from './types'
 
@@ -65,16 +66,75 @@ export const checkApiKeyFormat = (key: string): void => {
   )
 }
 
+export const wrapFetchWithConnectivityObserver = (
+  customFetch: Fetch,
+  connectivity?: ConnectivityManager
+): Fetch => {
+  if (!connectivity) {
+    return customFetch
+  }
+  return async (input, init) => {
+    try {
+      const response = await customFetch(input, init)
+      connectivity.markOnline()
+      return response
+    } catch (error) {
+      if (
+        !isAbortLikeError(error, init?.signal) &&
+        error !== undefined &&
+        !(error instanceof OfflineError)
+      ) {
+        connectivity.markNetworkError()
+      }
+      throw error
+    }
+  }
+}
+
+function createAbortError(signal?: AbortSignal | null): Error {
+  if (signal && 'reason' in signal && signal.reason instanceof Error) {
+    return signal.reason
+  }
+  if (signal && 'reason' in signal && signal.reason !== undefined) {
+    return Object.assign(new Error(String(signal.reason)), { name: 'AbortError' })
+  }
+  return Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+}
+
+async function awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal | null): Promise<T> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    promise.catch(() => {})
+    throw createAbortError(signal)
+  }
+  let onAbort: (() => void) | undefined
+  const abortPromise = new Promise<never>((_, reject) => {
+    onAbort = () => reject(createAbortError(signal))
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    return await Promise.race([promise, abortPromise])
+  } finally {
+    promise.catch(() => {})
+    if (onAbort) {
+      signal.removeEventListener('abort', onAbort)
+    }
+  }
+}
+
 export const fetchWithAuth = (
   supabaseKey: string,
   supabaseUrl: string,
   getAccessToken: () => Promise<string | null>,
   customFetch?: Fetch,
   tracePropagationOptions?: TracePropagationOptions,
-  options?: { omitApiKeyAsBearer?: boolean }
+  options?: { omitApiKeyAsBearer?: boolean; connectivity?: ConnectivityManager }
 ): Fetch => {
   const fetch = resolveFetch(customFetch)
   const HeadersConstructor = resolveHeadersConstructor()
+  const connectivity = options?.connectivity
 
   // Pre-compute trace propagation state once. When disabled, the per-request
   // path skips all tracing work with a single truthy check.
@@ -90,7 +150,16 @@ export const fetchWithAuth = (
   const allowKeyAsBearer = !(options?.omitApiKeyAsBearer && isNewApiKey(supabaseKey))
 
   return async (input, init) => {
-    const realToken = await getAccessToken()
+    if (connectivity) {
+      if (connectivity.offlineRequests === 'fail-fast' && connectivity.shouldFailFast()) {
+        throw new OfflineError()
+      }
+      if (connectivity.offlineRequests === 'wait' && connectivity.canWaitForOnline()) {
+        await connectivity.waitForOnline(init?.signal)
+      }
+    }
+
+    const realToken = await awaitWithSignal(getAccessToken(), init?.signal)
     let headers = new HeadersConstructor(init?.headers)
 
     if (!headers.has('apikey')) {
@@ -120,7 +189,20 @@ export const fetchWithAuth = (
       }
     }
 
-    return fetch(input, { ...init, headers })
+    if (!connectivity) {
+      return fetch(input, { ...init, headers })
+    }
+
+    try {
+      const response = await fetch(input, { ...init, headers })
+      connectivity.markOnline()
+      return response
+    } catch (error) {
+      if (!isAbortLikeError(error, init?.signal) && !(error instanceof OfflineError)) {
+        connectivity.markNetworkError()
+      }
+      throw error
+    }
   }
 }
 

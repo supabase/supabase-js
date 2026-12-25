@@ -966,6 +966,11 @@ export default class RealtimeChannel {
 
     if (this.socket.accessTokenValue) {
       headers['Authorization'] = `Bearer ${this.socket.accessTokenValue}`
+      Object.defineProperty(headers, Symbol.for('supabase.realtime.cachedAuthHeader'), {
+        value: true,
+        enumerable: false,
+        configurable: true,
+      })
     }
 
     const url = new URL(this.broadcastEndpointURL)

@@ -97,6 +97,17 @@ export type RealtimeClientOptions = {
    * Defaults to `globalThis.sessionStorage` when accessible, otherwise an in-memory store.
    */
   sessionStorage?: Storage
+  /**
+   * Optional shared connectivity store (`subscribe` + `getSnapshot`).
+   * While `'offline'`, reconnect timers pause instead of backing off and
+   * reconnect immediately once connectivity returns `'online'`.
+   */
+  connectivity?: {
+    subscribe: (onChange: () => void) => () => void
+    getSnapshot: () => 'online' | 'offline'
+    isExternalOffline?: () => boolean
+    markOnline?: () => void
+  }
 }
 
 function createMemorySessionStorage(): Storage {
@@ -240,6 +251,17 @@ export default class RealtimeClient {
   private _pendingWorkerHeartbeatRef: string | null = null
   private _pendingDisconnectTimer: ReturnType<typeof setTimeout> | null = null
   private _disconnectOnEmptyChannelsAfterMs: number = 0
+  private _connectivity?: {
+    subscribe: (onChange: () => void) => () => void
+    getSnapshot: () => 'online' | 'offline'
+    isExternalOffline?: () => boolean
+    markOnline?: () => void
+  }
+  private _connectivityUnsubscribe: (() => void) | null = null
+  private _pendingOnlineReconnect: boolean = false
+  private _manuallyDisconnected: boolean = false
+  private _reconnectCallback: (() => void) | null = null
+  private _socketHandlersRegistered: boolean = false
 
   /**
    * Initializes the Socket.
@@ -293,7 +315,56 @@ export default class RealtimeClient {
     const socketAdapterOptions = this._initializeOptions(options)
 
     this.socketAdapter = new SocketAdapter(endPoint, socketAdapterOptions)
+    const socket = this.socketAdapter.getSocket()
+    const originalSocketConnect = socket.connect.bind(socket)
+    socket.connect = (...args: Parameters<typeof socket.connect>) => {
+      if (this._manuallyDisconnected) {
+        return
+      }
+      if (this._isOffline()) {
+        this._pendingOnlineReconnect = true
+        return
+      }
+      try {
+        return originalSocketConnect(...args)
+      } catch (error) {
+        if (this._connectivity && !this._manuallyDisconnected) {
+          this._pendingOnlineReconnect = true
+          if (!this._isOffline()) {
+            socket.reconnectTimer.scheduleTimeout()
+          }
+          try {
+            this.log('error', 'error during socket connect dial', error)
+          } catch {
+            // Do not let a throwing logger mask the dial error or break recovery.
+          }
+          return
+        }
+        throw error
+      }
+    }
     this.httpEndpoint = httpEndpointURL(endPoint)
+
+    this._connectivity = options?.connectivity
+    if (this._connectivity) {
+      const timer = socket.reconnectTimer
+      const originalReconnect = timer.callback
+      this._reconnectCallback = originalReconnect
+      timer.callback = () => {
+        if (this._isOffline()) {
+          this._pendingOnlineReconnect = true
+          return
+        }
+        try {
+          originalReconnect()
+        } catch (error) {
+          if (!this._manuallyDisconnected && !this._isOffline()) {
+            timer.scheduleTimeout()
+          }
+          throw error
+        }
+      }
+    }
 
     this.fetch = this._resolveFetch(options?.fetch)
   }
@@ -304,6 +375,15 @@ export default class RealtimeClient {
    * @category Realtime
    */
   connect(): void {
+    this._manuallyDisconnected = false
+    if (this._connectivity) {
+      this._ensureConnectivitySubscription()
+      if (this._isOffline()) {
+        this._pendingOnlineReconnect = true
+        return
+      }
+    }
+
     // Skip if already connecting, disconnecting, or connected
     if (this.isConnecting() || this.isDisconnecting() || this.isConnected()) {
       return
@@ -348,6 +428,9 @@ export default class RealtimeClient {
    */
   async disconnect(code?: number, reason?: string) {
     this._cancelPendingDisconnect()
+    this._manuallyDisconnected = true
+    this._pendingOnlineReconnect = false
+    this._clearConnectivitySubscription()
     if (this.isDisconnecting()) {
       return 'ok'
     }
@@ -713,8 +796,95 @@ export default class RealtimeClient {
   }
 
   /** @internal */
+  private _isOffline(): boolean {
+    if (!this._connectivity) {
+      return false
+    }
+    if (this._connectivity.isExternalOffline) {
+      return this._connectivity.isExternalOffline()
+    }
+    return this._connectivity.getSnapshot() === 'offline'
+  }
+
+  /** @internal */
+  private _ensureConnectivitySubscription(): void {
+    if (!this._connectivity || this._connectivityUnsubscribe) {
+      return
+    }
+    this._connectivityUnsubscribe = this._connectivity.subscribe(() => {
+      this._onConnectivityChange()
+    })
+  }
+
+  /** @internal */
+  private _clearConnectivitySubscription(): void {
+    if (this._connectivityUnsubscribe) {
+      this._connectivityUnsubscribe()
+      this._connectivityUnsubscribe = null
+    }
+  }
+
+  /** @internal */
+  private _pauseReconnectTimer(): void {
+    const timer = this.socketAdapter.getSocket().reconnectTimer
+    if (timer.timer !== undefined) {
+      clearTimeout(timer.timer)
+      timer.timer = undefined
+      this._pendingOnlineReconnect = true
+    }
+  }
+
+  /** @internal */
+  private _onConnectivityChange(): void {
+    if (this._isOffline()) {
+      this._pauseReconnectTimer()
+      return
+    }
+
+    if (this._pendingOnlineReconnect) {
+      const socket = this.socketAdapter.getSocket()
+      if (
+        !this._manuallyDisconnected &&
+        !this.isConnected() &&
+        !this.isConnecting() &&
+        !this.isDisconnecting()
+      ) {
+        this._pendingOnlineReconnect = false
+        socket.reconnectTimer.reset()
+        try {
+          if (socket.conn && this._reconnectCallback) {
+            this._reconnectCallback()
+          } else {
+            this.connect()
+          }
+        } catch (error) {
+          this._pendingOnlineReconnect = true
+          if (!this._manuallyDisconnected && !this._isOffline()) {
+            socket.reconnectTimer.scheduleTimeout()
+          }
+          throw error
+        }
+      }
+    }
+  }
+
+  /** @internal */
   private _setupConnectionHandlers(): void {
+    if (this._socketHandlersRegistered) {
+      return
+    }
+    this._socketHandlersRegistered = true
     this.socketAdapter.onOpen(() => {
+      this._pendingOnlineReconnect = false
+      try {
+        this._connectivity?.markOnline?.()
+      } catch (e) {
+        try {
+          this.log('error', 'error in connectivity markOnline', e)
+        } catch {
+          // Do not let a throwing logger interrupt remaining open setup.
+        }
+      }
       const authPromise =
         this._authPromise ||
         (this.accessToken && !this.accessTokenValue ? this.setAuth() : Promise.resolve())
@@ -730,6 +900,15 @@ export default class RealtimeClient {
     this.socketAdapter.onClose(() => {
       if (this.worker && this.workerRef) {
         this._terminateWorker()
+      }
+      if (
+        this._connectivity &&
+        this._isOffline() &&
+        !this._manuallyDisconnected &&
+        !this.socketAdapter.getSocket().closeWasClean
+      ) {
+        this._pauseReconnectTimer()
+        this._pendingOnlineReconnect = true
       }
     })
     this.socketAdapter.onMessage((message: Message<any>) => {
@@ -882,7 +1061,7 @@ export default class RealtimeClient {
   /** @internal */
   private async _reconnectAuth() {
     await this._waitForAuthIfNeeded()
-    if (!this.isConnected()) {
+    if (!this._manuallyDisconnected && !this.isConnected()) {
       this.connect()
     }
   }
