@@ -1,5 +1,44 @@
 import { createClient } from '../../src/index'
 
+test('resumable uploads use the current token and configured fetch for every chunk', async () => {
+  let token = 'first'
+  const requests: Request[] = []
+  const client = createClient('https://project.supabase.co', 'test-key', {
+    accessToken: async () => token,
+    storage: { useNewHostname: true },
+    global: {
+      fetch: async (url, init) => {
+        const req = new Request(url, init)
+        requests.push(req)
+        if (req.method === 'POST') {
+          return new Response(null, { status: 201, headers: { Location: req.url + '/upload-id' } })
+        }
+        const headers = new Headers({ 'Upload-Offset': String(requests.length - 1) })
+        if (requests.length === 3) {
+          headers.set('Tus-Complete', '1')
+          headers.set('Supabase-Object-Id', 'object')
+          headers.set('Supabase-Object-Version-Id', 'version')
+        }
+        return new Response(null, { status: 204, headers })
+      },
+    },
+  })
+  const upload = client.storage.from('bucket').uploadResumable('clip', new Uint8Array(2), {
+    chunkSize: 1,
+    onProgress: () => {
+      token = 'refreshed'
+    },
+  })
+  expect((await upload.done).error).toBeNull()
+  expect(requests[0].url).toBe('https://project.storage.supabase.co/storage/v1/upload/resumable')
+  expect(requests.map((req) => req.headers.get('authorization'))).toEqual([
+    'Bearer first',
+    'Bearer first',
+    'Bearer refreshed',
+  ])
+  expect(requests.every((req) => req.headers.get('apikey') === 'test-key')).toBe(true)
+})
+
 describe('multipart storage uploads through createClient', () => {
   test('sends fields before the file and forwards authentication', async () => {
     const fetchMock = jest.fn().mockResolvedValue(

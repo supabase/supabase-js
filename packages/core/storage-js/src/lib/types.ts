@@ -278,6 +278,65 @@ export interface FileOptions {
  */
 export type DeleteObjectEntry = string | { path: string; versionId: string }
 
+/** A seekable source. After a restart, supply the same bytes again. */
+export type ResumableUploadBody = Blob | ArrayBuffer | Uint8Array
+
+/** Options for a tus upload. A signed token controls upsert when supplied. */
+export interface ResumableUploadOptions extends Omit<FileOptions, 'duplex'> {
+  /** Continue an existing upload by the id returned by listResumableUploads. */
+  uploadId?: string
+  /** Token returned by createSignedUploadUrl. Supply it again when resuming. */
+  token?: string
+  /** Defaults to 6 MiB. Change only for a self-hosted server with another TUS_PART_SIZE. */
+  chunkSize?: number
+  /** Milliseconds before each retry of a chunk. Pass [] to disable retries. */
+  retryDelays?: readonly number[]
+  /** Maximum retry time per chunk in milliseconds. Defaults to 120000. */
+  retryTimeout?: number
+  /** Called with the server offset, which may decrease on resync or expiry. */
+  onProgress?: (bytesUploaded: number, totalBytes: number) => void
+  /** Aborting cancels the upload and discards its resume record. */
+  signal?: AbortSignal
+}
+
+/** Identifies one unfinished upload, even when several target the same path. */
+export interface PendingUpload {
+  id: string
+  bucket: string
+  path: string
+  size: number
+  createdAt: number
+}
+
+/** The object committed by a completed resumable upload. */
+export interface ResumableUploadResult {
+  path: string
+  fullPath: string
+  id: string
+  versionId: string
+}
+
+/** An upload starts immediately. Its done promise stays pending while paused. */
+export interface ResumableUpload {
+  /** Stable local upload id, distinct from the final object's id. */
+  readonly id: string
+  readonly done: Promise<ApiResponse<ResumableUploadResult>>
+  /** Let the current request finish, then stop sending chunks. */
+  pause(): void
+  /** Read the server's offset and continue the paused upload. */
+  resume(): void
+  /** Abort the active request and attempt to terminate the unfinished upload. */
+  cancel(): void
+}
+
+/** Optional adapter for durable recovery outside the browser or for per-user storage. */
+export interface ResumableUploadStore {
+  getItem(key: string): string | null | Promise<string | null>
+  setItem(key: string, value: string): void | Promise<void>
+  removeItem(key: string): void | Promise<void>
+  getAllKeys(): readonly string[] | Promise<readonly string[]>
+}
+
 export interface DestinationOptions {
   destinationBucket?: string
   /**

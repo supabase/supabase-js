@@ -920,7 +920,51 @@ features:
       - default.download
       - FetchParameters.signal
   storage.file_buckets.purge_project_cache: not_implemented
-  storage.file_buckets.resumable_upload: not_implemented
+  storage.file_buckets.resumable_upload:
+    status: partially_implemented
+    note: Browser recovery uses IndexedDB. Runtimes without IndexedDB retain records in memory unless the caller supplies a persistent store.
+    symbols:
+      - default.uploadResumable
+      - default.listResumableUploads
+      - ResumableUpload.pause
+      - ResumableUpload.resume
+      - ResumableUpload.cancel
+    supporting_symbols:
+      - PendingUpload
+      - PendingUpload.bucket
+      - PendingUpload.createdAt
+      - PendingUpload.id
+      - PendingUpload.path
+      - PendingUpload.size
+      - ResumableUpload
+      - ResumableUpload.done
+      - ResumableUpload.id
+      - ResumableUploadBody
+      - ResumableUploadOptions
+      - ResumableUploadOptions.cacheControl
+      - ResumableUploadOptions.chunkSize
+      - ResumableUploadOptions.contentEncoding
+      - ResumableUploadOptions.contentType
+      - ResumableUploadOptions.headers
+      - ResumableUploadOptions.metadata
+      - ResumableUploadOptions.onProgress
+      - ResumableUploadOptions.retryDelays
+      - ResumableUploadOptions.retryTimeout
+      - ResumableUploadOptions.signal
+      - ResumableUploadOptions.token
+      - ResumableUploadOptions.uploadId
+      - ResumableUploadOptions.upsert
+      - ResumableUploadResult
+      - ResumableUploadResult.fullPath
+      - ResumableUploadResult.id
+      - ResumableUploadResult.path
+      - ResumableUploadResult.versionId
+      - ResumableUploadStore
+      - ResumableUploadStore.getAllKeys
+      - ResumableUploadStore.getItem
+      - ResumableUploadStore.removeItem
+      - ResumableUploadStore.setItem
+      - StorageClientOptions.resumableUploadStore
   storage.file_buckets.transfer_progress: not_implemented
   storage.vector_buckets.access_vector_index:
     status: implemented

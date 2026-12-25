@@ -45,6 +45,66 @@ describe('Object API', () => {
     uploadPath = `testpath/file-${Date.now()}.jpg`
   })
 
+  describe('Resumable uploads', () => {
+    test('recovers a lost final PATCH response without sending the last chunk twice', async () => {
+      const methods: string[] = []
+      const client = new StorageClient(
+        URL,
+        { Authorization: `Bearer ${KEY}` },
+        async (url, init) => {
+          const response = await fetch(url, init)
+          methods.push(init?.method ?? 'GET')
+          if (init?.method === 'PATCH' && response.headers.get('Tus-Complete') === '1') {
+            throw new TypeError('connection lost')
+          }
+          return response
+        }
+      )
+      const bytes = Buffer.alloc(6 * 1024 * 1024 + 1, 42)
+      bytes[bytes.length - 1] = 7
+      const bucket = client.from(bucketName).throwOnError()
+      const { data } = await bucket.uploadResumable(uploadPath, bytes).done
+      expect(data).toMatchObject({
+        path: uploadPath,
+        id: expect.any(String),
+        versionId: expect.any(String),
+      })
+      expect(methods).toEqual(['POST', 'PATCH', 'PATCH', 'HEAD'])
+      const download = await bucket.download(uploadPath)
+      assert(download.data)
+      expect(Buffer.from(await download.data.arrayBuffer()).equals(bytes)).toBe(true)
+      expect((await bucket.listResumableUploads()).data).toEqual([])
+    }, 30000)
+
+    test('uploads with a signed token and no session', async () => {
+      const bucket = storage.from(bucketName).throwOnError()
+      const { data } = await bucket.createSignedUploadUrl(uploadPath)
+      assert(data)
+      const signed = new StorageClient(URL).from(bucketName).throwOnError()
+      const result = await signed.uploadResumable(uploadPath, new Blob([file]), {
+        token: data.token,
+        contentType: 'image/jpeg',
+      }).done
+      expect(result.data?.path).toBe(uploadPath)
+      const download = await bucket.download(uploadPath)
+      assert(download.data)
+      expect(Buffer.from(await download.data.arrayBuffer()).equals(file)).toBe(true)
+    })
+
+    test('rejects an existing path unless upsert is enabled, including the final PATCH', async () => {
+      const bucket = storage.from(bucketName)
+      const empty = await bucket.uploadResumable(uploadPath, new Uint8Array(0)).done
+      expect(empty.error).toBeNull()
+      const duplicate = await bucket.uploadResumable(uploadPath, file).done
+      expect(duplicate.error).toMatchObject({ statusCode: '409', code: 'KeyAlreadyExists' })
+      const replaced = await bucket.uploadResumable(uploadPath, file, { upsert: true }).done
+      expect(replaced.error).toBeNull()
+      const { data } = await bucket.download(uploadPath)
+      assert(data)
+      expect(Buffer.from(await data.arrayBuffer()).equals(file)).toBe(true)
+    })
+  })
+
   describe('Generate urls', () => {
     test('get public URL', async () => {
       const res = storage.from(bucketName).getPublicUrl(uploadPath)

@@ -283,6 +283,45 @@ await storageClient.analytics.deleteBucket('analytics-data')
 
   > Note: The `upload` method also accepts a map of optional parameters. For a complete list see the [Supabase API reference](https://supabase.com/docs/reference/javascript/storage-from-upload).
 
+- Upload a file in chunks with [tus](https://supabase.com/docs/guides/storage/uploads/resumable-uploads):
+
+  ```js
+  const videos = storageClient.from('videos')
+  const upload = videos.uploadResumable('clips/demo.mp4', file, {
+    onProgress: (sent, total) => console.log(sent, total),
+  })
+  // Keep upload.id to identify this particular upload after a reload.
+  const { data, error } = await upload.done
+  ```
+
+  Use a `File`, `Blob`, `ArrayBuffer`, or `Uint8Array` (including Node.js buffers).
+  The SDK saves the upload URL before sending the first 6 MiB chunk. Call
+  `upload.pause()` to stop after the current request or `upload.resume()` to check
+  the server offset and continue. Progress may go down after a connection failure.
+  If the URL expires, the SDK starts again from zero. Await `upload.done` for the
+  committed object. Calling `upload.cancel()` or aborting the supplied `signal`
+  discards the record and attempts to terminate the server upload.
+
+  After a reload, ask the user for the **same file**. The SDK checks its size and
+  destination but cannot distinguish two files of the same size by their contents.
+
+  ```js
+  const { data: pending } = await videos.listResumableUploads()
+  const item = pending?.find((upload) => upload.id === savedId)
+  if (item) {
+    const resumed = videos.uploadResumable(item.path, file, { uploadId: item.id })
+    const { data, error } = await resumed.done
+  }
+  ```
+
+  Records contain the destination and upload metadata. File bytes, request headers
+  and credentials are never saved. For signed uploads, pass the `token` returned by
+  `createSignedUploadUrl` when starting and resuming. The token controls upsert.
+  Browser records live in IndexedDB, scoped to the Storage URL and bucket.
+  Without IndexedDB, records live only for the lifetime of the client. Supply
+  `resumableUploadStore` in the Storage client options to persist across server
+  restarts or isolate records per user on a shared device.
+
 - Download a file from an exisiting bucket:
 
   ```js

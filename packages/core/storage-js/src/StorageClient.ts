@@ -3,12 +3,18 @@ import StorageBucketApi from './packages/StorageBucketApi'
 import StorageAnalyticsClient from './packages/StorageAnalyticsClient'
 import { Fetch } from './lib/common/fetch'
 import { StorageVectorsClient } from './packages/StorageVectorsClient'
+import { UploadRegistry } from './lib/resumable/store'
+import type { ResumableUploadStore } from './lib/types'
 
 export interface StorageClientOptions {
   useNewHostname?: boolean
+  /** Defaults to IndexedDB in browsers and per-client memory when unavailable. */
+  resumableUploadStore?: ResumableUploadStore
 }
 
 export class StorageClient extends StorageBucketApi {
+  private readonly uploads: UploadRegistry
+
   /**
    * Creates a client for Storage buckets, files, analytics, and vectors.
    *
@@ -40,6 +46,7 @@ export class StorageClient extends StorageBucketApi {
     opts?: StorageClientOptions
   ) {
     super(url, headers, fetch, opts)
+    this.uploads = new UploadRegistry(opts?.resumableUploadStore)
   }
 
   /**
@@ -56,7 +63,7 @@ export class StorageClient extends StorageBucketApi {
    * ```
    */
   from(id: string): StorageFileApi {
-    return new StorageFileApi(this.url, this.headers, id, this.fetch)
+    return new StorageFileApi(this.url, this.headers, id, this.fetch, this.uploads)
   }
 
   /**
