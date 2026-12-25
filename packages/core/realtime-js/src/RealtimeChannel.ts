@@ -1360,7 +1360,14 @@ export default class RealtimeChannel {
   /** @internal */
   private _updateFilterTransform() {
     this.channelAdapter.updatePayloadTransform((event, payload: any, ref) => {
-      if (typeof payload === 'object' && 'ids' in payload) {
+      if (
+        event === 'postgres_changes' &&
+        payload !== null &&
+        typeof payload === 'object' &&
+        'ids' in payload &&
+        payload.data !== null &&
+        typeof payload.data === 'object'
+      ) {
         const postgresChanges = payload.data
         const { schema, table, commit_timestamp, type, errors } = postgresChanges
         const enrichedPayload = {
