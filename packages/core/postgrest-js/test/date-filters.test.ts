@@ -1,3 +1,5 @@
+import { runInNewContext } from 'vm'
+
 import { PostgrestClient } from '../src/index'
 
 const REST_URL = 'http://localhost:54321/rest/v1'
@@ -27,6 +29,12 @@ describe('Date operands in filters', () => {
     ['filter', (q: any) => q.filter('created_at', 'gte', date), `gte.${iso}`],
   ])('%s sends a Date as ISO 8601', (_, apply, value) => {
     expect(param(apply(postgrest.from('events').select()))).toBe(value)
+  })
+
+  test('a Date from another realm is sent as ISO 8601', () => {
+    const foreign = runInNewContext('new Date(iso)', { iso })
+    expect(foreign instanceof Date).toBe(false)
+    expect(param(postgrest.from('events').select().gte('created_at', foreign))).toBe(`gte.${iso}`)
   })
 
   test('an invalid Date does not throw and is left for the service to reject', () => {

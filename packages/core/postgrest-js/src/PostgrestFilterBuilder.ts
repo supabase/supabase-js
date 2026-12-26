@@ -62,7 +62,12 @@ function filterKey(column: string): string {
  * service answers with an error.
  */
 function filterValue(value: unknown): string {
-  return value instanceof Date && !Number.isNaN(value.getTime()) ? value.toISOString() : `${value}`
+  return isDate(value) && !Number.isNaN(value.getTime()) ? value.toISOString() : `${value}`
+}
+
+/** Unlike `instanceof`, this also matches a `Date` from another realm, such as an iframe. */
+function isDate(value: unknown): value is Date {
+  return Object.prototype.toString.call(value) === '[object Date]'
 }
 
 // Match relationship filters with `table.column` syntax and resolve underlying
