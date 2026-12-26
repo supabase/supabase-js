@@ -97,11 +97,6 @@ describe('GoTrueClient', () => {
       expect(error).toBeNull()
       expect(data.session).not.toBeNull()
 
-      /** wait 1 second before calling refreshSession()
-       * resolves issue of tokens being equal
-       */
-      await new Promise((r) => setTimeout(r, 1000))
-
       const {
         data: { session },
         error: refreshSessionError,
@@ -131,11 +126,6 @@ describe('GoTrueClient', () => {
       })
       expect(error).toBeNull()
       expect(data.session).not.toBeNull()
-
-      /** wait 1 second before calling refreshSession()
-       * resolves issue of tokens being equal
-       */
-      await new Promise((r) => setTimeout(r, 1000))
 
       const {
         data: { session },
@@ -1660,9 +1650,6 @@ describe('MFA', () => {
 
     expect(unenrollError).toBeNull()
 
-    // Wait for unenrollment to be processed
-    await new Promise((resolve) => setTimeout(resolve, 1000))
-
     // Verify factor was removed
     const { data: factorsData } = await authWithSession.mfa.listFactors()
     expect(factorsData!.all).toHaveLength(0)
@@ -2074,9 +2061,6 @@ describe('WebAuthn MFA', () => {
     })
 
     expect(unenrollError).toBeNull()
-
-    // Wait for unenrollment to be processed
-    await new Promise((resolve) => setTimeout(resolve, 1000))
 
     // Verify factor was removed
     const { data: factorsData } = await authWithSession.mfa.listFactors()
