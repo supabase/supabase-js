@@ -995,33 +995,44 @@ export default class RealtimeChannel {
       body: isBinary ? (payload as ArrayBuffer | ArrayBufferView) : JSON.stringify(payload),
     }
 
-    const response = await this._fetchWithTimeout(
+    const timeout = opts.timeout ?? this.timeout
+    const { response, cleanup, signal } = await this._fetchWithTimeout(
       url.toString(),
       options,
-      opts.timeout ?? this.timeout
+      timeout
     )
 
-    if (response.status === 202) {
-      return { success: true }
-    }
-
-    if (response.status === 404) {
-      return Promise.reject(
-        new Error(
-          'httpSend() requires Realtime server v2.97.0 or newer; the endpoint returned 404. ' +
-            'Update your Supabase CLI to a recent version, or upgrade the Realtime server in your self-hosted setup. ' +
-            'See https://github.com/supabase/supabase-js/blob/master/packages/core/realtime-js/migrations/httpsend-server-version.md'
-        )
-      )
-    }
-
-    let errorMessage = response.statusText
     try {
-      const errorBody = await response.json()
-      errorMessage = errorBody.error || errorBody.message || errorMessage
-    } catch {}
+      if (response.status === 202) {
+        return { success: true }
+      }
 
-    return Promise.reject(new Error(errorMessage))
+      if (response.status === 404) {
+        return Promise.reject(
+          new Error(
+            'httpSend() requires Realtime server v2.97.0 or newer; the endpoint returned 404. ' +
+              'Update your Supabase CLI to a recent version, or upgrade the Realtime server in your self-hosted setup. ' +
+              'See https://github.com/supabase/supabase-js/blob/master/packages/core/realtime-js/migrations/httpsend-server-version.md'
+          )
+        )
+      }
+
+      let errorMessage = response.statusText
+      try {
+        const errorBody = await response.json()
+        errorMessage = errorBody.error || errorBody.message || errorMessage
+      } catch (error) {
+        if (signal.aborted) {
+          return Promise.reject(
+            new Error(`httpSend() timed out after ${timeout} ms while reading the response body`)
+          )
+        }
+      }
+
+      return Promise.reject(new Error(errorMessage))
+    } finally {
+      cleanup()
+    }
   }
 
   /**
@@ -1155,14 +1166,18 @@ export default class RealtimeChannel {
       }
 
       try {
-        const response = await this._fetchWithTimeout(
+        const { response, cleanup } = await this._fetchWithTimeout(
           this.broadcastEndpointURL,
           options,
           opts.timeout ?? this.timeout
         )
 
-        await response.body?.cancel()
-        return response.ok ? 'ok' : 'error'
+        try {
+          await response.body?.cancel()
+          return response.ok ? 'ok' : 'error'
+        } finally {
+          cleanup()
+        }
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') {
           return 'timed out'
@@ -1232,14 +1247,22 @@ export default class RealtimeChannel {
     const controller = new AbortController()
     const id = setTimeout(() => controller.abort(), timeout)
 
-    const response = await this.socket.fetch(url, {
-      ...options,
-      signal: controller.signal,
-    })
+    let response: Response
+    try {
+      response = await this.socket.fetch(url, {
+        ...options,
+        signal: controller.signal,
+      })
+    } catch (error) {
+      clearTimeout(id)
+      throw error
+    }
 
-    clearTimeout(id)
-
-    return response
+    // `fetch` resolves as soon as the response headers arrive, so clearing the
+    // timer here would disarm the abort while the body is still streaming and a
+    // stalled body would leave the caller waiting forever. The caller releases
+    // the timer once it is done with the body.
+    return { response, cleanup: () => clearTimeout(id), signal: controller.signal }
   }
 
   /** @internal */
