@@ -845,7 +845,14 @@ export default class RealtimeClient {
           return callback(JSON.stringify(payload))
         }
         defaultDecode = (payload, callback) => {
-          return callback(JSON.parse(payload as string))
+          let message: Message<unknown>
+          try {
+            message = JSON.parse(payload as string)
+          } catch {
+            this.log('error', 'Invalid JSON in Realtime v1 message')
+            return
+          }
+          return callback(message)
         }
         break
       case VSN_2_0_0:
