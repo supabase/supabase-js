@@ -1142,4 +1142,56 @@ describe('httpSend', () => {
       expect(url).toContain('/api/broadcast/room%3A42/events/user%2Fjoined')
     })
   })
+
+  describe('timeouts', () => {
+    test('keeps the timeout armed while reading the response body', async () => {
+      const fetchStub = vi
+        .fn()
+        .mockImplementation(async (_url: string, init: RequestInit) => {
+          const signal = init.signal as AbortSignal
+          // A response whose headers arrive but whose body only ends when the
+          // request is aborted, like a server that stalls mid-body.
+          const stream = new ReadableStream({
+            start(controller) {
+              signal.addEventListener('abort', () => {
+                controller.error(
+                  new DOMException('The operation was aborted.', 'AbortError')
+                )
+              })
+            },
+          })
+          return new Response(stream, {
+            status: 500,
+            statusText: 'Internal Server Error',
+          })
+        })
+      const testSetup = createSocket(false, fetchStub)
+      const channel = testSetup.client.channel('topic')
+
+      const outcome = await Promise.race([
+        channel.httpSend('test', { data: 'test' }, { timeout: 50 }).then(
+          () => 'resolved',
+          (error: Error) => error.message
+        ),
+        new Promise<string>((resolve) => setTimeout(() => resolve('hung'), 1000)),
+      ])
+
+      expect(outcome).not.toBe('hung')
+      expect(outcome).toContain('timed out')
+    })
+
+    test('still reports the server error message when the body arrives', async () => {
+      const fetchStub = vi
+        .fn()
+        .mockResolvedValue(
+          createMockResponse(400, 'Bad Request', { message: 'payload too large' })
+        )
+      const testSetup = createSocket(false, fetchStub)
+      const channel = testSetup.client.channel('topic')
+
+      await expect(channel.httpSend('test', { data: 'test' })).rejects.toThrow(
+        'payload too large'
+      )
+    })
+  })
 })
