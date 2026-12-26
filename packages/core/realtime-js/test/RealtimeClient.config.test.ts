@@ -1,5 +1,5 @@
 import assert from 'assert'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import RealtimeClient from '../src/RealtimeClient'
 import { setupRealtimeTest, TestSetup, DEFAULT_API_KEY } from './helpers/setup'
 import { VSN_1_0_0, VSN_2_0_0, DEFAULT_VSN } from '../src/lib/constants'
@@ -86,6 +86,35 @@ describe('encode and decode', () => {
     const decodedExample = JSON.parse(encodedExample)
     client.decode(encodedExample, (decoded) => (decodedMsg = decoded))
     expect(decodedMsg).toStrictEqual(decodedExample)
+  })
+
+  test('drops invalid JSON in v1 and decodes the next message', () => {
+    const logger = vi.fn()
+    const client = new RealtimeClient(testSetup.realtimeUrl, {
+      vsn: VSN_1_0_0,
+      params: { apikey: DEFAULT_API_KEY },
+      logger,
+    })
+    const onMessage = vi.fn()
+
+    client.decode('not json', onMessage)
+    expect(onMessage).not.toHaveBeenCalled()
+    expect(logger).toHaveBeenCalledWith('error', 'Invalid JSON in Realtime v1 message', undefined)
+
+    client.decode(JSON.stringify(exampleMsg), onMessage)
+    expect(onMessage).toHaveBeenCalledExactlyOnceWith(exampleMsg)
+  })
+
+  test('propagates errors from the v1 message callback', () => {
+    const client = new RealtimeClient(testSetup.realtimeUrl, {
+      vsn: VSN_1_0_0,
+      params: { apikey: DEFAULT_API_KEY },
+    })
+    const onMessage = () => {
+      throw new SyntaxError('callback failed')
+    }
+
+    expect(() => client.decode(JSON.stringify(exampleMsg), onMessage)).toThrow('callback failed')
   })
 
   test('are set to serializer if version is 2.0.0', () => {
