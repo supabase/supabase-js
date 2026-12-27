@@ -67,7 +67,10 @@ test('convertChangeData preserves conversion semantics for wide records', () => 
     type: 'int4',
   }))
   const record: { [key: string]: string | null } = Object.fromEntries(
-    columns.slice().reverse().map(({ name }, index) => [name, String(index)])
+    columns
+      .slice()
+      .reverse()
+      .map(({ name }, index) => [name, String(index)])
   )
   columns.unshift({ name: 'value_0', type: 'text' })
   columns.push({ name: 'value_1', type: 'text' })
