@@ -570,7 +570,11 @@ describe('PostgreSQL payload transformation', () => {
 
   test('should transform wide UPDATE records without changing the delivered payload', () => {
     const callbackSpy = vi.fn()
-    channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'users' }, callbackSpy)
+    channel.on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'users' },
+      callbackSpy
+    )
     channel.bindings.postgres_changes[0].id = 'wide'
 
     const columns = Array.from({ length: 64 }, (_, index) => ({
@@ -578,7 +582,9 @@ describe('PostgreSQL payload transformation', () => {
       type: 'int4',
     }))
     const record = Object.fromEntries(columns.map(({ name }, index) => [name, String(index)]))
-    const oldRecord = Object.fromEntries(columns.map(({ name }, index) => [name, String(index - 1)]))
+    const oldRecord = Object.fromEntries(
+      columns.map(({ name }, index) => [name, String(index - 1)])
+    )
 
     channel.channelAdapter.getChannel().trigger(
       'postgres_changes',
