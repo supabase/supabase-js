@@ -69,8 +69,29 @@ export const convertChangeData = (
     return {}
   }
 
-  return Object.keys(record).reduce((acc, rec_key) => {
-    acc[rec_key] = convertColumn(rec_key, columns, record, skipTypes)
+  const keys = Object.keys(record)
+
+  // For small or partial records, a linear lookup avoids building a column index.
+  if (keys.length < 32 || columns.length < 32) {
+    return keys.reduce((acc, rec_key) => {
+      acc[rec_key] = convertColumn(rec_key, columns, record, skipTypes)
+      return acc
+    }, {} as Record)
+  }
+
+  // Wide records otherwise scan the same column metadata once per field.
+  const columnTypes = new Map<string, string>()
+  for (const column of columns) {
+    if (!columnTypes.has(column.name)) {
+      // Preserve the first matching column, as Array.find does.
+      columnTypes.set(column.name, column.type)
+    }
+  }
+
+  return keys.reduce((acc, key) => {
+    const value = record[key]
+    const colType = columnTypes.get(key)
+    acc[key] = colType && !skipTypes.includes(colType) ? convertCell(colType, value) : value
     return acc
   }, {} as Record)
 }
