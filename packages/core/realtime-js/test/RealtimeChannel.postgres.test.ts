@@ -568,6 +568,48 @@ describe('PostgreSQL payload transformation', () => {
     expect(transformedPayload.errors).toStrictEqual([])
   })
 
+  test('should transform wide UPDATE records without changing the delivered payload', () => {
+    const callbackSpy = vi.fn()
+    channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'users' }, callbackSpy)
+    channel.bindings.postgres_changes[0].id = 'wide'
+
+    const columns = Array.from({ length: 64 }, (_, index) => ({
+      name: `value_${index}`,
+      type: 'int4',
+    }))
+    const record = Object.fromEntries(columns.map(({ name }, index) => [name, String(index)]))
+    const oldRecord = Object.fromEntries(columns.map(({ name }, index) => [name, String(index - 1)]))
+
+    channel.channelAdapter.getChannel().trigger(
+      'postgres_changes',
+      {
+        ids: ['wide'],
+        data: {
+          type: 'UPDATE',
+          schema: 'public',
+          table: 'users',
+          commit_timestamp: '2023-01-01T00:00:00Z',
+          errors: [],
+          columns,
+          record,
+          old_record: oldRecord,
+        },
+      },
+      '1'
+    )
+
+    expect(callbackSpy).toHaveBeenCalledTimes(1)
+    expect(callbackSpy.mock.calls[0][0]).toStrictEqual({
+      schema: 'public',
+      table: 'users',
+      commit_timestamp: '2023-01-01T00:00:00Z',
+      eventType: 'UPDATE',
+      new: Object.fromEntries(columns.map(({ name }, index) => [name, index])),
+      old: Object.fromEntries(columns.map(({ name }, index) => [name, index - 1])),
+      errors: [],
+    })
+  })
+
   test('should pass through non-postgres payloads unchanged', () => {
     const callbackSpy = vi.fn()
 
