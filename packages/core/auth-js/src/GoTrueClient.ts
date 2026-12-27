@@ -2068,10 +2068,10 @@ export default class GoTrueClient {
           xform: _sessionResponse,
         }
       )
-      await removePKCEVerifier(this.storage, this.storageKey, flowId)
       if (error) {
         throw error
       }
+      await removePKCEVerifier(this.storage, this.storageKey, flowId)
       if (!data || !data.session || !data.user) {
         const invalidTokenError = new AuthInvalidTokenResponseError()
         return this._returnResult({
@@ -2088,7 +2088,9 @@ export default class GoTrueClient {
       }
       return this._returnResult({ data: { ...data, redirectType: redirectType ?? null }, error })
     } catch (error) {
-      await removePKCEVerifier(this.storage, this.storageKey, flowId)
+      if (!isAuthRetryableFetchError(error)) {
+        await removePKCEVerifier(this.storage, this.storageKey, flowId)
+      }
       if (isAuthError(error)) {
         return this._returnResult({
           data: { user: null, session: null, redirectType: null },
