@@ -61,6 +61,59 @@ test('convertChangeData', () => {
   )
 })
 
+test('convertChangeData preserves conversion semantics for wide records', () => {
+  const columns = Array.from({ length: 64 }, (_, index) => ({
+    name: `value_${index}`,
+    type: 'int4',
+  }))
+  const record: { [key: string]: string | null } = Object.fromEntries(
+    columns.slice().reverse().map(({ name }, index) => [name, String(index)])
+  )
+  columns.unshift({ name: 'value_0', type: 'text' })
+  columns.push({ name: 'value_1', type: 'text' })
+  columns.push({ name: 'missing', type: 'bool' })
+  columns.push({ name: 'flag', type: 'bool' })
+  columns.push({ name: 'custom', type: 'unknown_type' })
+  columns.push({ name: 'data', type: 'jsonb' })
+  columns.push({ name: 'array', type: '_int4' })
+  columns.push({ name: 'null_value', type: 'int4' })
+  Object.assign(record, {
+    flag: 't',
+    custom: 'unchanged',
+    data: '{"count":2}',
+    array: '{1,2}',
+    null_value: null,
+    unknown: '42',
+    constructor: 'constructor value',
+  })
+
+  const expected = Object.fromEntries(
+    Object.keys(record).map((key) => [key, convertColumn(key, columns, record, [])])
+  )
+  assert.deepStrictEqual(convertChangeData(columns, record), expected)
+  assert.deepStrictEqual(Object.keys(convertChangeData(columns, record)), Object.keys(record))
+  assert.deepStrictEqual(convertChangeData(columns, record, { skipTypes: ['int4'] }), {
+    ...record,
+    flag: true,
+    data: { count: 2 },
+    array: [1, 2],
+  })
+  assert.strictEqual(convertChangeData(columns, record).value_0, '63')
+  assert.strictEqual(convertChangeData(columns, record).value_1, 62)
+  assert.strictEqual(Object.hasOwn(convertChangeData(columns, record), 'missing'), false)
+})
+
+test('convertChangeData handles sparse records with many column definitions', () => {
+  const columns = Array.from({ length: 64 }, (_, index) => ({
+    name: `value_${index}`,
+    type: 'int4',
+  }))
+  assert.deepStrictEqual(convertChangeData(columns, { value_63: '20', unknown: '21' }), {
+    value_63: 20,
+    unknown: '21',
+  })
+})
+
 test('convertColumn', () => {
   assert.strictEqual(
     convertColumn(
