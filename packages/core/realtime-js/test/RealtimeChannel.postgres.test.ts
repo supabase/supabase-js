@@ -568,53 +568,87 @@ describe('PostgreSQL payload transformation', () => {
     expect(transformedPayload.errors).toStrictEqual([])
   })
 
-  test('should transform wide UPDATE records without changing the delivered payload', () => {
-    const callbackSpy = vi.fn()
-    channel.on(
-      'postgres_changes',
-      { event: 'UPDATE', schema: 'public', table: 'users' },
-      callbackSpy
-    )
-    channel.bindings.postgres_changes[0].id = 'wide'
+  test.each([
+    [64, 64, 1],
+    [64, 8, 1],
+    [8, 64, 1],
+    [8, 8, 0],
+    [64, 0, 1],
+    [0, 64, 1],
+    [0, 0, 0],
+  ])(
+    'should transform UPDATE records with %i new and %i old fields using %i column indexes',
+    (newWidth, oldWidth, expectedIndexes) => {
+      const callbackSpy = vi.fn()
+      channel.on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'users' },
+        callbackSpy
+      )
+      channel.bindings.postgres_changes[0].id = 'wide'
 
-    const columns = Array.from({ length: 64 }, (_, index) => ({
-      name: `value_${index}`,
-      type: 'int4',
-    }))
-    const record = Object.fromEntries(columns.map(({ name }, index) => [name, String(index)]))
-    const oldRecord = Object.fromEntries(
-      columns.map(({ name }, index) => [name, String(index - 1)])
-    )
+      const columns = Array.from({ length: 64 }, (_, index) => ({
+        name: `value_${index}`,
+        type: 'int4',
+      }))
+      // Count indexed metadata traversals, not the narrow Array.find lookups.
+      const iteratorSpy = vi.spyOn(columns, Symbol.iterator)
+      const record = newWidth
+        ? Object.fromEntries(
+            columns.slice(0, newWidth).map(({ name }, index) => [name, String(index)])
+          )
+        : null
+      const oldRecord = oldWidth
+        ? Object.fromEntries(
+            columns.slice(0, oldWidth).map(({ name }, index) => [name, String(index - 1)])
+          )
+        : null
 
-    channel.channelAdapter.getChannel().trigger(
-      'postgres_changes',
-      {
-        ids: ['wide'],
-        data: {
-          type: 'UPDATE',
-          schema: 'public',
-          table: 'users',
-          commit_timestamp: '2023-01-01T00:00:00Z',
-          errors: [],
-          columns,
-          record,
-          old_record: oldRecord,
-        },
-      },
-      '1'
-    )
+      const trigger = () =>
+        channel.channelAdapter.getChannel().trigger(
+          'postgres_changes',
+          {
+            ids: ['wide'],
+            data: {
+              type: 'UPDATE',
+              schema: 'public',
+              table: 'users',
+              commit_timestamp: '2023-01-01T00:00:00Z',
+              errors: [],
+              columns,
+              record,
+              old_record: oldRecord,
+            },
+          },
+          '1'
+        )
 
-    expect(callbackSpy).toHaveBeenCalledTimes(1)
-    expect(callbackSpy.mock.calls[0][0]).toStrictEqual({
-      schema: 'public',
-      table: 'users',
-      commit_timestamp: '2023-01-01T00:00:00Z',
-      eventType: 'UPDATE',
-      new: Object.fromEntries(columns.map(({ name }, index) => [name, index])),
-      old: Object.fromEntries(columns.map(({ name }, index) => [name, index - 1])),
-      errors: [],
-    })
-  })
+      trigger()
+
+      expect(callbackSpy).toHaveBeenCalledTimes(1)
+      expect(iteratorSpy).toHaveBeenCalledTimes(expectedIndexes)
+      const expected = {
+        schema: 'public',
+        table: 'users',
+        commit_timestamp: '2023-01-01T00:00:00Z',
+        eventType: 'UPDATE',
+        new: Object.fromEntries(columns.slice(0, newWidth).map(({ name }, index) => [name, index])),
+        old: Object.fromEntries(
+          columns.slice(0, oldWidth).map(({ name }, index) => [name, index - 1])
+        ),
+        errors: [],
+      }
+      expect(callbackSpy.mock.calls[0][0]).toStrictEqual(expected)
+
+      // A subsequent payload must get a fresh index, even with the same columns array.
+      columns[0].type = 'text'
+      trigger()
+      expect(iteratorSpy).toHaveBeenCalledTimes(expectedIndexes * 2)
+      if (newWidth) (expected.new as { [key: string]: string | number }).value_0 = '0'
+      if (oldWidth) (expected.old as { [key: string]: string | number }).value_0 = '-1'
+      expect(callbackSpy.mock.calls[1][0]).toStrictEqual(expected)
+    }
+  )
 
   test('should pass through non-postgres payloads unchanged', () => {
     const callbackSpy = vi.fn()

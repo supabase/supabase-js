@@ -4,6 +4,7 @@ import { test } from 'vitest'
 import {
   convertCell,
   convertChangeData,
+  convertUpdateData,
   convertColumn,
   toArray,
   httpEndpointURL,
@@ -115,6 +116,38 @@ test('convertChangeData handles sparse records with many column definitions', ()
     value_63: 20,
     unknown: '21',
   })
+})
+
+test('convertUpdateData preserves first-match and unknown-type semantics for both records', () => {
+  const columns = Array.from({ length: 64 }, (_, index) => ({
+    name: `value_${index}`,
+    type: 'int4',
+  }))
+  columns.unshift({ name: 'value_0', type: 'text' })
+  columns.push({ name: 'value_1', type: 'text' })
+  columns.push({ name: 'custom', type: 'unknown_type' })
+  columns.push({ name: 'flag', type: 'bool' })
+  const record = Object.fromEntries(
+    columns
+      .slice()
+      .reverse()
+      .map(({ name }) => [name, '42'])
+  )
+  const oldRecord = { ...record, value_1: '41', custom: 'opaque', flag: 't', missing: '5' }
+  const newRecord = { ...record, flag: 'f', missing: '6' }
+  const original = JSON.stringify([columns, newRecord, oldRecord])
+
+  const expectedNew = Object.fromEntries(
+    Object.keys(newRecord).map((key) => [key, convertColumn(key, columns, newRecord, [])])
+  )
+  const expectedOld = Object.fromEntries(
+    Object.keys(oldRecord).map((key) => [key, convertColumn(key, columns, oldRecord, [])])
+  )
+  const result = convertUpdateData(columns, newRecord, oldRecord)
+  assert.deepStrictEqual(result, { new: expectedNew, old: expectedOld })
+  assert.deepStrictEqual(Object.keys(result.new), Object.keys(newRecord))
+  assert.deepStrictEqual(Object.keys(result.old), Object.keys(oldRecord))
+  assert.strictEqual(JSON.stringify([columns, newRecord, oldRecord]), original)
 })
 
 test('convertColumn', () => {

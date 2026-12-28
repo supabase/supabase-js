@@ -63,8 +63,30 @@ export const convertChangeData = (
   record: Record | null,
   options: { skipTypes?: string[] } = {}
 ): Record => {
-  const skipTypes = options.skipTypes ?? []
+  return convertRecord(columns, record, options.skipTypes ?? [])
+}
 
+/** Convert both records of one UPDATE, sharing a lazily built column index. @internal */
+export const convertUpdateData = (
+  columns: Columns,
+  record: Record | null,
+  oldRecord: Record | null
+): { new: Record; old: Record } => {
+  const index: { columnTypes?: Map<string, string> } = {}
+  const skipTypes: string[] = []
+
+  return {
+    new: convertRecord(columns, record, skipTypes, index),
+    old: convertRecord(columns, oldRecord, skipTypes, index),
+  }
+}
+
+const convertRecord = (
+  columns: Columns,
+  record: Record | null,
+  skipTypes: string[],
+  index?: { columnTypes?: Map<string, string> }
+): Record => {
   if (!record) {
     return {}
   }
@@ -80,12 +102,9 @@ export const convertChangeData = (
   }
 
   // Wide records otherwise scan the same column metadata once per field.
-  const columnTypes = new Map<string, string>()
-  for (const column of columns) {
-    if (!columnTypes.has(column.name)) {
-      // Preserve the first matching column, as Array.find does.
-      columnTypes.set(column.name, column.type)
-    }
+  const columnTypes = index?.columnTypes ?? indexColumnTypes(columns)
+  if (index) {
+    index.columnTypes = columnTypes
   }
 
   return keys.reduce((acc, key) => {
@@ -94,6 +113,17 @@ export const convertChangeData = (
     acc[key] = colType && !skipTypes.includes(colType) ? convertCell(colType, value) : value
     return acc
   }, {} as Record)
+}
+
+const indexColumnTypes = (columns: Columns): Map<string, string> => {
+  const columnTypes = new Map<string, string>()
+  for (const column of columns) {
+    if (!columnTypes.has(column.name)) {
+      // Preserve the first matching column, as Array.find does.
+      columnTypes.set(column.name, column.type)
+    }
+  }
+  return columnTypes
 }
 
 /**
