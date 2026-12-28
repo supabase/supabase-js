@@ -695,6 +695,55 @@ export type Database = {
         }
         Relationships: []
       }
+      reserved_column_items: {
+        Row: {
+          id: number
+          order: number
+          plan_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          id: number
+          order: number
+          plan_id: number
+        }
+        Update: {
+          id?: number
+          order?: number
+          plan_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'reserved_column_items_plan_id_fkey'
+            columns: ['plan_id']
+            isOneToOne: false
+            referencedRelation: 'reserved_column_plans'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      reserved_column_plans: {
+        Row: {
+          id: number
+          limit: number
+          offset: number
+          order: number
+        }
+        ComputedFields: never
+        Insert: {
+          id: number
+          limit: number
+          offset: number
+          order: number
+        }
+        Update: {
+          id?: number
+          limit?: number
+          offset?: number
+          order?: number
+        }
+        Relationships: []
+      }
       shops: {
         Row: {
           address: string | null
