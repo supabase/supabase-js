@@ -94,5 +94,29 @@ describe('FunctionsClient', () => {
       expect(init.headers['Content-Type']).toBe('text/plain')
       expect(init.duplex).toBe('half')
     })
+
+    it('does not add a default Content-Type when the client sets one', async () => {
+      const mockFetch = okFetch()
+      const client = new FunctionsClient('http://localhost', {
+        customFetch: mockFetch,
+        headers: { 'content-type': 'text/plain' },
+      })
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('hello'))
+          controller.close()
+        },
+      })
+
+      await client.invoke('test-fn', { body: stream })
+
+      const init = mockFetch.mock.calls[0][1]
+      expect(init.body).toBe(stream)
+      // No default 'Content-Type' alongside the client-level
+      // 'content-type' — Headers would combine the two values.
+      expect(init.headers['Content-Type']).toBeUndefined()
+      expect(init.headers['content-type']).toBe('text/plain')
+      expect(init.duplex).toBe('half')
+    })
   })
 })

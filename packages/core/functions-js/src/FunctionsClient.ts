@@ -225,8 +225,12 @@ export class FunctionsClient {
       let body: any
       // HTTP header names are case-insensitive, so detect a caller-supplied Content-Type
       // regardless of casing — otherwise the SDK injects a second, conflicting Content-Type.
-      const hasContentTypeHeader =
-        !!headers && Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')
+      // Check both invoke-level and client-level headers: a client-level
+      // 'content-type' merged in below would otherwise combine with the default.
+      const hasContentTypeHeader = [headers, this.headers].some(
+        (source) =>
+          !!source && Object.keys(source).some((key) => key.toLowerCase() === 'content-type')
+      )
       const isReadableStream =
         typeof ReadableStream !== 'undefined' && functionArgs instanceof ReadableStream
       if (functionArgs && !hasContentTypeHeader) {
