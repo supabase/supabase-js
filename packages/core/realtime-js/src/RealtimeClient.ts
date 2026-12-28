@@ -845,11 +845,24 @@ export default class RealtimeClient {
           return callback(JSON.stringify(payload))
         }
         defaultDecode = (payload, callback) => {
-          let message: Message<unknown>
+          let message: Message<unknown> | null
           try {
             message = JSON.parse(payload as string)
           } catch {
-            this.log('error', 'Invalid JSON in Realtime v1 message')
+            this.log('error', 'Invalid JSON in Realtime v1 message', {
+              error: 'SyntaxError',
+              length: typeof payload === 'string' ? payload.length : payload.byteLength,
+            })
+            return
+          }
+          if (
+            message === null ||
+            typeof message !== 'object' ||
+            Array.isArray(message) ||
+            typeof message.topic !== 'string' ||
+            typeof message.event !== 'string'
+          ) {
+            this.log('error', 'Invalid Realtime v1 message shape')
             return
           }
           return callback(message)

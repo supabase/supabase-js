@@ -99,11 +99,34 @@ describe('encode and decode', () => {
 
     client.decode('not json', onMessage)
     expect(onMessage).not.toHaveBeenCalled()
-    expect(logger).toHaveBeenCalledWith('error', 'Invalid JSON in Realtime v1 message', undefined)
+    expect(logger).toHaveBeenCalledWith('error', 'Invalid JSON in Realtime v1 message', {
+      error: 'SyntaxError',
+      length: 8,
+    })
 
     client.decode(JSON.stringify(exampleMsg), onMessage)
     expect(onMessage).toHaveBeenCalledExactlyOnceWith(exampleMsg)
   })
+
+  test.each(['null', '42', '"message"', '[]', '{}', '{"topic":"t","event":1}'])(
+    'drops JSON without a valid v1 message shape (%s)',
+    (frame) => {
+      const logger = vi.fn()
+      const client = new RealtimeClient(testSetup.realtimeUrl, {
+        vsn: VSN_1_0_0,
+        params: { apikey: DEFAULT_API_KEY },
+        logger,
+      })
+      const onMessage = vi.fn()
+
+      client.decode(frame, onMessage)
+      expect(onMessage).not.toHaveBeenCalled()
+      expect(logger).toHaveBeenCalledWith('error', 'Invalid Realtime v1 message shape', undefined)
+
+      client.decode(JSON.stringify(exampleMsg), onMessage)
+      expect(onMessage).toHaveBeenCalledExactlyOnceWith(exampleMsg)
+    }
+  )
 
   test('propagates errors from the v1 message callback', () => {
     const client = new RealtimeClient(testSetup.realtimeUrl, {
