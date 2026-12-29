@@ -1718,6 +1718,42 @@ describe("insert, update, delete with count: 'exact'", () => {
     `)
   })
 
+  test('bulk insert and upsert with defaultToNull: true override a client missing=default', async () => {
+    const client = new PostgrestClient<Database>(REST_URL, {
+      headers: { Prefer: 'missing=default' },
+    })
+    const rows = [{ username: 'dtn-a', status: 'OFFLINE' as const }, { username: 'dtn-b' }]
+
+    const inserted = await client
+      .from('users')
+      .insert(rows, { defaultToNull: true })
+      .select('username, status')
+      .rollback()
+    expect(inserted.error).toBeNull()
+    expect(inserted.data).toEqual([
+      { username: 'dtn-a', status: 'OFFLINE' },
+      { username: 'dtn-b', status: null },
+    ])
+
+    const upserted = await client
+      .from('users')
+      .upsert(rows, { defaultToNull: true })
+      .select('username, status')
+      .rollback()
+    expect(upserted.error).toBeNull()
+    expect(upserted.data).toEqual([
+      { username: 'dtn-a', status: 'OFFLINE' },
+      { username: 'dtn-b', status: null },
+    ])
+
+    const inherited = await client.from('users').insert(rows).select('username, status').rollback()
+    expect(inherited.error).toBeNull()
+    expect(inherited.data).toEqual([
+      { username: 'dtn-a', status: 'OFFLINE' },
+      { username: 'dtn-b', status: 'ONLINE' },
+    ])
+  })
+
   test("update with count: 'exact'", async () => {
     let res = await postgrest
       .from('messages')

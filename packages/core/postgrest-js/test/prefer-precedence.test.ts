@@ -71,6 +71,65 @@ describe('per-call Prefer preferences replace conflicting client-level ones', ()
     expect(preferHeader(query)).toBe('resolution=ignore-duplicates, count=exact, missing=default')
   })
 
+  test('insert defaultToNull: true replaces a client missing=default', () => {
+    const query = clientWithPrefer('return=minimal, missing=default')
+      .from('users')
+      .insert([{ username: 'dragarcia' }], { defaultToNull: true })
+
+    expect(preferHeader(query)).toBe('return=minimal, missing=null')
+  })
+
+  test('upsert defaultToNull: true replaces a client missing=default', () => {
+    const query = clientWithPrefer('missing=default')
+      .from('users')
+      .upsert([{ username: 'dragarcia' }], { defaultToNull: true })
+
+    expect(preferHeader(query)).toBe('resolution=merge-duplicates, missing=null')
+  })
+
+  test('insert and upsert without defaultToNull keep a client missing preference', () => {
+    const client = clientWithPrefer('missing=default')
+
+    expect(preferHeader(client.from('users').insert([{ username: 'dragarcia' }]))).toBe(
+      'missing=default'
+    )
+    expect(preferHeader(client.from('users').upsert([{ username: 'dragarcia' }]))).toBe(
+      'missing=default, resolution=merge-duplicates'
+    )
+  })
+
+  test('insert and upsert defaultToNull: true send missing=null without a client preference', () => {
+    const client = clientWithPrefer()
+
+    expect(
+      preferHeader(
+        client.from('users').insert([{ username: 'dragarcia' }], { defaultToNull: true })
+      )
+    ).toBe('missing=null')
+    expect(
+      preferHeader(
+        client.from('users').upsert([{ username: 'dragarcia' }], { defaultToNull: true })
+      )
+    ).toBe('resolution=merge-duplicates, missing=null')
+  })
+
+  test('insert defaultToNull: false replaces a client missing=null', () => {
+    const query = clientWithPrefer('missing=null')
+      .from('users')
+      .insert([{ username: 'dragarcia' }], { defaultToNull: false })
+
+    expect(preferHeader(query)).toBe('missing=default')
+  })
+
+  test('insert and upsert without defaultToNull send no missing preference', () => {
+    const client = clientWithPrefer()
+
+    expect(preferHeader(client.from('users').insert([{ username: 'dragarcia' }]))).toBeNull()
+    expect(preferHeader(client.from('users').upsert([{ username: 'dragarcia' }]))).toBe(
+      'resolution=merge-duplicates'
+    )
+  })
+
   test('update count overrides a client count preference', () => {
     const query = clientWithPrefer('count=planned, timezone=UTC')
       .from('users')

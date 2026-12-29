@@ -8,7 +8,7 @@ import {
   GenericView,
 } from './types/common/common'
 import { RejectExcessProperties } from './types/types'
-import { applyPreferences } from './prefer'
+import { applyPreferences, missingPreference } from './prefer'
 
 export default class PostgrestQueryBuilder<
   ClientOptions extends ClientServerOptions,
@@ -986,9 +986,11 @@ export default class PostgrestQueryBuilder<
    * `"estimated"`: Uses exact count for low numbers and planned count for high
    * numbers.
    *
-   * @param options.defaultToNull - Make missing fields default to `null`.
-   * Otherwise, use the default value for the column. Only applies for bulk
-   * inserts.
+   * @param options.defaultToNull - Make missing fields default to `null`
+   * (`true`, sends `Prefer: missing=null`) or to the column's default value
+   * (`false`, sends `Prefer: missing=default`). When omitted, no preference is
+   * sent: a client-level `Prefer: missing=...` applies if set, and otherwise
+   * missing fields are `null`. Only applies for bulk inserts.
    *
    * @category Database
    *
@@ -1096,7 +1098,7 @@ export default class PostgrestQueryBuilder<
         >[],
     {
       count,
-      defaultToNull = true,
+      defaultToNull,
     }: {
       count?: 'exact' | 'planned' | 'estimated' | (string & {})
       defaultToNull?: boolean
@@ -1117,8 +1119,9 @@ export default class PostgrestQueryBuilder<
     if (count) {
       preferences.push(`count=${count}`)
     }
-    if (!defaultToNull) {
-      preferences.push('missing=default')
+    const missing = missingPreference(defaultToNull)
+    if (missing) {
+      preferences.push(missing)
     }
     applyPreferences(headers, preferences)
 
@@ -1175,10 +1178,13 @@ export default class PostgrestQueryBuilder<
    * `"estimated"`: Uses exact count for low numbers and planned count for high
    * numbers.
    *
-   * @param options.defaultToNull - Make missing fields default to `null`.
-   * Otherwise, use the default value for the column. This only applies when
-   * inserting new rows, not when merging with existing rows under
-   * `ignoreDuplicates: false`. This also only applies when doing bulk upserts.
+   * @param options.defaultToNull - Make missing fields default to `null`
+   * (`true`, sends `Prefer: missing=null`) or to the column's default value
+   * (`false`, sends `Prefer: missing=default`). When omitted, no preference is
+   * sent: a client-level `Prefer: missing=...` applies if set, and otherwise
+   * missing fields are `null`. This only applies when inserting new rows, not
+   * when merging with existing rows under `ignoreDuplicates: false`. This also
+   * only applies when doing bulk upserts.
    *
    * @example Upsert a single row using a unique key
    * ```ts
@@ -1374,7 +1380,7 @@ export default class PostgrestQueryBuilder<
       onConflict,
       ignoreDuplicates = false,
       count,
-      defaultToNull = true,
+      defaultToNull,
     }: {
       onConflict?: string
       ignoreDuplicates?: boolean
@@ -1397,8 +1403,9 @@ export default class PostgrestQueryBuilder<
     if (count) {
       preferences.push(`count=${count}`)
     }
-    if (!defaultToNull) {
-      preferences.push('missing=default')
+    const missing = missingPreference(defaultToNull)
+    if (missing) {
+      preferences.push(missing)
     }
     applyPreferences(headers, preferences)
 
