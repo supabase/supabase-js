@@ -2071,7 +2071,6 @@ export default class GoTrueClient {
       if (error) {
         throw error
       }
-      await removePKCEVerifier(this.storage, this.storageKey, flowId)
       if (!data || !data.session || !data.user) {
         const invalidTokenError = new AuthInvalidTokenResponseError()
         return this._returnResult({
@@ -2079,6 +2078,7 @@ export default class GoTrueClient {
           error: invalidTokenError,
         })
       }
+      await removePKCEVerifier(this.storage, this.storageKey, flowId)
       if (data.session) {
         await this._saveSession(data.session)
         await this._notifyAllSubscribers(

@@ -487,4 +487,58 @@ describe('overlapping PKCE flows', () => {
       expect(tokenBodies[1].code_verifier).toBe(tokenBodies[0].code_verifier)
     }
   })
+
+  it('preserves PKCE code verifier when token response is missing session or user', async () => {
+    const store: { [key: string]: string } = {}
+    const tokenBodies: Array<{ [key: string]: string }> = []
+    let attempts = 0
+
+    const flakyFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/token?grant_type=pkce')) {
+        attempts += 1
+        tokenBodies.push(JSON.parse(String(init?.body)))
+        if (attempts === 1) {
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            json: () => Promise.resolve({ access_token: 'partial-only' }),
+          } as unknown as Response
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: () => Promise.resolve({ ...SYNTHETIC_SESSION }),
+        } as unknown as Response
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: () => Promise.resolve({}),
+      } as unknown as Response
+    }) as typeof fetch
+
+    const client = new GoTrueClient({
+      url: AUTH_URL,
+      autoRefreshToken: false,
+      persistSession: true,
+      storage: memoryLocalStorageAdapter(store),
+      flowType: 'pkce',
+      fetch: flakyFetch,
+    })
+
+    const { error: otpError } = await client.signInWithOtp({ email: 'user@example.test' })
+    expect(otpError).toBeNull()
+
+    const first = await client.exchangeCodeForSession('code-from-email')
+    expect(first.error?.name).toBe('AuthInvalidTokenResponseError')
+
+    const second = await client.exchangeCodeForSession('code-from-email')
+    expect(second.error).toBeNull()
+    expect(second.data.session?.access_token).toBe(SYNTHETIC_SESSION.access_token)
+    expect(tokenBodies).toHaveLength(2)
+    expect(tokenBodies[1].code_verifier).toBe(tokenBodies[0].code_verifier)
+  })
 })
