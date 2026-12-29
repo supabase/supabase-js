@@ -2088,7 +2088,7 @@ export default class GoTrueClient {
       }
       return this._returnResult({ data: { ...data, redirectType: redirectType ?? null }, error })
     } catch (error) {
-      if (!isAuthRetryableFetchError(error)) {
+      if (!isAuthRetryableFetchError(error) && !(error instanceof AuthInvalidTokenResponseError)) {
         await removePKCEVerifier(this.storage, this.storageKey, flowId)
       }
       if (isAuthError(error)) {
