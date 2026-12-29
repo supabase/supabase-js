@@ -118,5 +118,29 @@ describe('FunctionsClient', () => {
       expect(init.headers['content-type']).toBe('text/plain')
       expect(init.duplex).toBe('half')
     })
+
+    it('hands fetch an already-aborted signal when the caller signal aborted before invoke with a timeout', async () => {
+      const mockFetch = okFetch()
+      const client = new FunctionsClient('http://localhost', { customFetch: mockFetch })
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('hello'))
+          controller.close()
+        },
+      })
+      const controller = new AbortController()
+      const reason = new Error('already cancelled')
+      controller.abort(reason)
+
+      await client.invoke('test-fn', { body: stream, timeout: 5000, signal: controller.signal })
+
+      // With a timeout set, invoke swaps in its own signal and only listens
+      // for future abort events, which never fire for an already-aborted
+      // signal. The signal handed to fetch must still start out aborted so
+      // no stream bytes can be sent before the timer fires.
+      const init = mockFetch.mock.calls[0][1]
+      expect(init.signal.aborted).toBe(true)
+      expect(init.signal.reason).toBe(reason)
+    })
   })
 })
