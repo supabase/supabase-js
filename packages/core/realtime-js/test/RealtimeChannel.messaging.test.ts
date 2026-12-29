@@ -24,6 +24,44 @@ describe('on', () => {
   })
 
   describe('Broadcast event filtering', () => {
+    test('dispatches many listeners without rescanning their refs for each callback', () => {
+      const received: number[] = []
+      for (let i = 0; i < 64; i++) {
+        channel.on('broadcast', { event: `event-${i}` }, () => received.push(i))
+      }
+      channel.on('broadcast', { event: '*' }, () => received.push(-1))
+
+      // Count comparisons instead of timing the dispatch.
+      let refReads = 0
+      for (const binding of channel.bindings.broadcast) {
+        const ref = binding.ref
+        Object.defineProperty(binding, 'ref', {
+          get() {
+            refReads++
+            return ref
+          },
+        })
+      }
+
+      channel.channelAdapter.getChannel().trigger('broadcast', { event: 'event-63' })
+
+      expect(received).toEqual([63, -1])
+      expect(refReads).toBeLessThanOrEqual(channel.bindings.broadcast.length * 2)
+    })
+
+    test('keeps each filter paired with its callback if bindings are reordered', () => {
+      const first = vi.fn()
+      const second = vi.fn()
+      channel.on('broadcast', { event: 'first' }, first)
+      channel.on('broadcast', { event: 'second' }, second)
+      channel.bindings.broadcast.reverse()
+
+      channel.channelAdapter.getChannel().trigger('broadcast', { event: 'second' })
+
+      expect(first).not.toHaveBeenCalled()
+      expect(second).toHaveBeenCalledOnce()
+    })
+
     test('sets up callback for broadcast', () => {
       const spy = vi.fn()
 

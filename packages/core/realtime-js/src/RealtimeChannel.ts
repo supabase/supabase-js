@@ -310,6 +310,9 @@ type Binding = {
  */
 export default class RealtimeChannel {
   bindings: Record<string, Binding[]> = {}
+  // Phoenix refs are unique per channel. Store positions because a Postgres
+  // join replaces the binding objects with copies carrying server IDs.
+  private readonly bindingIndexByRef = new Map<number, number>()
   subTopic: string
   broadcastEndpointURL: string
   private: boolean
@@ -1286,11 +1289,9 @@ export default class RealtimeChannel {
       ref: ref,
     }
 
-    if (this.bindings[typeLower]) {
-      this.bindings[typeLower].push(binding)
-    } else {
-      this.bindings[typeLower] = [binding]
-    }
+    const bindings = (this.bindings[typeLower] ??= [])
+    this.bindingIndexByRef.set(ref, bindings.length)
+    bindings.push(binding)
 
     this._updateFilterMessage()
 
@@ -1324,7 +1325,12 @@ export default class RealtimeChannel {
         return false
       }
 
-      const bind = this.bindings[typeLower]?.find((bind) => bind.ref === binding.ref)
+      const bindings = this.bindings[typeLower]
+      const index = this.bindingIndexByRef.get(binding.ref)
+      const indexed = index === undefined ? undefined : bindings?.[index]
+      // The public bindings array may have been reordered by the caller.
+      const bind =
+        indexed?.ref === binding.ref ? indexed : bindings?.find((b) => b.ref === binding.ref)
 
       if (!bind) {
         return true
