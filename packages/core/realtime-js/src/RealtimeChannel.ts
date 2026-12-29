@@ -387,6 +387,7 @@ export default class RealtimeChannel {
     }
 
     this.channelAdapter = new ChannelAdapter(this.socket.socketAdapter, topic, this.params)
+    this.channelAdapter.waitBeforeJoin((joinTimeout) => this.socket._waitForFirstToken(joinTimeout))
     this.presence = new RealtimePresence(this)
 
     this._onClose(() => {
