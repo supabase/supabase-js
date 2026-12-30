@@ -675,9 +675,6 @@ features:
     status: implemented
     symbols:
       - default.from
-  storage.analytics.register_table: not_implemented
-  storage.analytics.rename_table: not_implemented
-  storage.analytics.update_namespace_properties: not_implemented
   storage.configuration.auto_retry:
     status: not_implemented
   storage.errors.error_codes:
