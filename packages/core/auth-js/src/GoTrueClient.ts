@@ -5192,18 +5192,25 @@ export default class GoTrueClient {
           // rejected — the session is genuinely dead. `__loadSession`
           // mirrors this distinction on the read path so callers see the
           // preserved session instead of `session: null`.
-          const storedNow = (await getItemAsync(this.storage, this.storageKey)) as Session | null
-          const accessTokenStillValid = !!(
-            storedNow?.expires_at && storedNow.expires_at * 1000 > Date.now()
-          )
-
-          if (accessTokenStillValid) {
-            this._debug(
-              debugName,
-              'proactive refresh failed, access token still valid — preserving session'
+          try {
+            const storedNow = (await getItemAsync(this.storage, this.storageKey)) as Session | null
+            const accessTokenStillValid = !!(
+              storedNow?.expires_at && storedNow.expires_at * 1000 > Date.now()
             )
-          } else {
-            await this._removeSession()
+
+            if (accessTokenStillValid) {
+              this._debug(
+                debugName,
+                'proactive refresh failed, access token still valid — preserving session'
+              )
+            } else {
+              await this._removeSession()
+            }
+          } catch (cleanupError) {
+            // Storage or a SIGNED_OUT subscriber can throw here. Concurrent
+            // callers only have the deferred, so settle it before rethrowing.
+            this.refreshingDeferred?.reject(cleanupError)
+            throw cleanupError
           }
         }
 
