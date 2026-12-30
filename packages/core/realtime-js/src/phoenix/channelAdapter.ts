@@ -23,6 +23,33 @@ export default class ChannelAdapter {
     this.socket = socket
   }
 
+  /**
+   * Delays sending the join, and every rejoin, until the promise returned by `wait` resolves.
+   * The channel is `joining` meanwhile, so pushes are buffered. The join timeout starts when the
+   * join is sent.
+   */
+  waitBeforeJoin(wait: (timeout: number) => Promise<void> | undefined) {
+    const { joinPush } = this.channel
+    const resend = joinPush.resend.bind(joinPush)
+    let attempt = 0
+
+    joinPush.resend = (timeout: number) => {
+      const current = ++attempt
+      const ready = wait(timeout)
+      if (!ready) {
+        return resend(timeout)
+      }
+
+      joinPush.reset()
+      ready.then(() => {
+        // Skip if left, errored or superseded by another rejoin while waiting.
+        if (current === attempt && this.isJoining()) {
+          resend(timeout)
+        }
+      })
+    }
+  }
+
   get state(): ChannelState {
     return this.channel.state
   }

@@ -35,6 +35,7 @@
     "build:module": "tsc -p tsconfig.module.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:websocket": "vitest run test/websocket-handshake.test.ts",
     "test:coverage": "vitest run --coverage.enabled true --coverage.reporter=text",
     "docs": "typedoc --options ../../../typedoc.base.mjs src/index.ts --out docs/v2",
     "docs:json": "typedoc --options ../../../typedoc.base.mjs --json docs/v2/spec.json --excludeExternals src/index.ts",
@@ -48,7 +49,7 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "catalog:",
     "@types/jsonwebtoken": "^8.5.8",
-    "@vitest/coverage-v8": "^4.1.5",
+    "@vitest/coverage-v8": "^4.1.12",
     "jsdom": "^26.0.0",
     "jsonwebtoken": "^9.0.0",
     "mock-socket": "^9.3.1",

@@ -7,7 +7,7 @@ import {
   waitForChannelSubscribed,
   type TestSetup,
 } from './helpers/setup'
-import { VSN_1_0_0, VSN_2_0_0 } from '../src/lib/constants'
+import { VSN_1_0_0 } from '../src/lib/constants'
 let testSetup: TestSetup
 
 describe('on', () => {
@@ -520,9 +520,7 @@ describe('send', () => {
           signal: expect.any(AbortSignal),
         }
 
-        const expectedUrl = testSetup.realtimeUrl
-          .replace('wss', 'https')
-          .concat(`/api/broadcast?apikey=${expectedHeaders.apikey}&vsn=${VSN_2_0_0}`)
+        const expectedUrl = testSetup.realtimeUrl.replace('wss', 'https').concat('/api/broadcast')
 
         const res = await channel.send({
           type: 'broadcast',
@@ -534,6 +532,30 @@ describe('send', () => {
         expect(fetchStub).toHaveBeenCalledWith(expectedUrl, expectedBody)
       }
     )
+
+    test('leaves the socket connection params out of the request URL', async () => {
+      const fetchStub = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        body: { cancel: vi.fn() },
+      })
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      testSetup = setupRealtimeTest({
+        fetch: fetchStub as unknown as typeof fetch,
+        logLevel: 'info',
+        params: { apikey: 'secret-key', eventsPerSecond: 10 },
+      })
+      const channel = testSetup.client.channel('topic')
+
+      await channel.send({ type: 'broadcast', event: 'test' })
+
+      const [url, options] = fetchStub.mock.calls[0]
+      expect(url).toBe(`https://${testSetup.projectRef}/api/broadcast`)
+      expect(options.headers.apikey).toBe('secret-key')
+
+      warnSpy.mockRestore()
+    })
 
     test('warns via console.warn when no custom logger is configured', async () => {
       const fetchStub = vi.fn().mockResolvedValue({
@@ -935,9 +957,7 @@ describe('httpSend', () => {
       const expectedUrl = testSetup.wssUrl
         .replace('/websocket', '')
         .replace('wss', 'https')
-        .concat(
-          `/api/broadcast/topic/events/test-explicit?apikey=${expectedApiKey}&vsn=${VSN_2_0_0}&private=true`
-        )
+        .concat('/api/broadcast/topic/events/test-explicit?private=true')
 
       expect(fetchStub).toHaveBeenCalledTimes(1)
       const [url, options] = fetchStub.mock.calls[0]
@@ -1052,6 +1072,59 @@ describe('httpSend', () => {
       const [, options] = fetchStub.mock.calls[0]
       expect(options.headers['Content-Type']).toBe('application/octet-stream')
       expect(options.body).toBe(bytes)
+    })
+  })
+
+  describe('request URL', () => {
+    const createSocketWithParams = (fetchMock: any) =>
+      setupRealtimeTest({
+        fetch: fetchMock,
+        logLevel: 'info',
+        params: { apikey: 'secret-key', eventsPerSecond: 10 },
+      })
+
+    test('leaves the socket connection params out of the URL', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const testSetup = createSocketWithParams(fetchStub)
+      const channel = testSetup.client.channel('topic')
+
+      await channel.httpSend('test', { data: 'test' })
+
+      const [url, options] = fetchStub.mock.calls[0]
+      expect(url).toBe(`https://${testSetup.projectRef}/api/broadcast/topic/events/test`)
+      // The key still authenticates the request, as a header.
+      expect(options.headers.apikey).toBe('secret-key')
+    })
+
+    test('carries only private and persist in the query', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+      const testSetup = createSocketWithParams(fetchStub)
+      const channel = testSetup.client.channel('topic', { config: { private: true } })
+
+      await channel.httpSend('test', { data: 'test' }, { persist: true })
+
+      const [url] = fetchStub.mock.calls[0]
+      expect(url).toBe(
+        `https://${testSetup.projectRef}/api/broadcast/topic/events/test?private=true&persist=true`
+      )
+    })
+
+    test('keeps sending the connection params to the websocket', () => {
+      const testSetup = createSocketWithParams(vi.fn())
+      const socketParams = new URL(testSetup.client.endpointURL()).searchParams
+
+      expect(socketParams.get('apikey')).toBe('secret-key')
+      expect(socketParams.get('eventsPerSecond')).toBe('10')
+      expect(socketParams.get('log_level')).toBe('info')
+      expect(socketParams.get('vsn')).toBe('2.0.0')
+    })
+
+    test('uses the HTTP endpoint of the client', () => {
+      const testSetup = createSocketWithParams(vi.fn())
+      const channel = testSetup.client.channel('topic')
+
+      expect(channel.broadcastEndpointURL).toBe(testSetup.client.httpEndpoint)
+      expect(channel.broadcastEndpointURL).toBe(`https://${testSetup.projectRef}/api/broadcast`)
     })
   })
 
