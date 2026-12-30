@@ -1,7 +1,12 @@
 import { StorageApiError, StorageError } from '../lib/common/errors'
 import { get, post, put, remove, Fetch } from '../lib/common/fetch'
 import { setHeader } from '../lib/common/headers'
-import { encodeStorageBucketId, encodeStoragePath, recursiveToCamel } from '../lib/common/helpers'
+import {
+  encodeBucketSegment,
+  encodeStorageBucketId,
+  encodeStoragePath,
+  recursiveToCamel,
+} from '../lib/common/helpers'
 import BaseApiClient from '../lib/common/BaseApiClient'
 import {
   FileObject,
@@ -1105,7 +1110,9 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     return {
       data: {
         publicUrl:
-          encodeURI(`${this.url}/${renderPath}/public/${_path}`) +
+          encodeURI(`${this.url}/${renderPath}/public/`) +
+          // Runs after `encodeURI`, which would escape the `%` of an encoded delimiter again.
+          encodeBucketSegment(encodeURI(_path)) +
           (queryString ? `?${queryString}` : ''),
       },
     }
@@ -1543,11 +1550,11 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     path: string,
     { encodePath = false, queryString = '' }: { encodePath?: boolean; queryString?: string } = {}
   ) {
-    const finalPath = this._getFinalPath(path)
     // Preserve each endpoint's existing encoding, including pre-encoded bucket
     // names. The bucket is configured by the caller, independently of the key.
-    const bucket = encodePath ? encodeStoragePath(String(this.bucketId)) : this.bucketId
-    const url = `${this.url}/${route}/${encodePath ? encodeStoragePath(finalPath) : finalPath}${queryString ? `?${queryString}` : ''}`
+    const encode = encodePath ? encodeStoragePath : encodeBucketSegment
+    const bucket = encode(String(this.bucketId))
+    const url = `${this.url}/${route}/${encode(this._getFinalPath(path))}${queryString ? `?${queryString}` : ''}`
     const routeUrl = new URL(`${this.url}/${route}/`)
     const requestUrl = validateStorageUrl(url, routeUrl)
     const bucketUrl = new URL(`${this.url}/${route}/${bucket}/`)

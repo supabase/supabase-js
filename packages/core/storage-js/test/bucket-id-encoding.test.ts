@@ -56,6 +56,74 @@ describe('bucket ids containing URL delimiters', () => {
     ])
   })
 
+  const objectRoutes: [string, string, (files: StorageFileApi) => PromiseLike<unknown>][] = [
+    ['upload', 'object', (files) => files.upload('a.png', Buffer.from('{}'))],
+    ['update', 'object', (files) => files.update('a.png', Buffer.from('{}'))],
+    ['download', 'object', (files) => files.download('a.png')],
+    [
+      'transformed download',
+      'render/image/authenticated',
+      (files) => files.download('a.png', { transform: { width: 100 } }),
+    ],
+    ['info', 'object/info', (files) => files.info('a.png')],
+    ['exists', 'object/info', (files) => files.exists('a.png')],
+    ['createSignedUrl', 'object/sign', (files) => files.createSignedUrl('a.png', 60)],
+    [
+      'createSignedUploadUrl',
+      'object/upload/sign',
+      (files) => files.createSignedUploadUrl('a.png'),
+    ],
+    [
+      'uploadToSignedUrl',
+      'object/upload/sign',
+      (files) => files.uploadToSignedUrl('a.png', 'test-token', Buffer.from('{}')),
+    ],
+  ]
+
+  describe.each(objectRoutes)('%s', (_name, route, run) => {
+    test.each([
+      ['my?bucket', 'my%3Fbucket'],
+      ['my#bucket', 'my%23bucket'],
+      ['my?bucket/folder', 'my%3Fbucket/folder'],
+      ['my%20bucket', 'my%20bucket'],
+      ['my%3Fbucket', 'my%3Fbucket'],
+    ])('requests bucket %s as %s', async (bucket, encoded) => {
+      const fetchMock = jest.fn().mockImplementation(async () =>
+        jsonResponse({
+          url: `/object/upload/sign/${encoded}/a.png?token=test-token`,
+          signedURL: `/object/sign/${encoded}/a.png?token=test-token`,
+        })
+      )
+      const files = new StorageFileApi(base, headers, bucket, fetchMock as unknown as typeof fetch)
+
+      expect(await run(files)).toMatchObject({ error: null })
+
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const url = new URL(fetchMock.mock.calls[0][0])
+      expect(url.origin + url.pathname).toBe(`${base}/${route}/${encoded}/a.png`)
+      expect(url.hash).toBe('')
+    })
+  })
+
+  test.each([
+    ['my?bucket', 'my%3Fbucket'],
+    ['my#bucket', 'my%23bucket'],
+    ['my?bucket/folder', 'my%3Fbucket/folder'],
+    ['my bucket', 'my%20bucket'],
+  ])('getPublicUrl encodes bucket %s as %s', (bucket, encoded) => {
+    const files = new StorageFileApi(base, headers, bucket)
+
+    expect(files.getPublicUrl('a.png').data.publicUrl).toBe(
+      `${base}/object/public/${encoded}/a.png`
+    )
+    expect(files.getPublicUrl('a.png', { download: true }).data.publicUrl).toBe(
+      `${base}/object/public/${encoded}/a.png?download=`
+    )
+    expect(files.getPublicUrl('a.png', { transform: { width: 100 } }).data.publicUrl).toBe(
+      `${base}/render/image/public/${encoded}/a.png?width=100`
+    )
+  })
+
   test('preserves already-encoded bucket names', async () => {
     const fetchMock = jest.fn().mockResolvedValue(jsonResponse([]))
     const files = new StorageFileApi(
