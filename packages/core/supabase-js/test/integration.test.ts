@@ -707,5 +707,31 @@ describe('Custom JWT', () => {
         await supabaseWithCustomJwt.removeAllChannels()
       }
     }, 5000)
+
+    test('joins a private channel on the first attempt while the token is still loading', async () => {
+      const jwtToken = sign(
+        { sub: crypto.randomUUID(), role: 'authenticated', iss: 'supabase-demo' },
+        JWT_SECRET,
+        { expiresIn: '1h' }
+      )
+      const supabase = createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
+        accessToken: () => new Promise((resolve) => setTimeout(() => resolve(jwtToken), 500)),
+        realtime: {
+          ...(wsTransport && { transport: wsTransport }),
+        },
+      })
+
+      try {
+        const firstStatus = await new Promise<string>((resolve) => {
+          supabase
+            .channel(`channel-${crypto.randomUUID()}`, { config: { private: true } })
+            .subscribe((status, err) => resolve(err ? `${status}: ${err.message}` : status))
+        })
+
+        expect(firstStatus).toBe('SUBSCRIBED')
+      } finally {
+        await supabase.removeAllChannels()
+      }
+    }, 20000)
   })
 })

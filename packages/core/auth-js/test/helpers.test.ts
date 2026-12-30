@@ -137,6 +137,17 @@ describe('decodeJWT', () => {
     )
   })
 
+  it('should reject a JWT whose header or payload is not valid JSON', () => {
+    const notJson = 'bm90IGpzb24' // base64url('not json')
+    const emptyObject = 'e30' // base64url('{}')
+    expect(() => decodeJWT(`${emptyObject}.${notJson}.c2ln`)).toThrow(
+      new AuthInvalidJwtError('JWT header or payload is not valid JSON')
+    )
+    expect(() => decodeJWT(`${notJson}.${emptyObject}.c2ln`)).toThrow(
+      new AuthInvalidJwtError('JWT header or payload is not valid JSON')
+    )
+  })
+
   it('should decode JWT successfully', () => {
     expect(
       decodeJWT(
@@ -262,6 +273,22 @@ describe('getAlgorithm', () => {
         name: 'ECDSA',
         namedCurve: 'P-256',
         hash: { name: 'SHA-256' },
+      },
+    },
+    {
+      name: 'ES384',
+      expected: {
+        name: 'ECDSA',
+        namedCurve: 'P-384',
+        hash: { name: 'SHA-384' },
+      },
+    },
+    {
+      name: 'ES512',
+      expected: {
+        name: 'ECDSA',
+        namedCurve: 'P-521',
+        hash: { name: 'SHA-512' },
       },
     },
   ]
