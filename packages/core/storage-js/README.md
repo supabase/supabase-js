@@ -283,6 +283,72 @@ await storageClient.analytics.deleteBucket('analytics-data')
 
   > Note: The `upload` method also accepts a map of optional parameters. For a complete list see the [Supabase API reference](https://supabase.com/docs/reference/javascript/storage-from-upload).
 
+- Upload a file in chunks with [tus](https://supabase.com/docs/guides/storage/uploads/resumable-uploads):
+
+  ```js
+  const videos = storageClient.from('videos')
+  const upload = videos.uploadResumable('clips/demo.mp4', file, {
+    onProgress: (sent, total) => console.log(sent, total),
+  })
+  // Keep upload.id to identify this particular upload after a reload.
+  const { data, error } = await upload.done
+  ```
+
+  Use a `File`, `Blob`, `ArrayBuffer`, or `Uint8Array` (including Node.js buffers).
+  Creating an upload requires `crypto.randomUUID()` (a secure context in browsers).
+  The SDK saves the upload URL before sending the first 6 MiB chunk. Call
+  `upload.pause()` to stop after the current request or `upload.resume()` to check
+  the server offset and continue. Progress may go down after a connection failure.
+  If the URL expires, the SDK starts again from zero. Await `upload.done` for the
+  committed object. The SDK logs progress callback errors and continues the
+  transfer. Call `await upload.cancel()` or abort the supplied `signal` to discard
+  the record and attempt to terminate the server upload. After a transfer error,
+  `await upload.cancel()` discards the unfinished upload without changing the
+  original result. A newer active transfer or replacement keeps its record.
+
+  After a reload, ask the user for the **same file**. The SDK checks its size and
+  destination but cannot distinguish two files of the same size by their contents.
+
+  ```js
+  const { data: pending } = await videos.listResumableUploads()
+  const item = pending?.find((upload) => upload.id === savedId)
+  if (item) {
+    const resumed = videos.uploadResumable(item.path, file, { uploadId: item.id })
+    const { data, error } = await resumed.done
+  }
+  ```
+
+  Records contain the destination and upload metadata. File bytes, request headers
+  and credentials are never saved. For signed uploads, pass the `token` returned by
+  `createSignedUploadUrl` when starting and resuming. The token controls upsert.
+  Browser records live in IndexedDB, scoped to the Storage URL, bucket and
+  signed-in Supabase Auth user. A change of account stops the transfer before
+  the next chunk. Signed-out users share the same local scope.
+
+  With the default browser scope, omit `Authorization` so the SDK can refresh
+  the token between requests. If you supply it, `uploadResumable` headers
+  override `global.headers.Authorization`. Before each request, the SDK rejects
+  a bearer token that differs from the current session token or, when signed
+  out, the project key. If a token becomes stale, resume with the same upload
+  id after removing the override.
+
+  With a custom `accessToken` or standalone Storage client, set
+  `resumableUploadScope` in the Storage options to a function returning the
+  current user's stable, non-secret id. For requests, the callback receives
+  `headers` and can set `Authorization` from the same session. Local lookups
+  omit `headers`. This separates listings on shared devices. Other scripts on
+  the same origin can still access IndexedDB.
+
+  Without IndexedDB, records live only for the lifetime of the client. Supply
+  `resumableUploadStore` to persist across restarts. The store must provide
+  `getItem`, `setItem`, `removeItem` and `getAllKeys`. A failed record write stops
+  the upload before the first chunk. Local cleanup after a commit or cancellation
+  is best-effort.
+
+  Open each upload id in one place at a time. The SDK prevents concurrent use in
+  one JavaScript runtime and across tabs where Web Locks are available. If you
+  share a store across server processes, coordinate access in your application.
+
 - Download a file from an exisiting bucket:
 
   ```js
