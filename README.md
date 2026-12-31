@@ -41,7 +41,7 @@ This monorepo contains the complete suite of Supabase JavaScript SDK:
 
 ## Support Policy
 
-This section outlines the scope of support for various runtime environments in Supabase JavaScript client.
+This section outlines the scope of support for various runtime environments in the Supabase JavaScript client.
 
 ### Node.js
 

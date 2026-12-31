@@ -163,6 +163,7 @@ export class FunctionsClient {
    * - `FunctionRegion.ApSoutheast2`
    * - `FunctionRegion.CaCentral1`
    * - `FunctionRegion.EuCentral1`
+   * - `FunctionRegion.EuCentral2`
    * - `FunctionRegion.EuWest1`
    * - `FunctionRegion.EuWest2`
    * - `FunctionRegion.EuWest3`

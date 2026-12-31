@@ -325,6 +325,95 @@ describe('custom prefer headers with ', () => {
     expect(postgrestFilterBuilder.headers.get('Prefer')).toContain('tx=rollback')
     expect(postgrestFilterBuilder.headers.get('Prefer')).toContain('return=')
   })
+  test('rpc with count', async () => {
+    const postgrest = new PostgrestClient<Database>(REST_URL, {
+      headers: { Prefer: 'tx=rollback, count=planned' },
+    })
+    const postgrestFilterBuilder = postgrest.rpc(
+      'get_status',
+      { name_param: 'supabot' },
+      {
+        count: 'exact',
+      }
+    ) as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('tx=rollback, count=exact')
+  })
+  test('rpc with head and object args', async () => {
+    const postgrest = new PostgrestClient<Database>(REST_URL, {
+      headers: { Prefer: 'tx=rollback, return=representation' },
+    })
+    const postgrestFilterBuilder = postgrest.rpc('my_func' as any, { payload: { a: 1 } } as any, {
+      head: true,
+    }) as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('tx=rollback, return=minimal')
+  })
+  test('rpc with count and no client Prefer header', async () => {
+    const postgrest = new PostgrestClient<Database>(REST_URL)
+    const postgrestFilterBuilder = postgrest.rpc(
+      'get_status',
+      { name_param: 'supabot' },
+      { count: 'exact' }
+    ) as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('count=exact')
+  })
+  test('rpc with count and head with object args sets both preferences', async () => {
+    const postgrest = new PostgrestClient<Database>(REST_URL, {
+      headers: { Prefer: 'timezone=Asia/Tashkent' },
+    })
+    const postgrestFilterBuilder = postgrest.rpc('my_func' as any, { payload: { a: 1 } } as any, {
+      head: true,
+      count: 'exact',
+    }) as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe(
+      'timezone=Asia/Tashkent, count=exact, return=minimal'
+    )
+  })
+  test('rpc keeps an unrelated client preference', async () => {
+    // The report in #2848: a client timezone must survive an rpc() count.
+    const postgrest = new PostgrestClient<Database>(REST_URL, {
+      headers: { Prefer: 'timezone=Asia/Tashkent' },
+    })
+    const postgrestFilterBuilder = postgrest.rpc(
+      'get_status',
+      { name_param: 'supabot' },
+      { count: 'exact' }
+    ) as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('timezone=Asia/Tashkent, count=exact')
+  })
+  test('rollback replaces a client tx preference after an rpc count', async () => {
+    // PostgREST reads the first tx value, so appending tx=rollback behind a
+    // client tx=commit would commit a call the caller asked to roll back.
+    const postgrest = new PostgrestClient<Database>(REST_URL, {
+      headers: { Prefer: 'tx=commit' },
+    })
+    const postgrestFilterBuilder = postgrest
+      .rpc('get_status', { name_param: 'supabot' }, { count: 'exact' })
+      .rollback() as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('count=exact, tx=rollback')
+  })
+  test('rollback replaces a client tx preference on a table mutation', async () => {
+    const postgrest = new PostgrestClient<Database>(REST_URL, {
+      headers: { Prefer: 'tx=commit' },
+    })
+    const postgrestFilterBuilder = postgrest
+      .from('users')
+      .insert({ username: 'dragarcia' })
+      .rollback() as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('tx=rollback')
+  })
+  test('rpc keeps a token that is not a key/value preference', async () => {
+    // PostgREST reports a bare token as an invalid preference under
+    // handling=strict. Leave it for the caller to see.
+    const postgrest = new PostgrestClient<Database>(REST_URL, {
+      headers: { Prefer: 'anything, count=planned' },
+    })
+    const postgrestFilterBuilder = postgrest.rpc(
+      'get_status',
+      { name_param: 'supabot' },
+      { count: 'exact' }
+    ) as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('anything, count=exact')
+  })
 })
 
 test('switch schema', async () => {

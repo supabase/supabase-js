@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    uses: supabase/sdk/.github/workflows/validate-sdk-compliance-javascript.yml@969c8268cf65c89590b9296ca8352a9a70d8a0dc # capability-matrix/v2.0.0
+    uses: supabase/sdk/.github/workflows/validate-sdk-compliance-javascript.yml@914c8c8e42ee9010a110dbebc2e06082e7cc3063 # capability-matrix/v4.2.0
     with:
       build-command: |
         corepack enable
