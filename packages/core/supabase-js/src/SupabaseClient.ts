@@ -528,6 +528,13 @@ export default class SupabaseClient<
    * Useful if you only need the count.
    * @param options.get - When set to `true`, the function will be called with
    * read-only access mode.
+   * @param options.fetch - A custom fetch implementation for this call only.
+   * The `apikey`, `Authorization` and trace headers and the `db.timeout` apply
+   * to it as well.
+   * @param options.urlLengthLimit - Override the client-level URL length limit
+   * for this call.
+   * @param options.retry - Override the client-level retry setting for this
+   * call.
    * @param options.count - Count algorithm to use to count rows returned by the
    * function. Only applicable for [set-returning
    * functions](https://www.postgresql.org/docs/current/functions-srf.html).
@@ -553,7 +560,7 @@ export default class SupabaseClient<
       head?: boolean
       get?: boolean
       count?: 'exact' | 'planned' | 'estimated'
-    } = {
+    } & PostgrestQueryBuilderOptions = {
       head: false,
       get: false,
       count: undefined,

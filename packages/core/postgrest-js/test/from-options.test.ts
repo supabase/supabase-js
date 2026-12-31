@@ -121,6 +121,89 @@ describe('PostgrestClient.from per-request options', () => {
   })
 })
 
+describe('PostgrestClient.rpc per-call options', () => {
+  test('without options the call uses the client fetch', async () => {
+    const clientFetch = okFetch('null')
+    const client = new PostgrestClient(REST_URL, { fetch: clientFetch as any })
+
+    await client.rpc('hello')
+
+    expect(clientFetch).toHaveBeenCalledTimes(1)
+  })
+
+  test('uses the per-call fetch instead of the client fetch', async () => {
+    const clientFetch = okFetch('null')
+    const requestFetch = okFetch('null')
+    const client = new PostgrestClient(REST_URL, { fetch: clientFetch as any })
+
+    await client.rpc('hello', {}, { get: true, fetch: requestFetch as any })
+
+    expect(requestFetch).toHaveBeenCalledTimes(1)
+    expect(clientFetch).not.toHaveBeenCalled()
+    const [url, init] = requestFetch.mock.calls[0] as [URL, RequestInit]
+    expect(String(url)).toBe(`${REST_URL}/rpc/hello`)
+    expect(init.method).toBe('GET')
+  })
+
+  test('keeps head, get and count working next to the request options', async () => {
+    const requestFetch = okFetch('null')
+    const client = new PostgrestClient(REST_URL)
+
+    await client.rpc('hello', { a: 1 }, { head: true, count: 'exact', fetch: requestFetch as any })
+
+    const [url, init] = requestFetch.mock.calls[0] as [URL, RequestInit]
+    expect(String(url)).toBe(`${REST_URL}/rpc/hello?a=1`)
+    expect(init.method).toBe('HEAD')
+    expect(requestHeaders(requestFetch).prefer).toBe('count=exact')
+  })
+
+  test('wrapFetch and timeout apply to a per-call fetch', async () => {
+    const requestFetch = okFetch('null')
+    const wrapped: string[] = []
+    const client = new PostgrestClient(REST_URL, {
+      timeout: 5000,
+      wrapFetch: (fetch) => (input, init) => {
+        wrapped.push('w')
+        return fetch(input, init)
+      },
+    })
+
+    await client.rpc('hello', {}, { fetch: requestFetch as any })
+
+    expect(wrapped).toEqual(['w'])
+    const [, init] = requestFetch.mock.calls[0] as [URL, RequestInit]
+    expect(init.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  test('per-call urlLengthLimit controls the URL length hint on aborted requests', async () => {
+    const abortingFetch = () => {
+      const error = new Error('The operation was aborted')
+      error.name = 'AbortError'
+      return Promise.reject(error)
+    }
+    const client = new PostgrestClient(REST_URL, { fetch: abortingFetch as any, retry: false })
+
+    const { error: withDefaultLimit } = await client.rpc('hello', {}, { get: true })
+    expect(withDefaultLimit?.hint).not.toContain('Your request URL is')
+
+    const { error: withTightLimit } = await client.rpc(
+      'hello',
+      {},
+      { get: true, urlLengthLimit: 10 }
+    )
+    expect(withTightLimit?.hint).toContain('Your request URL is')
+  })
+
+  test('per-call retry overrides the client setting', () => {
+    const client = new PostgrestClient(REST_URL, { retry: true })
+    // retryEnabled is protected, so read it through a structural cast.
+    const retryEnabled = (builder: unknown) => (builder as { retryEnabled: boolean }).retryEnabled
+
+    expect(retryEnabled(client.rpc('hello', {}, { retry: false }))).toBe(false)
+    expect(retryEnabled(client.rpc('hello'))).toBe(true)
+  })
+})
+
 describe('PostgrestClient fetch decoration', () => {
   // Marks each pass through the wrapper so double wrapping shows up as 'w,w'.
   const tagging = (fetch: typeof globalThis.fetch): typeof globalThis.fetch => {
