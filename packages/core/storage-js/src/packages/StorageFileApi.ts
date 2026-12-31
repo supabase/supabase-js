@@ -455,7 +455,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    * @remarks
    * - RLS policy permissions required:
    *   - `buckets` table permissions: none
-   *   - `objects` table permissions: `update` and `select`
+   *   - `objects` table permissions: `select`, `insert`, and `update`
    * - `update()` always replaces the file at the given path regardless of the `upsert` option.
    * - Refer to the [Storage guide](/docs/guides/storage/security/access-control) on how access control works
    * - For React Native, using either `Blob`, `File` or `FormData` does not work as intended. Update file using `ArrayBuffer` from base64 file data instead, see example below.
