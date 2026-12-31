@@ -71,6 +71,11 @@ describe('Bucket API Error Handling', () => {
         'not modify non-platform hosts',
       ],
       [
+        'https://blah.mysupabase.co/storage/v1',
+        'https://blah.mysupabase.co/storage/v1',
+        'not modify non-platform hosts that end with a platform domain',
+      ],
+      [
         'http://localhost:1234/storage/v1',
         'http://localhost:1234/storage/v1',
         'support local host with port without modification',
