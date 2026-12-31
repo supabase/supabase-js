@@ -1,0 +1,27 @@
+name: Agent Files
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Check agent instruction files
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Annotates paths and commands in AGENTS.md, CLAUDE.md and skills that no longer exist.
+      # Fails only when the score drops below min-score.
+      - uses: vishwakulkarni/tidyagents@dbe5588da302841c5c19b493c673c9b61732cde0 # v0.4.0
+        with:
+          min-score: 80
