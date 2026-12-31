@@ -3276,8 +3276,18 @@ export default class GoTrueClient {
         if (isAuthSessionMissingError(error)) {
           // JWT contains a `session_id` which does not correspond to an active
           // session in the database, indicating the user is signed out.
-
-          await this._removeSession()
+          //
+          // Only clear local storage when this request used the stored
+          // session. An explicit `jwt` may belong to another client/account
+          // (or a stale callback URL) and must not sign out the current user.
+          if (!jwt) {
+            await this._removeSession()
+          } else {
+            const stored = (await getItemAsync(this.storage, this.storageKey)) as Session | null
+            if (stored?.access_token === jwt) {
+              await this._removeSession()
+            }
+          }
         }
 
         return this._returnResult({ data: { user: null }, error })

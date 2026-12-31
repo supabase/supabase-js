@@ -1,4 +1,8 @@
-import { AuthError, AuthPKCECodeVerifierMissingError } from '../src/lib/errors'
+import {
+  AuthError,
+  AuthPKCECodeVerifierMissingError,
+  AuthSessionMissingError,
+} from '../src/lib/errors'
 import { JWK, Session } from '../src'
 import GoTrueClient from '../src/GoTrueClient'
 import { base64UrlToUint8Array } from '../src/lib/base64url'
@@ -5179,5 +5183,59 @@ describe('Refresh-token lifecycle (proactive/reactive, cooldown)', () => {
 
       errorSpy.mockRestore()
     })
+  })
+})
+
+describe('getUser with an explicit jwt', () => {
+  const sessionNotFoundFetch = () =>
+    jest.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      statusText: 'Forbidden',
+      headers: new Headers(),
+      json: async () => ({ error_code: 'session_not_found' }),
+    })
+
+  const storedSession = (): Session => ({
+    access_token: 'stored-access-token',
+    refresh_token: 'stored-refresh-token',
+    token_type: 'bearer',
+    expires_in: 3600,
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id: 'user-1', email: 'u@example.com' } as any,
+  })
+
+  const buildAuthClient = (storage: ReturnType<typeof memoryLocalStorageAdapter>) =>
+    new GoTrueClient({
+      url: 'http://localhost:9999',
+      storage,
+      autoRefreshToken: false,
+      persistSession: true,
+      skipAutoInitialize: true,
+      fetch: sessionNotFoundFetch() as any,
+    })
+
+  test('keeps the stored session when another jwt is rejected as session_not_found', async () => {
+    const storage = memoryLocalStorageAdapter()
+    const client = buildAuthClient(storage)
+    await setItemAsync(storage, STORAGE_KEY, storedSession())
+
+    const { data, error } = await client.getUser('different-access-token')
+
+    expect(data.user).toBeNull()
+    expect(error).toBeInstanceOf(AuthSessionMissingError)
+    expect(await getItemAsync(storage, STORAGE_KEY)).not.toBeNull()
+  })
+
+  test('clears the stored session when the stored access token is rejected as session_not_found', async () => {
+    const storage = memoryLocalStorageAdapter()
+    const client = buildAuthClient(storage)
+    await setItemAsync(storage, STORAGE_KEY, storedSession())
+
+    const { data, error } = await client.getUser('stored-access-token')
+
+    expect(data.user).toBeNull()
+    expect(error).toBeInstanceOf(AuthSessionMissingError)
+    expect(await getItemAsync(storage, STORAGE_KEY)).toBeNull()
   })
 })
