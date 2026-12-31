@@ -516,6 +516,18 @@ export type Camelize<T> = {
   [K in keyof T as CamelCase<Extract<K, string>>]: T[K]
 }
 
+export interface ByteRange {
+  /**
+   * Inclusive zero-based byte offset where the range starts.
+   */
+  start: number
+  /**
+   * Optional inclusive zero-based byte offset where the range ends.
+   * When omitted, requests from `start` through the end of the object (`bytes=<start>-`).
+   */
+  end?: number
+}
+
 export type DownloadResult<T> =
   | {
       data: T
