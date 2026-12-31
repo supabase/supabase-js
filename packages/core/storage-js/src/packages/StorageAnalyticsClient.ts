@@ -1,4 +1,4 @@
-import { IcebergRestCatalog, IcebergError } from 'iceberg-js'
+import type { IcebergRestCatalog, IcebergError } from 'iceberg-js'
 import { DEFAULT_HEADERS } from '../lib/constants'
 import { StorageError } from '../lib/common/errors'
 import { Fetch, get, post, remove } from '../lib/common/fetch'
@@ -378,32 +378,53 @@ export default class StorageAnalyticsClient extends BaseApiClient<StorageError> 
       )
     }
 
-    // Construct the Iceberg REST Catalog URL
+    // Construct the Iceberg REST Catalog lazily on first method call so `iceberg-js`
+    // is not eagerly loaded or bundled when analytics buckets are unused.
     // The base URL is /storage/v1/iceberg
     // Note: IcebergRestCatalog from iceberg-js automatically adds /v1/ prefix to API paths
     // so we should NOT append /v1 here (it would cause double /v1/v1/ in the URL)
-    const catalog = new IcebergRestCatalog({
-      baseUrl: this.url,
-      catalogName: bucketName, // Maps to the warehouse parameter in Supabase's implementation
-      auth: {
-        type: 'custom',
-        getHeaders: async () => this.headers,
-      },
-      fetch: this.fetch,
-    })
-
+    const url = this.url
+    const fetch = this.fetch
     const shouldThrowOnError = this.shouldThrowOnError
 
-    const wrappedCatalog = new Proxy(catalog, {
-      get(target, prop: keyof IcebergRestCatalog) {
-        const value = target[prop]
-        if (typeof value !== 'function') {
-          return value
+    let catalogPromise: Promise<IcebergRestCatalog> | undefined
+    const getCatalog = () => {
+      if (!catalogPromise) {
+        catalogPromise = import('iceberg-js')
+          .then(
+            ({ IcebergRestCatalog }) =>
+              new IcebergRestCatalog({
+                baseUrl: url,
+                catalogName: bucketName, // Maps to the warehouse parameter in Supabase's implementation
+                auth: {
+                  type: 'custom',
+                  getHeaders: async () => this.headers,
+                },
+                fetch,
+              })
+          )
+          .catch((error) => {
+            catalogPromise = undefined
+            throw error
+          })
+      }
+      return catalogPromise
+    }
+
+    const wrappedCatalog = new Proxy({} as WrappedIcebergRestCatalog, {
+      get(_target, prop: string | symbol) {
+        if (typeof prop === 'symbol' || prop === 'then') {
+          return undefined
         }
 
         return async (...args: unknown[]) => {
           try {
-            const data = await (value as Function).apply(target, args)
+            const catalog = await getCatalog()
+            const value = catalog[prop as keyof IcebergRestCatalog]
+            if (typeof value !== 'function') {
+              return value
+            }
+            const data = await (value as Function).apply(catalog, args)
             return { data, error: null }
           } catch (error) {
             if (shouldThrowOnError) {
@@ -413,7 +434,7 @@ export default class StorageAnalyticsClient extends BaseApiClient<StorageError> 
           }
         }
       },
-    }) as unknown as WrappedIcebergRestCatalog
+    })
 
     return wrappedCatalog
   }
