@@ -1164,4 +1164,19 @@ describe('postgres_changes_options (wait for subscription confirmation)', () => 
       waitingChannel.unsubscribe()
     })
   })
+
+  test('does not crash on non-postgres payloads containing ids or null payloads', () => {
+    const spy = vi.fn()
+    channel.on('presence_state', {}, spy)
+
+    const presencePayload = { ids: { metas: [{ phx_ref: '1', user: 'someone' }] } }
+    channel.channelAdapter.getChannel().trigger('presence_state', presencePayload, '1')
+    expect(spy).toHaveBeenCalledWith(presencePayload, '1', undefined)
+
+    const nullSpy = vi.fn()
+    channel.on('broadcast', { event: 'ping' }, nullSpy)
+    expect(() => {
+      channel.channelAdapter.getChannel().trigger('broadcast', null, '2')
+    }).not.toThrow()
+  })
 })
