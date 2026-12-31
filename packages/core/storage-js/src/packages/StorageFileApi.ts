@@ -542,8 +542,8 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         `${this.url}/object/move`,
         {
           bucketId: this.bucketId,
-          sourceKey: fromPath,
-          destinationKey: toPath,
+          sourceKey: this._stripLeadingSlashes(fromPath),
+          destinationKey: this._stripLeadingSlashes(toPath),
           destinationBucket: options?.destinationBucket,
           sourceVersionId: options?.sourceVersionId,
         },
@@ -622,8 +622,8 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         `${this.url}/object/copy`,
         {
           bucketId: this.bucketId,
-          sourceKey: fromPath,
-          destinationKey: toPath,
+          sourceKey: this._stripLeadingSlashes(fromPath),
+          destinationKey: this._stripLeadingSlashes(toPath),
           destinationBucket: options?.destinationBucket,
           sourceVersionId: options?.sourceVersionId,
           copyMetadata:
@@ -805,7 +805,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       const data = await post(
         this.fetch,
         `${this.url}/object/sign/${this.bucketId}`,
-        { expiresIn, paths },
+        { expiresIn, paths: paths.map((path) => this._stripLeadingSlashes(path)) },
         { headers: this.headers }
       )
 
@@ -1168,7 +1168,13 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       return await remove(
         this.fetch,
         `${this.url}/object/${this.bucketId}`,
-        { prefixes: paths },
+        {
+          prefixes: paths.map((entry) =>
+            typeof entry === 'string'
+              ? this._stripLeadingSlashes(entry)
+              : { ...entry, path: this._stripLeadingSlashes(entry.path) }
+          ),
+        },
         { headers: this.headers }
       )
     })
@@ -1411,7 +1417,12 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       const sortBy = options?.sortBy
         ? { ...DEFAULT_SEARCH_OPTIONS.sortBy, ...options.sortBy }
         : DEFAULT_SEARCH_OPTIONS.sortBy
-      const body = { ...DEFAULT_SEARCH_OPTIONS, ...options, sortBy, prefix: path || '' }
+      const body = {
+        ...DEFAULT_SEARCH_OPTIONS,
+        ...options,
+        sortBy,
+        prefix: this._stripLeadingSlashes(path || ''),
+      }
       return await post(
         this.fetch,
         `${this.url}/object/list/${this.bucketId}`,
@@ -1484,6 +1495,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   > {
     return this.handleOperation(async () => {
       const body = { ...options }
+      if (body.prefix) body.prefix = this._stripLeadingSlashes(body.prefix)
       return await post(
         this.fetch,
         `${this.url}/object/list-v2/${this.bucketId}`,
@@ -1587,7 +1599,12 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   }
 
   private _getFinalPath(path: string) {
-    return `${this.bucketId}/${path.replace(/^\/+/, '')}`
+    return `${this.bucketId}/${this._stripLeadingSlashes(path)}`
+  }
+
+  /** Drops leading slashes, so that all methods address the same key as `upload()`. */
+  private _stripLeadingSlashes(path: string) {
+    return path.replace(/^\/+/, '')
   }
 
   private _removeEmptyFolders(path: string) {
