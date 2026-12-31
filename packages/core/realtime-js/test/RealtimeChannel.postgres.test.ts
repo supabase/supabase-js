@@ -568,6 +568,31 @@ describe('PostgreSQL payload transformation', () => {
     expect(transformedPayload.errors).toStrictEqual([])
   })
 
+  test('passes through a non-postgres payload containing an ids key', () => {
+    const callbackSpy = vi.fn()
+
+    // @ts-ignore type of event not supported
+    channel.on('presence_state', {}, callbackSpy)
+    const payload = { ids: { metas: [{ phx_ref: '1', user: 'someone' }] } }
+
+    expect(() =>
+      channel.channelAdapter.getChannel().trigger('presence_state', payload, '2')
+    ).not.toThrow()
+    expect(callbackSpy).toHaveBeenCalledWith(payload, '2', undefined)
+  })
+
+  test('passes through a null payload without throwing', () => {
+    const callbackSpy = vi.fn()
+
+    // @ts-ignore type of event not supported
+    channel.on('custom_event', {}, callbackSpy)
+
+    expect(() =>
+      channel.channelAdapter.getChannel().trigger('custom_event', null, '2')
+    ).not.toThrow()
+    expect(callbackSpy).toHaveBeenCalledWith(null, '2', undefined)
+  })
+
   test('should pass through non-postgres payloads unchanged', () => {
     const callbackSpy = vi.fn()
 
