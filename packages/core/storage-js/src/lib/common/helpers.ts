@@ -57,7 +57,7 @@ export const isPlainObject = (value: object): boolean => {
 export const recursiveToCamel = (item: Record<string, any>): unknown => {
   if (Array.isArray(item)) {
     return item.map((el) => recursiveToCamel(el))
-  } else if (typeof item === 'function' || item !== Object(item)) {
+  } else if (!isPlainObject(item)) {
     return item
   }
 
