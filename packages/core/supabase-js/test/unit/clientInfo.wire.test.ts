@@ -53,6 +53,33 @@ describe('global.clientInfo on the wire', () => {
     }
   })
 
+  test('a Realtime HTTP broadcast sends the same header, next to the global headers', async () => {
+    const headersSeen: http.IncomingHttpHeaders[] = []
+    const recordHeaders = (req: http.IncomingMessage) => {
+      if (req.url?.startsWith('/realtime/v1/api/broadcast')) headersSeen.push(req.headers)
+    }
+    server.on('request', recordHeaders)
+
+    const client = createClient(url, 'some.fake.key', {
+      global: { headers: { 'x-tenant': 'acme' }, clientInfo: { via: 'my-lib/1.0.0' } },
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    })
+
+    // The server answers 200, which httpSend() rejects because it expects 202. Only the request
+    // is under test here.
+    await client
+      .channel('room')
+      .httpSend('event', { ok: true })
+      .catch(() => {})
+    server.off('request', recordHeaders)
+
+    expect(headersSeen).toHaveLength(1)
+    expect(headersSeen[0]['x-client-info']).toBe(
+      `${DEFAULT_HEADERS['X-Client-Info']}; via=my-lib/1.0.0`
+    )
+    expect(headersSeen[0]['x-tenant']).toBe('acme')
+  })
+
   test('a lowercase caller override reaches the wire once, with the parameters appended', async () => {
     const client = createClient(url, 'some.fake.key', {
       global: { headers: { 'x-client-info': 'my-lib/2.0.0' }, clientInfo: { via: 'my-lib/2.0.0' } },

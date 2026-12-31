@@ -11,6 +11,8 @@ export type { SocketState, ChannelState, Transport }
 
 export const DEFAULT_VERSION = `realtime-js/${version}`
 
+export const DEFAULT_HEADERS = { 'X-Client-Info': DEFAULT_VERSION }
+
 export const VSN_1_0_0: Vsn = '1.0.0'
 export const VSN_2_0_0: Vsn = '2.0.0'
 export const DEFAULT_VSN: Vsn = VSN_2_0_0
