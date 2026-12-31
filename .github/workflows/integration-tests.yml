@@ -68,6 +68,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Setup Supabase CLI beta
+        id: supabase-cli
+        uses: ./.github/actions/setup-supabase-cli-beta
+
       - name: Install jq for JSON parsing
         run: sudo apt-get update && sudo apt-get install -y jq
 
@@ -76,7 +80,7 @@ jobs:
         id: docker-cache
         with:
           path: /tmp/supabase-docker-images
-          key: supabase-docker-integration-${{ hashFiles('package.json', 'packages/core/supabase-js/test/supabase/**') }}
+          key: supabase-docker-integration-${{ steps.supabase-cli.outputs.version }}-${{ hashFiles('package.json', 'packages/core/supabase-js/test/supabase/**') }}
 
       - name: Load cached Docker images
         if: steps.docker-cache.outputs.cache-hit == 'true'

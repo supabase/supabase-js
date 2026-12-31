@@ -1,0 +1,17 @@
+name: Setup Supabase CLI beta
+description: Installs the beta channel of the Supabase CLI and points the pinned npm shim at it
+outputs:
+  version:
+    description: Version of the installed Supabase CLI
+    value: ${{ steps.install.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      run: |
+        npm install --prefix "$RUNNER_TEMP/supabase-cli" --ignore-scripts supabase@beta
+        binary="$RUNNER_TEMP/supabase-cli/node_modules/@supabase/cli-linux-x64/bin/supabase"
+        version=$("$binary" --version)
+        echo "SUPABASE_CLI_BINARY_OVERRIDE=$binary" >> "$GITHUB_ENV"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
