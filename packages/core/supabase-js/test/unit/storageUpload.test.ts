@@ -42,3 +42,85 @@ describe('multipart storage uploads through createClient', () => {
     expect(Buffer.from(await file.arrayBuffer())).toEqual(bytes)
   })
 })
+
+describe('storage uploads with onUploadProgress through createClient', () => {
+  class FakeXMLHttpRequest {
+    static last: FakeXMLHttpRequest
+    requestHeaders: Record<string, string> = {}
+    url = ''
+    status = 0
+    statusText = ''
+    responseType = ''
+    response: ArrayBuffer | null = null
+    upload: { onprogress: ((event: ProgressEvent) => void) | null } = { onprogress: null }
+    onload: (() => void) | null = null
+    onerror: (() => void) | null = null
+    constructor() {
+      FakeXMLHttpRequest.last = this
+    }
+    open(_method: string, url: string) {
+      this.url = url
+    }
+    setRequestHeader(key: string, value: string) {
+      this.requestHeaders[key.toLowerCase()] = value
+    }
+    getAllResponseHeaders() {
+      return 'content-type: application/json\r\n'
+    }
+    send() {
+      setTimeout(() => {
+        this.upload.onprogress?.({ loaded: 3, total: 3, lengthComputable: true } as ProgressEvent)
+        this.status = 200
+        this.response = new TextEncoder().encode(
+          JSON.stringify({ Id: 'object-id', Key: 'bucket/sample.bin' })
+        ).buffer as ArrayBuffer
+        this.onload?.()
+      }, 0)
+    }
+  }
+
+  beforeEach(() => {
+    ;(globalThis as any).XMLHttpRequest = FakeXMLHttpRequest
+  })
+  afterEach(() => {
+    delete (globalThis as any).XMLHttpRequest
+  })
+
+  test('sends with XMLHttpRequest and keeps the auth headers', async () => {
+    const client = createClient('https://project.supabase.co', 'test-key', {
+      accessToken: async () => 'test-token',
+    })
+    const onUploadProgress = jest.fn()
+
+    const { error } = await client.storage
+      .from('bucket')
+      .upload('sample.bin', new Blob(['abc']), { onUploadProgress })
+
+    expect(error).toBeNull()
+    expect(onUploadProgress).toHaveBeenCalledWith({ loaded: 3, total: 3 })
+    const xhr = FakeXMLHttpRequest.last
+    expect(xhr.url).toBe('https://project.supabase.co/storage/v1/object/bucket/sample.bin')
+    expect(xhr.requestHeaders.authorization).toBe('Bearer test-token')
+    expect(xhr.requestHeaders.apikey).toBe('test-key')
+  })
+
+  test('keeps a custom global fetch and calls the callback once on completion', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ Id: 'object-id', Key: 'bucket/sample.bin' }), {
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+    const client = createClient('https://project.supabase.co', 'test-key', {
+      global: { fetch: fetchMock },
+    })
+    const onUploadProgress = jest.fn()
+
+    const { error } = await client.storage
+      .from('bucket')
+      .upload('sample.bin', new Blob(['abc']), { onUploadProgress })
+
+    expect(error).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(onUploadProgress.mock.calls).toEqual([[{ loaded: 3, total: 3 }]])
+  })
+})

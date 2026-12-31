@@ -15,7 +15,7 @@ import {
   type RealtimeClientOptions,
   type RealtimeRemoveChannelResponse,
 } from '@supabase/realtime-js'
-import { StorageClient as SupabaseStorageClient } from '@supabase/storage-js'
+import { StorageClient as SupabaseStorageClient, withUploadProgress } from '@supabase/storage-js'
 import {
   DEFAULT_AUTH_OPTIONS,
   DEFAULT_DB_OPTIONS,
@@ -369,11 +369,14 @@ export default class SupabaseClient<
 
     // The fetch wrappers receive the raw session token (null when there is no session) and
     // decide the `Authorization` fallback themselves, so the API-key fallback lives in one place.
+    // Without a custom fetch, the transport under the auth wrapper is the global fetch, except for
+    // storage uploads that ask for progress, which use XMLHttpRequest (see `withUploadProgress`).
+    // Being below the wrapper, those uploads still carry the auth headers.
     this.fetch = fetchWithAuth(
       supabaseKey,
       supabaseUrl,
       this._getSessionToken.bind(this),
-      settings.global.fetch,
+      settings.global.fetch ?? withUploadProgress(),
       settings.tracePropagation
     )
     // Edge Functions use a dedicated fetch that never falls back to a new-format API key in
