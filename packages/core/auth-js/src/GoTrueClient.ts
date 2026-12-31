@@ -5,6 +5,7 @@ import {
   DEFAULT_HEADERS,
   EXPIRY_MARGIN_MS,
   GOTRUE_URL,
+  JWKS_REFETCH_COOLDOWN,
   JWKS_TTL,
   PKCE_FLOW_ID_PARAM,
   REFRESH_FAILURE_COOLDOWN_MS,
@@ -233,7 +234,14 @@ async function lockNoOp<R>(name: string, acquireTimeout: number, fn: () => Promi
  * the same JWKS cache, significantly speeding up getClaims() with asymmetric
  * JWTs.
  */
-const GLOBAL_JWKS: { [storageKey: string]: { cachedAt: number; jwks: { keys: JWK[] } } } = {}
+const GLOBAL_JWKS: {
+  [storageKey: string]: {
+    cachedAt: number
+    jwks: { keys: JWK[] }
+    /** When the last refetch of an expired cache failed, if it has not succeeded since. */
+    refetchFailedAt?: number
+  }
+} = {}
 
 // Warn once per JS realm, not per client instance — server-side apps can
 // construct many clients per process and must not be spammed.
@@ -288,6 +296,18 @@ export default class GoTrueClient {
 
   protected set jwks_cached_at(value: number) {
     GLOBAL_JWKS[this.storageKey] = { ...GLOBAL_JWKS[this.storageKey], cachedAt: value }
+  }
+
+  /**
+   * When the last refetch of an expired JWKS cache failed, or `undefined` if
+   * the last refetch succeeded. Only tracked for `jwksStaleIfErrorMs`.
+   */
+  private get jwks_refetch_failed_at() {
+    return GLOBAL_JWKS[this.storageKey]?.refetchFailedAt
+  }
+
+  private set jwks_refetch_failed_at(value: number | undefined) {
+    GLOBAL_JWKS[this.storageKey] = { ...GLOBAL_JWKS[this.storageKey], refetchFailedAt: value }
   }
 
   protected autoRefreshToken: boolean
@@ -6646,7 +6666,11 @@ export default class GoTrueClient {
     }
   }
 
-  private async fetchJwk(kid: string, jwks: { keys: JWK[] } = { keys: [] }): Promise<JWK | null> {
+  private async fetchJwk(
+    kid: string,
+    jwks: { keys: JWK[] } = { keys: [] },
+    staleIfErrorMs = 0
+  ): Promise<JWK | null> {
     // try fetching from the supplied jwks
     let jwk = jwks.keys.find((key) => key.kid === kid)
     if (jwk) {
@@ -6662,18 +6686,63 @@ export default class GoTrueClient {
     if (jwk && this.jwks_cached_at + JWKS_TTL > now) {
       return jwk
     }
+
+    // The caller accepts a cached key for a while longer when the JWKS cannot
+    // be refetched. `staleJwk` is that key, while it is inside the window.
+    const staleJwk =
+      jwk && staleIfErrorMs > 0 && this.jwks_cached_at + JWKS_TTL + staleIfErrorMs > now
+        ? jwk
+        : undefined
+    const refetchFailedAt = this.jwks_refetch_failed_at
+
+    if (
+      staleJwk &&
+      refetchFailedAt !== undefined &&
+      refetchFailedAt + JWKS_REFETCH_COOLDOWN > now
+    ) {
+      // A refetch failed a moment ago. Do not make every call wait for
+      // another failure; try again after the cooldown.
+      return staleJwk
+    }
+
     // jwk isn't cached in memory so we need to fetch it from the well-known endpoint
-    const { data, error } = await _request(this.fetch, 'GET', `${this.url}/.well-known/jwks.json`, {
-      headers: this.headers,
-    })
-    if (error) {
+    let data: { keys?: JWK[] }
+    try {
+      const response = await _request(this.fetch, 'GET', `${this.url}/.well-known/jwks.json`, {
+        headers: this.headers,
+      })
+      if (response.error) {
+        throw response.error
+      }
+      data = response.data
+    } catch (error) {
+      // Only when Auth could not be reached or answered with a server error.
+      // Any other answer is an answer, and is not papered over.
+      if (staleJwk && isAuthRetryableFetchError(error)) {
+        // Check the cache as it is now, when the request failed: the window
+        // may have closed during the request, and a newer successful refetch
+        // may have removed the key.
+        const failedAt = Date.now()
+        const currentJwk = this.jwks.keys.find((key) => key.kid === kid)
+        if (currentJwk && this.jwks_cached_at + JWKS_TTL + staleIfErrorMs > failedAt) {
+          this.jwks_refetch_failed_at = failedAt
+          return currentJwk
+        }
+      }
       throw error
     }
+    if (this.jwks_refetch_failed_at !== undefined) {
+      this.jwks_refetch_failed_at = undefined
+    }
     if (!data.keys || data.keys.length === 0) {
+      // An empty answer replaces the cached keys, so a later failed refetch
+      // cannot fall back to a key Auth no longer publishes.
+      this.jwks = { keys: [] }
+      this.jwks_cached_at = now
       return null
     }
 
-    this.jwks = data
+    this.jwks = data as { keys: JWK[] }
     this.jwks_cached_at = now
 
     // Find the signing key
@@ -6762,6 +6831,27 @@ export default class GoTrueClient {
 
       /** If set, this JSON Web Key Set is going to have precedence over the cached value available on the server. */
       jwks?: { keys: JWK[] }
+
+      /**
+       * How long, in milliseconds, a signing key from the cached JWKS may
+       * still be used after the cache has expired, when the JWKS cannot be
+       * fetched again because the Auth server is unreachable or answers with
+       * a server error.
+       *
+       * The JWKS is cached for 10 minutes. Without this option a failed
+       * refetch fails the call, so an Auth outage fails every `getClaims()`
+       * once the cache has expired. With it, a token signed by a key that is
+       * still in the cached set keeps verifying for this long, and the
+       * refetch is tried again every 30 seconds. The signature and the `exp`
+       * claim are checked as usual.
+       *
+       * The cost: a signing key that was revoked while Auth is unreachable
+       * from this process stays trusted for up to this long after the cache
+       * expired. Choose the value with that in mind.
+       *
+       * @default 0
+       */
+      jwksStaleIfErrorMs?: number
     } = {}
   ): Promise<
     | {
@@ -6804,7 +6894,11 @@ export default class GoTrueClient {
         !header.kid ||
         !('crypto' in globalThis && 'subtle' in globalThis.crypto)
           ? null
-          : await this.fetchJwk(header.kid, options?.keys ? { keys: options.keys } : options?.jwks)
+          : await this.fetchJwk(
+              header.kid,
+              options?.keys ? { keys: options.keys } : options?.jwks,
+              options?.jwksStaleIfErrorMs
+            )
 
       // If symmetric algorithm or WebCrypto API is unavailable, fallback to getUser()
       if (!signingKey) {
