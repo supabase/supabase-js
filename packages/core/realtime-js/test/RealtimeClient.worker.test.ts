@@ -2,6 +2,7 @@ import { beforeAll, afterAll, beforeEach, afterEach, test, expect, vi, describe 
 import { type TestSetup, setupRealtimeTest } from './helpers/setup'
 import Worker from 'web-worker'
 import path from 'path'
+import { pathToFileURL } from 'node:url'
 import RealtimeClient from '../src/RealtimeClient'
 
 let testSetup: TestSetup
@@ -10,7 +11,12 @@ beforeAll(() => {
   window.Worker = Worker
 })
 
-const workerUrl = path.join(__dirname, '/helpers/test_worker.js')
+/**
+ * web-worker requires a file: URL. A bare Windows path (`C:\...`) fails with
+ * ERR_INVALID_URL_SCHEME and leaves workerRef undefined.
+ * @see https://github.com/supabase/supabase-js/issues/2916
+ */
+const workerUrl = pathToFileURL(path.join(__dirname, 'helpers', 'test_worker.js')).href
 
 beforeEach(() => {
   testSetup = setupRealtimeTest({
@@ -36,7 +42,8 @@ test('sets worker URL', () => {
 })
 
 describe('when no workerUrl provided', () => {
-  const mockObjectURL = `file://${workerUrl}`
+  // workerUrl is already a file: URL (required by web-worker on Windows).
+  const mockObjectURL = workerUrl
   let originalCreateObjectURL: any
 
   beforeAll(() => {
