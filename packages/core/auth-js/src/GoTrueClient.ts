@@ -62,6 +62,7 @@ import {
   supportsLocalStorage,
   userNotAvailableProxy,
   validateExp,
+  validateNbf,
   validatePKCEFlowId,
 } from './lib/helpers'
 import { memoryLocalStorageAdapter } from './lib/local-storage'
@@ -6757,7 +6758,11 @@ export default class GoTrueClient {
        */
       keys?: JWK[]
 
-      /** If set to `true` the `exp` claim will not be validated against the current time. */
+      /**
+       * If set to `true` the `exp` claim will not be validated against the current time.
+       * A locally verified token whose `nbf` claim is more than 60 seconds ahead of the
+       * current time is still rejected.
+       */
       allowExpired?: boolean
 
       /** If set, this JSON Web Key Set is going to have precedence over the cached value available on the server. */
@@ -6840,6 +6845,14 @@ export default class GoTrueClient {
 
       if (!isValid) {
         throw new AuthInvalidJwtError('Invalid JWT signature')
+      }
+
+      // Checked after local verification only, with or without `allowExpired`:
+      // on the getUser() fallback Auth checks `nbf` itself.
+      try {
+        validateNbf(payload.nbf)
+      } catch (e) {
+        throw new AuthInvalidJwtError(e instanceof Error ? e.message : 'JWT validation failed')
       }
 
       // If verification succeeds, decode and return claims
