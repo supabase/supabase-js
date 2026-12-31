@@ -24,11 +24,11 @@ export interface WebSocketLike {
   /**
    * Registers an event listener on the socket (compatible with browser WebSocket API).
    */
-  addEventListener(type: string, listener: EventListener): void
+  addEventListener(type: string, listener: (event: Event) => void): void
   /**
    * Removes a previously registered event listener.
    */
-  removeEventListener(type: string, listener: EventListener): void
+  removeEventListener(type: string, listener: (event: Event) => void): void
 
   // Add additional properties that may exist on WebSocket implementations
   binaryType?: string

@@ -165,6 +165,9 @@ jobs:
           name: packages-dist
           path: ./packages/core
 
+      - name: Check TypeScript consumers (DOM, Node, and both)
+        run: pnpm test:consumer-types
+
       - name: Validate package exports (attw)
         run: pnpm nx test:exports supabase-js
 
