@@ -230,10 +230,10 @@ export class FunctionsClient {
       if (functionArgs && !hasContentTypeHeader) {
         if (
           (typeof Blob !== 'undefined' && functionArgs instanceof Blob) ||
-          functionArgs instanceof ArrayBuffer
+          functionArgs instanceof ArrayBuffer ||
+          ArrayBuffer.isView(functionArgs)
         ) {
-          // will work for File as File inherits Blob
-          // also works for ArrayBuffer as it is the same underlying structure as a Blob
+          // File extends Blob; buffers and views are sent as binary data.
           _headers['Content-Type'] = (functionArgs as Blob).type || 'application/octet-stream'
           body = functionArgs
         } else if (typeof functionArgs === 'string') {
@@ -255,6 +255,7 @@ export class FunctionsClient {
           typeof functionArgs !== 'string' &&
           !(typeof Blob !== 'undefined' && functionArgs instanceof Blob) &&
           !(functionArgs instanceof ArrayBuffer) &&
+          !ArrayBuffer.isView(functionArgs) &&
           !(typeof FormData !== 'undefined' && functionArgs instanceof FormData)
         ) {
           body = JSON.stringify(functionArgs)
