@@ -1431,16 +1431,20 @@ export default class RealtimeChannel {
 
   /** @internal */
   private _getPayloadRecords(payload: any) {
+    if (payload.type === 'UPDATE') {
+      return Transformers.convertUpdateData(payload.columns, payload.record, payload.old_record)
+    }
+
     const records = {
       new: {},
       old: {},
     }
 
-    if (payload.type === 'INSERT' || payload.type === 'UPDATE') {
+    if (payload.type === 'INSERT') {
       records.new = Transformers.convertChangeData(payload.columns, payload.record)
     }
 
-    if (payload.type === 'UPDATE' || payload.type === 'DELETE') {
+    if (payload.type === 'DELETE') {
       records.old = Transformers.convertChangeData(payload.columns, payload.old_record)
     }
 
