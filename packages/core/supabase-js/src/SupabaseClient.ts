@@ -442,17 +442,11 @@ export default class SupabaseClient<
   }
 
   // NOTE: signatures must be kept in sync with PostgrestClient.from
-  from<
-    TableName extends string & keyof Schema['Tables'],
-    Table extends Schema['Tables'][TableName],
-  >(
-    relation: TableName,
+  /** @hidden Error-recovery overload so invalid relation names resolve to never instead of all tables. */
+  from(
+    relation: never,
     options?: PostgrestQueryBuilderOptions
-  ): PostgrestQueryBuilder<ClientOptions, Schema, Table, TableName>
-  from<ViewName extends string & keyof Schema['Views'], View extends Schema['Views'][ViewName]>(
-    relation: ViewName,
-    options?: PostgrestQueryBuilderOptions
-  ): PostgrestQueryBuilder<ClientOptions, Schema, View, ViewName>
+  ): PostgrestQueryBuilder<ClientOptions, Schema, never, never>
   /**
    * Perform a query on a table or a view.
    *
@@ -472,11 +466,20 @@ export default class SupabaseClient<
    *   .select('*')
    * ```
    */
-  from(
-    relation: string,
+  from<
+    TableName extends string & keyof Schema['Tables'],
+    Table extends Schema['Tables'][TableName],
+  >(
+    relation: TableName,
     options?: PostgrestQueryBuilderOptions
-  ): PostgrestQueryBuilder<ClientOptions, Schema, any> {
-    return this.rest.from(relation, options)
+  ): PostgrestQueryBuilder<ClientOptions, Schema, Table, TableName>
+  /** Perform a query on a view. */
+  from<ViewName extends string & keyof Schema['Views'], View extends Schema['Views'][ViewName]>(
+    relation: ViewName,
+    options?: PostgrestQueryBuilderOptions
+  ): PostgrestQueryBuilder<ClientOptions, Schema, View, ViewName>
+  from(relation: string, options?: PostgrestQueryBuilderOptions): any {
+    return this.rest.from(relation as never, options)
   }
 
   // NOTE: signatures must be kept in sync with PostgrestClient.schema

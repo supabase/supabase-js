@@ -1,4 +1,4 @@
-import { PostgrestClient } from '../../src/index'
+import { PostgrestClient, PostgrestQueryBuilder } from '../../src/index'
 import { UnionToTuple } from '../../src/select-query-parser/types'
 import { expectType, TypeEqual } from '../types'
 
@@ -63,3 +63,38 @@ expectType<TypeEqual<UnionToTuple<never>, []>>(true)
 expectType<TypeEqual<UnionToTuple<'only'>, ['only']>>(true)
 expectType<TypeEqual<UnionToTuple<ChildName>['length'], 60>>(true)
 expectType<TypeEqual<UnionToTuple<ChildName>[number], ChildName>>(true)
+
+// An unknown relation resolves to a `never` builder instead of falling back to the union
+// of every table in the schema, avoiding excessive instantiations and spurious TS2589 errors.
+{
+  // @ts-expect-error No overload matches this call.
+  const invalidQuery = postgrest.from('child_0O')
+  const invalidSelect = invalidQuery.select('id')
+  type InvalidResult = Exclude<Awaited<typeof invalidSelect>['data'], null>
+  expectType<TypeEqual<InvalidResult, never[]>>(true)
+
+  // @ts-expect-error No overload matches this call.
+  const invalidSchemaQuery = postgrest.schema('public').from('child_0O')
+  const invalidSchemaSelect = invalidSchemaQuery.select('id')
+  type InvalidSchemaResult = Exclude<Awaited<typeof invalidSchemaSelect>['data'], null>
+  expectType<TypeEqual<InvalidSchemaResult, never[]>>(true)
+}
+
+// Valid table unions and generic wrappers continue to resolve normally.
+{
+  const twoChildren = 'child_00' as 'child_00' | 'child_01'
+  const unionQuery = postgrest.from(twoChildren).select('id')
+  type UnionResult = Exclude<Awaited<typeof unionQuery>['data'], null>
+  expectType<TypeEqual<UnionResult, { id: number }[]>>(true)
+
+  // Generic wrappers retain exact PostgrestQueryBuilder assignability without deferred conditionals.
+  function fromTable<T extends string & keyof Database['public']['Tables']>(
+    client: PostgrestClient<Database>,
+    table: T
+  ): PostgrestQueryBuilder<{}, Database['public'], Database['public']['Tables'][T], T> {
+    return client.from(table)
+  }
+  const wrapped = fromTable(postgrest, 'items').select('id')
+  type WrappedResult = Exclude<Awaited<typeof wrapped>['data'], null>
+  expectType<TypeEqual<WrappedResult, { id: number }[]>>(true)
+}
