@@ -169,9 +169,9 @@ describe('copyBindings', () => {
     testSetup.cleanup()
   })
 
-  test('throws if channel is subscribed', () => {
+  test('throws if channel is subscribed', async () => {
     secondChannel.subscribe()
-    waitForChannelSubscribed(secondChannel)
+    await waitForChannelSubscribed(secondChannel)
     expect(() => secondChannel.copyBindings(firstChannel)).toThrow(
       /cannot copy bindings into joined channel/
     )
