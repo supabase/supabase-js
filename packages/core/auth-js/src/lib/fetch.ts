@@ -145,6 +145,15 @@ export async function handleError(error: unknown) {
   throw new AuthApiError(_getErrorMessage(data), error.status || 500, errorCode)
 }
 
+/**
+ * Returns the key in `headers` that matches `name`, ignoring case. HTTP header names are
+ * case-insensitive, and fetch joins keys that differ only in case into one comma-separated value.
+ */
+function findHeaderName(headers: { [key: string]: string }, name: string): string | undefined {
+  const lowerName = name.toLowerCase()
+  return Object.keys(headers).find((key) => key.toLowerCase() === lowerName)
+}
+
 const _getRequestParams = (
   method: RequestMethodType,
   options?: FetchOptions,
@@ -157,7 +166,10 @@ const _getRequestParams = (
     return params
   }
 
-  params.headers = { 'Content-Type': 'application/json;charset=UTF-8', ...options?.headers }
+  params.headers = { ...options?.headers }
+  if (!findHeaderName(params.headers, 'Content-Type')) {
+    params.headers['Content-Type'] = 'application/json;charset=UTF-8'
+  }
   params.body = JSON.stringify(body)
   return { ...params, ...parameters }
 }
@@ -183,11 +195,17 @@ export async function _request(
     ...options?.headers,
   }
 
-  if (!headers[API_VERSION_HEADER_NAME]) {
-    headers[API_VERSION_HEADER_NAME] = API_VERSIONS['2024-01-01'].name
+  const apiVersionHeader =
+    findHeaderName(headers, API_VERSION_HEADER_NAME) ?? API_VERSION_HEADER_NAME
+  if (!headers[apiVersionHeader]) {
+    headers[apiVersionHeader] = API_VERSIONS['2024-01-01'].name
   }
 
   if (options?.jwt) {
+    // drop the caller's authorization header in any casing, otherwise fetch sends both values
+    for (const name of Object.keys(headers)) {
+      if (name.toLowerCase() === 'authorization') delete headers[name]
+    }
     headers['Authorization'] = `Bearer ${options.jwt}`
   }
 
