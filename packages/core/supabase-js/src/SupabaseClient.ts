@@ -432,6 +432,14 @@ export default class SupabaseClient<
   }
 
   /**
+   * Maximum PostgREST request URL length in characters configured for this client
+   * via `db.urlLengthLimit` (defaults to `8000`).
+   */
+  get urlLengthLimit(): number {
+    return this.rest.urlLengthLimit
+  }
+
+  /**
    * Supabase Functions allows you to deploy and invoke edge functions.
    */
   get functions(): FunctionsClient {
