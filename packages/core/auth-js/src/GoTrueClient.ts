@@ -21,6 +21,7 @@ import {
   AuthRefreshDiscardedError,
   AuthSessionMissingError,
   AuthUnknownError,
+  isAuthAbortedError,
   isAuthApiError,
   isAuthError,
   isAuthImplicitGrantRedirectError,
@@ -1045,6 +1046,7 @@ export default class GoTrueClient {
         }
         res = await _request(this.fetch, 'POST', `${this.url}/signup`, {
           headers: this.headers,
+          signal: options?.signal,
           redirectTo: this._maybeAppendFlowIdToRedirect(options?.emailRedirectTo, flowId),
           body: {
             email,
@@ -1060,6 +1062,7 @@ export default class GoTrueClient {
         const { phone, password, options } = credentials
         res = await _request(this.fetch, 'POST', `${this.url}/signup`, {
           headers: this.headers,
+          signal: options?.signal,
           body: {
             phone,
             password,
@@ -1242,6 +1245,7 @@ export default class GoTrueClient {
         const { email, password, options } = credentials
         res = await _request(this.fetch, 'POST', `${this.url}/token?grant_type=password`, {
           headers: this.headers,
+          signal: options?.signal,
           body: {
             email,
             password,
@@ -1253,6 +1257,7 @@ export default class GoTrueClient {
         const { phone, password, options } = credentials
         res = await _request(this.fetch, 'POST', `${this.url}/token?grant_type=password`, {
           headers: this.headers,
+          signal: options?.signal,
           body: {
             phone,
             password,
@@ -1571,7 +1576,14 @@ export default class GoTrueClient {
    */
   async exchangeCodeForSession(
     authCode: string,
-    options?: { flowId?: string }
+    options?: {
+      flowId?: string
+      /**
+       * Aborts the code exchange request, for example `AbortSignal.timeout(5000)`.
+       * An aborted call returns an `AuthAbortedError`.
+       */
+      signal?: AbortSignal
+    }
   ): Promise<AuthTokenResponse> {
     await this.initializePromise
 
@@ -2017,7 +2029,7 @@ export default class GoTrueClient {
 
   private async _exchangeCodeForSession(
     authCode: string,
-    options?: { flowId?: string }
+    options?: { flowId?: string; signal?: AbortSignal }
   ): Promise<
     | {
         data: { session: Session; user: User; redirectType: string | null }
@@ -2061,6 +2073,7 @@ export default class GoTrueClient {
         `${this.url}/token?grant_type=pkce`,
         {
           headers: this.headers,
+          signal: options?.signal,
           body: {
             auth_code: authCode,
             code_verifier: codeVerifier,
@@ -2068,7 +2081,10 @@ export default class GoTrueClient {
           xform: _sessionResponse,
         }
       )
-      await removePKCEVerifier(this.storage, this.storageKey, flowId)
+      // An aborted call never used the code, so keep the verifier for a retry.
+      if (!isAuthAbortedError(error)) {
+        await removePKCEVerifier(this.storage, this.storageKey, flowId)
+      }
       if (error) {
         throw error
       }
@@ -2088,7 +2104,9 @@ export default class GoTrueClient {
       }
       return this._returnResult({ data: { ...data, redirectType: redirectType ?? null }, error })
     } catch (error) {
-      await removePKCEVerifier(this.storage, this.storageKey, flowId)
+      if (!isAuthAbortedError(error)) {
+        await removePKCEVerifier(this.storage, this.storageKey, flowId)
+      }
       if (isAuthError(error)) {
         return this._returnResult({
           data: { user: null, session: null, redirectType: null },
@@ -2299,6 +2317,7 @@ export default class GoTrueClient {
         }
         const { error } = await _request(this.fetch, 'POST', `${this.url}/otp`, {
           headers: this.headers,
+          signal: options?.signal,
           body: {
             email,
             data: options?.data ?? {},
@@ -2315,6 +2334,7 @@ export default class GoTrueClient {
         const { phone, options } = credentials
         const { data, error } = await _request(this.fetch, 'POST', `${this.url}/otp`, {
           headers: this.headers,
+          signal: options?.signal,
           body: {
             phone,
             data: options?.data ?? {},
@@ -2480,17 +2500,24 @@ export default class GoTrueClient {
     try {
       let redirectTo: string | undefined = undefined
       let captchaToken: string | undefined = undefined
-      if ('options' in params) {
-        redirectTo = params.options?.redirectTo
-        captchaToken = params.options?.captchaToken
+      let signal: AbortSignal | undefined = undefined
+      let body: object = params
+      if ('options' in params && params.options) {
+        const { signal: optionsSignal, ...bodyOptions } = params.options
+        redirectTo = 'redirectTo' in bodyOptions ? bodyOptions.redirectTo : undefined
+        captchaToken = 'captchaToken' in bodyOptions ? bodyOptions.captchaToken : undefined
+        signal = optionsSignal
+        // The signal is a client-side option and is not sent to the server.
+        body = { ...params, options: bodyOptions }
       }
       const { data, error } = await _request(this.fetch, 'POST', `${this.url}/verify`, {
         headers: this.headers,
         body: {
-          ...params,
+          ...body,
           gotrue_meta_security: { captcha_token: captchaToken },
         },
         redirectTo,
+        signal,
         xform: _sessionResponse,
       })
 
@@ -2746,6 +2773,7 @@ export default class GoTrueClient {
         }
         const { error } = await _request(this.fetch, 'POST', endpoint, {
           headers: this.headers,
+          signal: options?.signal,
           body: {
             email,
             type,
@@ -2763,6 +2791,7 @@ export default class GoTrueClient {
         const { phone, type, options } = credentials
         const { data, error } = await _request(this.fetch, 'POST', endpoint, {
           headers: this.headers,
+          signal: options?.signal,
           body: {
             phone,
             type,
@@ -3220,9 +3249,19 @@ export default class GoTrueClient {
    * const { data: { user } } = await supabase.auth.getUser(jwt)
    * ```
    */
-  async getUser(jwt?: string): Promise<UserResponse> {
+  async getUser(
+    jwt?: string,
+    options?: {
+      /**
+       * Aborts the request to the `/user` endpoint, for example
+       * `AbortSignal.timeout(5000)`. An aborted call returns an
+       * `AuthAbortedError` and leaves the stored session as it is.
+       */
+      signal?: AbortSignal
+    }
+  ): Promise<UserResponse> {
     if (jwt) {
-      return await this._getUser(jwt)
+      return await this._getUser(jwt, options?.signal)
     }
 
     await this.initializePromise
@@ -3231,10 +3270,10 @@ export default class GoTrueClient {
     if (this.lock != null) {
       // TODO(v3): remove legacy lock path
       result = await this._acquireLock(this.lockAcquireTimeout, async () => {
-        return await this._getUser()
+        return await this._getUser(undefined, options?.signal)
       })
     } else {
-      result = await this._getUser()
+      result = await this._getUser(undefined, options?.signal)
     }
 
     if (result.data.user) {
@@ -3244,12 +3283,13 @@ export default class GoTrueClient {
     return result
   }
 
-  private async _getUser(jwt?: string): Promise<UserResponse> {
+  private async _getUser(jwt?: string, signal?: AbortSignal): Promise<UserResponse> {
     try {
       if (jwt) {
         return await _request(this.fetch, 'GET', `${this.url}/user`, {
           headers: this.headers,
           jwt: jwt,
+          signal,
           xform: _userResponse,
         })
       }
@@ -3268,6 +3308,7 @@ export default class GoTrueClient {
         return await _request(this.fetch, 'GET', `${this.url}/user`, {
           headers: this.headers,
           jwt: data.session?.access_token ?? undefined,
+          signal,
           xform: _userResponse,
         })
       })
@@ -4532,6 +4573,11 @@ export default class GoTrueClient {
     options: {
       redirectTo?: string
       captchaToken?: string
+      /**
+       * Aborts the request, for example `AbortSignal.timeout(5000)`. An aborted
+       * call returns an `AuthAbortedError`.
+       */
+      signal?: AbortSignal
     } = {}
   ): Promise<
     | {
@@ -4558,6 +4604,7 @@ export default class GoTrueClient {
           gotrue_meta_security: { captcha_token: options.captchaToken },
         },
         headers: this.headers,
+        signal: options.signal,
         redirectTo: this._maybeAppendFlowIdToRedirect(options.redirectTo, flowId),
       })
     } catch (error) {

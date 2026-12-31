@@ -1,6 +1,11 @@
 import { MockServer } from 'jest-mock-server'
 import { API_VERSION_HEADER_NAME } from '../src/lib/constants'
-import { AuthUnknownError, AuthApiError, AuthRetryableFetchError } from '../src/lib/errors'
+import {
+  AuthAbortedError,
+  AuthUnknownError,
+  AuthApiError,
+  AuthRetryableFetchError,
+} from '../src/lib/errors'
 import { _request, _sessionResponse, handleError } from '../src/lib/fetch'
 
 describe('fetch', () => {
@@ -192,6 +197,69 @@ describe('fetch', () => {
       const url = server.getURL().toString()
 
       await expect(_request(customFetch, 'GET', url)).rejects.toBeInstanceOf(AuthApiError)
+    })
+  })
+
+  describe('signal', () => {
+    test.each(['GET', 'POST'] as const)('passes the signal to fetch for %s', async (method) => {
+      const customFetch = jest.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+      const controller = new AbortController()
+
+      await _request(customFetch, method, 'http://localhost/x', {
+        body: method === 'POST' ? {} : undefined,
+        signal: controller.signal,
+      })
+
+      expect(customFetch.mock.calls[0][1].signal).toBe(controller.signal)
+    })
+
+    test('does not add a signal when none is given', async () => {
+      const customFetch = jest.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+
+      await _request(customFetch, 'POST', 'http://localhost/x', { body: {} })
+
+      expect('signal' in customFetch.mock.calls[0][1]).toBe(false)
+    })
+
+    test('throws AuthAbortedError when the signal aborts the request', async () => {
+      const route = server.get('/').mockImplementation(async (ctx) => {
+        await new Promise((resolve) => setTimeout(resolve, 200))
+        ctx.status = 200
+        ctx.body = {}
+      })
+      const controller = new AbortController()
+      const url = server.getURL().toString()
+
+      const pending = _request(fetch, 'GET', url, { signal: controller.signal })
+      setTimeout(() => controller.abort(), 10)
+
+      const error = await pending.catch((e) => e)
+      expect(error).toBeInstanceOf(AuthAbortedError)
+      expect(error).not.toBeInstanceOf(AuthRetryableFetchError)
+      expect(error.name).toBe('AuthAbortedError')
+      expect(error.status).toBe(0)
+      expect(route).toHaveBeenCalledTimes(1)
+    })
+
+    test('throws AuthAbortedError for a signal that is already aborted', async () => {
+      const customFetch = jest.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+        init.signal?.throwIfAborted()
+        return new Response('{}', { status: 200 })
+      })
+
+      await expect(
+        _request(customFetch, 'GET', 'http://localhost/x', { signal: AbortSignal.abort() })
+      ).rejects.toBeInstanceOf(AuthAbortedError)
+    })
+
+    test('keeps AuthRetryableFetchError for a network failure while the signal is not aborted', async () => {
+      const customFetch = jest.fn().mockRejectedValue(new TypeError('fetch failed'))
+
+      await expect(
+        _request(customFetch, 'GET', 'http://localhost/x', {
+          signal: new AbortController().signal,
+        })
+      ).rejects.toBeInstanceOf(AuthRetryableFetchError)
     })
   })
 })

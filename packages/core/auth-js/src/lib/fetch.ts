@@ -12,6 +12,7 @@ import {
   WeakPassword,
 } from './types'
 import {
+  AuthAbortedError,
   AuthApiError,
   AuthRetryableFetchError,
   AuthWeakPasswordError,
@@ -154,7 +155,7 @@ const _getRequestParams = (
   const params: { [k: string]: any } = { method, headers: options?.headers || {} }
 
   if (method === 'GET') {
-    return params
+    return { ...params, ...parameters }
   }
 
   params.headers = { 'Content-Type': 'application/json;charset=UTF-8', ...options?.headers }
@@ -167,6 +168,10 @@ interface GotrueRequestOptions extends FetchOptions {
   redirectTo?: string
   body?: object
   query?: { [key: string]: string }
+  /**
+   * Aborts the request. An aborted request rejects with `AuthAbortedError`.
+   */
+  signal?: AbortSignal
   /**
    * Function that transforms api response from gotrue into a desirable / standardised format
    */
@@ -205,7 +210,7 @@ export async function _request(
       headers,
       noResolveJson: options?.noResolveJson,
     },
-    {},
+    options?.signal ? { signal: options.signal } : {},
     options?.body
   )
   return options?.xform ? options?.xform(data) : { data: { ...data }, error: null }
@@ -228,6 +233,10 @@ async function _handleRequest(
       ...requestParams,
     })
   } catch (e) {
+    // The caller cancelled the request through its own signal: not retryable.
+    if (parameters?.signal?.aborted) {
+      throw new AuthAbortedError(_getErrorMessage(e))
+    }
     // fetch failed (network / CORS / aborted request) — surfaced to the
     // caller as a retryable error below. Deliberately not logged here: an
     // aborted in-flight request (e.g. a superseded page navigation) is a
@@ -246,6 +255,9 @@ async function _handleRequest(
   try {
     return await result.json()
   } catch (e) {
+    if (parameters?.signal?.aborted) {
+      throw new AuthAbortedError(_getErrorMessage(e))
+    }
     await handleError(e)
   }
 }
