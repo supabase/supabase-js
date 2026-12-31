@@ -63,6 +63,16 @@ export interface PostgrestOpenApiSpec {
 }
 
 /**
+ * The header shapes the client accepts: whatever the `Headers` constructor in
+ * the consumer's environment takes. This is the DOM `HeadersInit` with
+ * `lib: ["dom"]` and the undici one with `@types/node`. Deriving it from
+ * `Headers` keeps the published declarations free of the DOM-only
+ * `HeadersInit` name, which doesn't exist in a Node-only project and silently
+ * becomes `any` there under `skipLibCheck`.
+ */
+export type PostgrestHeadersInit = NonNullable<ConstructorParameters<typeof Headers>[0]>
+
+/**
  * Per-request options for `.from()` queries. These override the
  * corresponding client-level defaults for a single query.
  */
