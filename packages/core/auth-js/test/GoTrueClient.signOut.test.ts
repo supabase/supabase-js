@@ -57,6 +57,15 @@ const respond = (status: number) =>
       async () => new Response(status === 204 ? null : JSON.stringify({ message: 'x' }), { status })
     )
 
+const respondNonJson = (status: number, body: string, contentType = 'text/html') =>
+  jest.fn().mockImplementation(
+    async () =>
+      new Response(body, {
+        status,
+        headers: { 'content-type': contentType },
+      })
+  )
+
 const offline = () => jest.fn().mockRejectedValue(new Error('offline'))
 
 const signedOutEvents = (onAuthStateChange: jest.Mock) =>
@@ -186,6 +195,34 @@ describe('GoTrueClient signOut', () => {
         expect(signedOutEvents(onAuthStateChange)).toHaveLength(1)
       }
     )
+
+    test.each([
+      [
+        'an HTML 403 gateway response',
+        () => respondNonJson(403, '<html><body>403 Forbidden</body></html>'),
+        403,
+      ],
+      ['an empty 403 gateway response', () => respondNonJson(403, '', 'text/plain'), 403],
+      [
+        'an HTML 401 gateway response',
+        () => respondNonJson(401, '<html><body>401 Unauthorized</body></html>'),
+        401,
+      ],
+      ['an empty 404 gateway response', () => respondNonJson(404, '', 'text/plain'), 404],
+    ])(
+      'keeps the session, fires no SIGNED_OUT and returns AuthApiError on %s',
+      async (_name, makeFetch, expectedStatus) => {
+        const { client, storage, onAuthStateChange } = await setup(makeFetch())
+
+        const { error } = await client.signOut({ scope: 'global' })
+
+        expect(error).not.toBeNull()
+        expect(error?.name).toBe('AuthApiError')
+        expect(error?.status).toBe(expectedStatus)
+        expect(await storage.getItem(STORAGE_KEY)).not.toBeNull()
+        expect(signedOutEvents(onAuthStateChange)).toHaveLength(0)
+      }
+    )
   })
 
   describe("scope: 'others'", () => {
@@ -209,6 +246,29 @@ describe('GoTrueClient signOut', () => {
       expect(await storage.getItem(STORAGE_KEY)).not.toBeNull()
       expect(signedOutEvents(onAuthStateChange)).toHaveLength(0)
     })
+
+    test.each([
+      [
+        'an HTML 403 gateway response',
+        () => respondNonJson(403, '<html><body>403 Forbidden</body></html>'),
+        403,
+      ],
+      ['an empty 401 gateway response', () => respondNonJson(401, '', 'text/plain'), 401],
+      ['an empty 404 gateway response', () => respondNonJson(404, '', 'text/plain'), 404],
+    ])(
+      'keeps the session, fires no SIGNED_OUT and returns AuthApiError on %s',
+      async (_name, makeFetch, expectedStatus) => {
+        const { client, storage, onAuthStateChange } = await setup(makeFetch())
+
+        const { error } = await client.signOut({ scope: 'others' })
+
+        expect(error).not.toBeNull()
+        expect(error?.name).toBe('AuthApiError')
+        expect(error?.status).toBe(expectedStatus)
+        expect(await storage.getItem(STORAGE_KEY)).not.toBeNull()
+        expect(signedOutEvents(onAuthStateChange)).toHaveLength(0)
+      }
+    )
   })
 
   test.each(['global', 'local'] as const)(
