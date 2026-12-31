@@ -2,6 +2,7 @@ import { DEFAULT_HEADERS } from '../lib/constants'
 import { StorageError } from '../lib/common/errors'
 import { Fetch, get, post, put, remove } from '../lib/common/fetch'
 import { encodeStoragePath } from '../lib/common/helpers'
+import { encodeStorageBucketId } from '../lib/common/helpers'
 import BaseApiClient from '../lib/common/BaseApiClient'
 import {
   Bucket,
@@ -147,7 +148,9 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
       }
   > {
     return this.handleOperation(async () => {
-      return await get(this.fetch, `${this.url}/bucket/${id}`, { headers: this.headers })
+      return await get(this.fetch, `${this.url}/bucket/${encodeStorageBucketId(id)}`, {
+        headers: this.headers,
+      })
     })
   }
 
@@ -301,7 +304,7 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
     return this.handleOperation(async () => {
       return await put(
         this.fetch,
-        `${this.url}/bucket/${id}`,
+        `${this.url}/bucket/${encodeStorageBucketId(id)}`,
         {
           id,
           name: id,
@@ -357,7 +360,12 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
       }
   > {
     return this.handleOperation(async () => {
-      return await post(this.fetch, `${this.url}/bucket/${id}/empty`, {}, { headers: this.headers })
+      return await post(
+        this.fetch,
+        `${this.url}/bucket/${encodeStorageBucketId(id)}/empty`,
+        {},
+        { headers: this.headers }
+      )
     })
   }
 
@@ -404,7 +412,12 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
       }
   > {
     return this.handleOperation(async () => {
-      return await remove(this.fetch, `${this.url}/bucket/${id}`, {}, { headers: this.headers })
+      return await remove(
+        this.fetch,
+        `${this.url}/bucket/${encodeStorageBucketId(id)}`,
+        {},
+        { headers: this.headers }
+      )
     })
   }
 

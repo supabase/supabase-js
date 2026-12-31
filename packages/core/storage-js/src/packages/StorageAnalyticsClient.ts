@@ -2,7 +2,7 @@ import { IcebergRestCatalog, IcebergError } from 'iceberg-js'
 import { DEFAULT_HEADERS } from '../lib/constants'
 import { StorageError } from '../lib/common/errors'
 import { Fetch, get, post, remove } from '../lib/common/fetch'
-import { isValidBucketName } from '../lib/common/helpers'
+import { encodeStorageBucketId, isValidBucketName } from '../lib/common/helpers'
 import BaseApiClient from '../lib/common/BaseApiClient'
 import { AnalyticBucket } from '../lib/types'
 
@@ -238,7 +238,7 @@ export default class StorageAnalyticsClient extends BaseApiClient<StorageError> 
     return this.handleOperation(async () => {
       return await remove(
         this.fetch,
-        `${this.url}/bucket/${bucketName}`,
+        `${this.url}/bucket/${encodeStorageBucketId(bucketName)}`,
         {},
         { headers: this.headers }
       )

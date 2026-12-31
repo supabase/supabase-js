@@ -146,6 +146,35 @@ export const validateVectorDimension = (
 }
 
 /**
+ * Percent-encodes URL query/fragment delimiters in a bucket id while preserving
+ * any existing percent escapes (callers may pass pre-encoded bucket names such
+ * as `my%20bucket`, which the API expects unchanged).
+ *
+ * Bucket names are validated by the server but may legitimately contain `?`
+ * (see `isValidBucketName`), so interpolating one raw into a URL would truncate
+ * the bucket path into a query string.
+ *
+ * @param bucketId - The bucket id
+ * @returns The bucket id safe to interpolate as a URL path segment
+ */
+export const encodeStorageBucketId = (bucketId: string): string =>
+  bucketId.replace(/\?/g, '%3F').replace(/#/g, '%23')
+
+/**
+ * Applies `encodeStorageBucketId` to the bucket segment of a storage path.
+ *
+ * Everything after the first `/` belongs to the object key, including the folder
+ * part of a nested bucket argument such as `bucket/folder`, and is left unchanged.
+ *
+ * @param path - A bucket id or `bucketId/objectKey` path
+ * @returns The path with its first segment safe to interpolate into a URL
+ */
+export const encodeBucketSegment = (path: string): string => {
+  const [bucket] = path.split('/', 1)
+  return encodeStorageBucketId(bucket) + path.slice(bucket.length)
+}
+
+/**
  * Percent-encodes each segment of a storage path so URL delimiters within a
  * key (e.g. `?`, `#`) can't be interpreted as a querystring/fragment start.
  *
