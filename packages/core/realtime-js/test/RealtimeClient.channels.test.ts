@@ -103,6 +103,39 @@ describe('channel', () => {
     expect(testSetup.client.socketAdapter.getSocket().channels.length).toBe(0)
   })
 
+  test('resolves a buffered presence push as an error when its channel is removed', async () => {
+    const channel = testSetup.client.channel('topic').subscribe()
+    const track = channel.track({ online: true })
+
+    expect(await testSetup.client.removeChannel(channel)).toBe('ok')
+    await expect(track).resolves.toBe('error')
+  }, 1500)
+
+  test('resolves sent pushes without replies as errors when all channels are removed', async () => {
+    const channel = testSetup.client
+      .channel('topic', { config: { broadcast: { ack: true } } })
+      .subscribe()
+    await waitForChannelSubscribed(channel)
+
+    const untrack = channel.untrack()
+    const broadcast = channel.send({ type: 'broadcast', event: 'test', payload: {} })
+    await vi.waitFor(() => {
+      expect(testSetup.emitters.message).toHaveBeenCalledWith(
+        channel.topic,
+        'presence',
+        expect.objectContaining({ event: 'untrack' })
+      )
+      expect(testSetup.emitters.message).toHaveBeenCalledWith(
+        channel.topic,
+        'broadcast',
+        expect.objectContaining({ event: 'test' })
+      )
+    })
+
+    expect(await testSetup.client.removeAllChannels()).toEqual(['ok'])
+    await expect(Promise.all([untrack, broadcast])).resolves.toEqual(['error', 'error'])
+  }, 1500)
+
   test('allows to create second channel with given topic after first one unsubscribed', async () => {
     const channel1 = testSetup.client.channel('topic').subscribe()
     await waitForChannelSubscribed(channel1)
