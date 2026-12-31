@@ -45,6 +45,42 @@ describe('Object API', () => {
     uploadPath = `testpath/file-${Date.now()}.jpg`
   })
 
+  describe.each(['from', 'method'])('literal folder prefixes in %s()', (prefixLocation) => {
+    test('stores the complete object name and bytes', async () => {
+      const key = 'draft?2026/book.txt'
+      const bytes = Buffer.from([0, 63, 35, 37, 255, 10])
+      const files = storage.from(
+        prefixLocation === 'from' ? `${bucketName}/draft?2026` : bucketName
+      )
+      const argument = prefixLocation === 'from' ? 'book.txt' : key
+
+      try {
+        const upload = await files.upload(argument, bytes)
+        expect(upload.error).toBeNull()
+
+        const listed = await storage.from(bucketName).list('draft?2026')
+        expect(listed.error).toBeNull()
+        expect(listed.data?.map((object) => object.name)).toEqual(['book.txt'])
+
+        const info = await storage.from(bucketName).info(key)
+        expect(info.error).toBeNull()
+        expect(info.data?.name).toBe(key)
+
+        for (const [api, path] of [
+          [storage.from(bucketName), key],
+          [files, argument],
+        ] as const) {
+          const download = await api.download(path)
+          expect(download.error).toBeNull()
+          expect(Buffer.from(await download.data!.arrayBuffer())).toEqual(bytes)
+        }
+      } finally {
+        await storage.emptyBucket(bucketName)
+        await storage.deleteBucket(bucketName)
+      }
+    })
+  })
+
   describe('Generate urls', () => {
     test('get public URL', async () => {
       const res = storage.from(bucketName).getPublicUrl(uploadPath)
