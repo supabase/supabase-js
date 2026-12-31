@@ -556,8 +556,10 @@ export class WebAuthnApi {
   public verify: typeof WebAuthnApi.prototype._verify
   public authenticate: typeof WebAuthnApi.prototype._authenticate
   public register: typeof WebAuthnApi.prototype._register
+  private client: GoTrueClient
 
-  constructor(private client: GoTrueClient) {
+  constructor(client: GoTrueClient) {
+    this.client = client
     // Bind all methods so they can be destructured
     this.enroll = this._enroll.bind(this)
     this.challenge = this._challenge.bind(this)

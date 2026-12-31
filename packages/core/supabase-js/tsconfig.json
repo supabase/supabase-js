@@ -11,6 +11,7 @@
     "target": "ES2017",
 
     "strict": true,
+    "erasableSyntaxOnly": true,
 
     "esModuleInterop": true,
     "stripInternal": true,

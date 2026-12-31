@@ -86,6 +86,8 @@ export default class SupabaseClient<
    */
   storage: SupabaseStorageClient
 
+  protected supabaseUrl: string
+  protected supabaseKey: string
   protected realtimeUrl: URL
   protected authUrl: URL
   protected storageUrl: URL
@@ -316,10 +318,12 @@ export default class SupabaseClient<
    * ```
    */
   constructor(
-    protected supabaseUrl: string,
-    protected supabaseKey: string,
+    supabaseUrl: string,
+    supabaseKey: string,
     options?: SupabaseClientOptions<SchemaName>
   ) {
+    this.supabaseUrl = supabaseUrl
+    this.supabaseKey = supabaseKey
     const baseUrl = validateSupabaseUrl(supabaseUrl)
     if (!supabaseKey) throw new Error('supabaseKey is required.')
     checkApiKeyFormat(supabaseKey)
