@@ -39,7 +39,21 @@ export type Json =
     }
   | Json[]
 
-type PostgresSQLNumberTypes = 'int2' | 'int4' | 'int8' | 'float4' | 'float8' | 'numeric'
+// Includes the SQL-standard aliases PostgreSQL accepts in casts (e.g. `::int`, `::bigint`)
+type PostgresSQLNumberTypes =
+  | 'int2'
+  | 'int4'
+  | 'int8'
+  | 'float4'
+  | 'float8'
+  | 'numeric'
+  | 'smallint'
+  | 'int'
+  | 'integer'
+  | 'bigint'
+  | 'real'
+  | 'float'
+  | 'decimal'
 
 type PostgresSQLStringTypes =
   | 'bytea'
@@ -59,6 +73,7 @@ type SingleValuePostgreSQLTypes =
   | PostgresSQLNumberTypes
   | PostgresSQLStringTypes
   | 'bool'
+  | 'boolean'
   | 'json'
   | 'jsonb'
   | 'void'
@@ -67,7 +82,7 @@ type SingleValuePostgreSQLTypes =
 
 type ArrayPostgreSQLTypes = `_${SingleValuePostgreSQLTypes}`
 
-type TypeScriptSingleValueTypes<T extends SingleValuePostgreSQLTypes> = T extends 'bool'
+type TypeScriptSingleValueTypes<T extends SingleValuePostgreSQLTypes> = T extends 'bool' | 'boolean'
   ? boolean
   : T extends PostgresSQLNumberTypes
     ? number
