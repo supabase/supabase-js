@@ -1,4 +1,4 @@
-import type { AuthChangeEvent } from '@supabase/auth-js'
+import { GoTrueAdminApi, type AuthChangeEvent } from '@supabase/auth-js'
 import { FunctionsClient } from '@supabase/functions-js'
 import {
   PostgrestClient,
@@ -356,8 +356,20 @@ export default class SupabaseClient<
     } else {
       this.accessToken = settings.accessToken
 
+      // Auth admin authorizes by the Bearer token alone, so it works with any token Auth accepts,
+      // such as one from `createTokenExchangeAccessToken`. Built on first access because
+      // `this.fetch` is assigned below.
+      let admin: GoTrueAdminApi | undefined
       this.auth = new Proxy<SupabaseAuthClient>({} as any, {
         get: (_, prop) => {
+          if (prop === 'admin') {
+            admin ??= new GoTrueAdminApi({
+              url: this.authUrl.href,
+              headers: this.headers,
+              fetch: this.fetch,
+            })
+            return admin
+          }
           throw new Error(
             `@supabase/supabase-js: Supabase Client is configured with the accessToken option, accessing supabase.auth.${String(
               prop
