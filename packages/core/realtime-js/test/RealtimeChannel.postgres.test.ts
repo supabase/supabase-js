@@ -98,6 +98,20 @@ describe('PostgreSQL subscription validation', () => {
     expect(channel.bindings.postgres_changes.length).toBe(2)
     expect(channel.bindings.postgres_changes[0].id).toBe('server-id-1')
     expect(channel.bindings.postgres_changes[1].id).toBe('server-id-2')
+
+    channel.channelAdapter.getChannel().trigger('postgres_changes', {
+      ids: ['server-id-2'],
+      data: {
+        type: 'UPDATE',
+        schema: 'public',
+        table: 'posts',
+        columns: [],
+        record: {},
+        old_record: {},
+      },
+    })
+    expect(callbackSpy1).not.toHaveBeenCalled()
+    expect(callbackSpy2).toHaveBeenCalledOnce()
   })
 
   test('should handle subscription errors for mismatched postgres changes', async () => {
