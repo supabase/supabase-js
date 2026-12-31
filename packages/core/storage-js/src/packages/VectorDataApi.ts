@@ -54,15 +54,29 @@ export default class VectorDataApi extends BaseApiClient<StorageError> {
 
   /** Lists vectors in an index with pagination */
   async listVectors(options: ListVectorsOptions): Promise<ApiResponse<ListVectorsResponse>> {
-    // Validate segment configuration
+    // Validate segment configuration. Number.isInteger also rejects NaN and
+    // Infinity, which would otherwise slip past the range comparisons below
+    // (every comparison with NaN is false) and be sent to the server as null.
     if (options.segmentCount !== undefined) {
-      if (options.segmentCount < 1 || options.segmentCount > 16) {
+      if (
+        !Number.isInteger(options.segmentCount) ||
+        options.segmentCount < 1 ||
+        options.segmentCount > 16
+      ) {
         throw new Error('segmentCount must be between 1 and 16')
       }
-      if (options.segmentIndex !== undefined) {
-        if (options.segmentIndex < 0 || options.segmentIndex >= options.segmentCount) {
+    }
+    if (options.segmentIndex !== undefined) {
+      if (options.segmentCount !== undefined) {
+        if (
+          !Number.isInteger(options.segmentIndex) ||
+          options.segmentIndex < 0 ||
+          options.segmentIndex >= options.segmentCount
+        ) {
           throw new Error(`segmentIndex must be between 0 and ${options.segmentCount - 1}`)
         }
+      } else if (!Number.isInteger(options.segmentIndex) || options.segmentIndex < 0) {
+        throw new Error('segmentIndex must be a non-negative integer')
       }
     }
 
