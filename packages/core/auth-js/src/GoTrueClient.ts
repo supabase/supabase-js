@@ -6204,7 +6204,15 @@ export default class GoTrueClient {
       }
     }
 
-    const { payload } = decodeJWT(session.access_token)
+    let payload: JwtPayload
+    try {
+      payload = decodeJWT(session.access_token).payload
+    } catch (error) {
+      if (isAuthError(error)) {
+        return this._returnResult({ data: null, error })
+      }
+      throw error
+    }
 
     let currentLevel: AuthenticatorAssuranceLevels | null = null
 

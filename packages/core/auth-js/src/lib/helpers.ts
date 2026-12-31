@@ -182,6 +182,10 @@ export class Deferred<T = any> {
   }
 }
 
+function isJsonObject(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 export function decodeJWT(token: string): {
   header: JwtHeader
   payload: JwtPayload
@@ -210,6 +214,12 @@ export function decodeJWT(token: string): {
     payload = JSON.parse(stringFromBase64URL(parts[1]))
   } catch {
     throw new AuthInvalidJwtError('JWT header or payload is not valid JSON')
+  }
+  if (!isJsonObject(header) || !isJsonObject(payload)) {
+    throw new AuthInvalidJwtError('JWT header or payload is not a JSON object')
+  }
+  if ('alg' in header && typeof header.alg !== 'string') {
+    throw new AuthInvalidJwtError('Invalid alg claim')
   }
   const data = {
     header,
