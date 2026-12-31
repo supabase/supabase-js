@@ -608,22 +608,22 @@ export default class RealtimeChannel {
     type: `${REALTIME_LISTEN_TYPES.PRESENCE}`,
     filter: { event: `${REALTIME_PRESENCE_LISTEN_EVENTS.SYNC}` },
     callback: () => void
-  ): RealtimeChannel
+  ): this
   on<T extends { [key: string]: any }>(
     type: `${REALTIME_LISTEN_TYPES.PRESENCE}`,
     filter: { event: `${REALTIME_PRESENCE_LISTEN_EVENTS.JOIN}` },
     callback: (payload: RealtimePresenceJoinPayload<T>) => void
-  ): RealtimeChannel
+  ): this
   on<T extends { [key: string]: any }>(
     type: `${REALTIME_LISTEN_TYPES.PRESENCE}`,
     filter: { event: `${REALTIME_PRESENCE_LISTEN_EVENTS.LEAVE}` },
     callback: (payload: RealtimePresenceLeavePayload<T>) => void
-  ): RealtimeChannel
+  ): this
   on<T extends { [key: string]: any }>(
     type: `${REALTIME_LISTEN_TYPES.PRESENCE}`,
     filter: { event: '*' },
     callback: (payload?: RealtimePresenceJoinPayload<T> | RealtimePresenceLeavePayload<T>) => void
-  ): RealtimeChannel
+  ): this
   /**
    * Listen for Postgres database changes (insert / update / delete) streamed
    * over this channel.
@@ -632,27 +632,27 @@ export default class RealtimeChannel {
     type: `${REALTIME_LISTEN_TYPES.POSTGRES_CHANGES}`,
     filter: RealtimePostgresChangesFilter<`${REALTIME_POSTGRES_CHANGES_LISTEN_EVENT.ALL}`>,
     callback: (payload: RealtimePostgresChangesPayload<T>) => void
-  ): RealtimeChannel
+  ): this
   on<T extends { [key: string]: any }>(
     type: `${REALTIME_LISTEN_TYPES.POSTGRES_CHANGES}`,
     filter: RealtimePostgresChangesFilter<`${REALTIME_POSTGRES_CHANGES_LISTEN_EVENT.INSERT}`>,
     callback: (payload: RealtimePostgresInsertPayload<T>) => void
-  ): RealtimeChannel
+  ): this
   on<T extends { [key: string]: any }>(
     type: `${REALTIME_LISTEN_TYPES.POSTGRES_CHANGES}`,
     filter: RealtimePostgresChangesFilter<`${REALTIME_POSTGRES_CHANGES_LISTEN_EVENT.UPDATE}`>,
     callback: (payload: RealtimePostgresUpdatePayload<T>) => void
-  ): RealtimeChannel
+  ): this
   on<T extends { [key: string]: any }>(
     type: `${REALTIME_LISTEN_TYPES.POSTGRES_CHANGES}`,
     filter: RealtimePostgresChangesFilter<`${REALTIME_POSTGRES_CHANGES_LISTEN_EVENT.DELETE}`>,
     callback: (payload: RealtimePostgresDeletePayload<T>) => void
-  ): RealtimeChannel
+  ): this
   on<T extends { [key: string]: any }>(
     type: `${REALTIME_LISTEN_TYPES.POSTGRES_CHANGES}`,
     filter: RealtimePostgresChangesFilter<`${REALTIME_POSTGRES_CHANGES_LISTEN_EVENT}`>,
     callback: (payload: RealtimePostgresChangesPayload<T>) => void
-  ): RealtimeChannel
+  ): this
   /**
    * Listen for broadcast messages sent on this channel.
    *
@@ -672,7 +672,7 @@ export default class RealtimeChannel {
       }
       [key: string]: any
     }) => void
-  ): RealtimeChannel
+  ): this
   on<T extends { [key: string]: any }>(
     type: `${REALTIME_LISTEN_TYPES.BROADCAST}`,
     filter: { event: string },
@@ -685,7 +685,7 @@ export default class RealtimeChannel {
       }
       payload: T
     }) => void
-  ): RealtimeChannel
+  ): this
   on<T extends Record<string, unknown>>(
     type: `${REALTIME_LISTEN_TYPES.BROADCAST}`,
     filter: { event: REALTIME_POSTGRES_CHANGES_LISTEN_EVENT.ALL },
@@ -694,7 +694,7 @@ export default class RealtimeChannel {
       event: REALTIME_POSTGRES_CHANGES_LISTEN_EVENT.ALL
       payload: RealtimeBroadcastPayload<T>
     }) => void
-  ): RealtimeChannel
+  ): this
   on<T extends { [key: string]: any }>(
     type: `${REALTIME_LISTEN_TYPES.BROADCAST}`,
     filter: { event: REALTIME_POSTGRES_CHANGES_LISTEN_EVENT.INSERT },
@@ -703,7 +703,7 @@ export default class RealtimeChannel {
       event: REALTIME_POSTGRES_CHANGES_LISTEN_EVENT.INSERT
       payload: RealtimeBroadcastInsertPayload<T>
     }) => void
-  ): RealtimeChannel
+  ): this
   on<T extends { [key: string]: any }>(
     type: `${REALTIME_LISTEN_TYPES.BROADCAST}`,
     filter: { event: REALTIME_POSTGRES_CHANGES_LISTEN_EVENT.UPDATE },
@@ -712,7 +712,7 @@ export default class RealtimeChannel {
       event: REALTIME_POSTGRES_CHANGES_LISTEN_EVENT.UPDATE
       payload: RealtimeBroadcastUpdatePayload<T>
     }) => void
-  ): RealtimeChannel
+  ): this
   on<T extends { [key: string]: any }>(
     type: `${REALTIME_LISTEN_TYPES.BROADCAST}`,
     filter: { event: REALTIME_POSTGRES_CHANGES_LISTEN_EVENT.DELETE },
@@ -721,7 +721,7 @@ export default class RealtimeChannel {
       event: REALTIME_POSTGRES_CHANGES_LISTEN_EVENT.DELETE
       payload: RealtimeBroadcastDeletePayload<T>
     }) => void
-  ): RealtimeChannel
+  ): this
   /**
    * Listen for `system` events on this channel.
    *
@@ -751,7 +751,7 @@ export default class RealtimeChannel {
     type: `${REALTIME_LISTEN_TYPES.SYSTEM}`,
     filter: {},
     callback: (payload: any) => void
-  ): RealtimeChannel
+  ): this
   /**
    * Listen to realtime events on this channel.
    * @category Realtime
@@ -919,7 +919,7 @@ export default class RealtimeChannel {
     type: `${REALTIME_LISTEN_TYPES}`,
     filter: { event: string; [key: string]: any },
     callback: (payload: any) => void
-  ): RealtimeChannel {
+  ): this {
     const stateCheck = this.channelAdapter.isJoined() || this.channelAdapter.isJoining()
     const typeCheck =
       type === REALTIME_LISTEN_TYPES.PRESENCE || type === REALTIME_LISTEN_TYPES.POSTGRES_CHANGES
