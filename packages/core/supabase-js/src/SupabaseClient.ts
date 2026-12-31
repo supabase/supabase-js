@@ -23,7 +23,7 @@ import {
   DEFAULT_REALTIME_OPTIONS,
   DEFAULT_TRACE_PROPAGATION_OPTIONS,
 } from './lib/constants'
-import { checkApiKeyFormat, fetchWithAuth, resolveFetch } from './lib/fetch'
+import { checkApiKeyFormat, fetchWithAuth, isSameTokenPrincipal, resolveFetch } from './lib/fetch'
 import {
   applySettingDefaults,
   checkTopLevelSchemaOption,
@@ -99,6 +99,10 @@ export default class SupabaseClient<
 
   protected headers: Record<string, string>
   protected settings?: ResolvedSupabaseClientOptions<SchemaName>
+  private _unauthorizedRefreshPromise: Promise<string | null> | null = null
+  private _refreshIssuedToken: string | null = null
+  private _authGeneration = 0
+  private _authUserId?: string
 
   /**
    * Create a new client for use in the browser.
@@ -367,6 +371,11 @@ export default class SupabaseClient<
       })
     }
 
+    const authFetchOptions = {
+      retryOnUnauthorized: settings.global.retryOnUnauthorized,
+      refreshAccessToken: this._refreshAccessToken.bind(this),
+    }
+
     // The fetch wrappers receive the raw session token (null when there is no session) and
     // decide the `Authorization` fallback themselves, so the API-key fallback lives in one place.
     this.fetch = fetchWithAuth(
@@ -374,7 +383,8 @@ export default class SupabaseClient<
       supabaseUrl,
       this._getSessionToken.bind(this),
       settings.global.fetch,
-      settings.tracePropagation
+      settings.tracePropagation,
+      authFetchOptions
     )
     // Edge Functions use a dedicated fetch that never falls back to a new-format API key in
     // the Authorization header (see `isNewApiKey` in ./lib/fetch). Other services use `this.fetch`.
@@ -384,7 +394,7 @@ export default class SupabaseClient<
       this._getSessionToken.bind(this),
       settings.global.fetch,
       settings.tracePropagation,
-      { omitApiKeyAsBearer: true }
+      { ...authFetchOptions, omitApiKeyAsBearer: true }
     )
     this.realtime = this._initRealtimeClient({
       headers: this.headers,
@@ -412,7 +422,8 @@ export default class SupabaseClient<
           supabaseUrl,
           this._getSessionToken.bind(this),
           fetch,
-          settings.tracePropagation
+          settings.tracePropagation,
+          authFetchOptions
         ),
       timeout: settings.db.timeout,
       urlLengthLimit: settings.db.urlLengthLimit,
@@ -660,6 +671,83 @@ export default class SupabaseClient<
     return (await this._getSessionToken()) ?? this.supabaseKey
   }
 
+  private _getRefreshingPromise(): Promise<unknown> | undefined {
+    if (this.accessToken) {
+      return undefined
+    }
+    return (this.auth as unknown as { refreshingDeferred?: { promise?: Promise<unknown> } | null })
+      ?.refreshingDeferred?.promise
+  }
+
+  private _refreshAccessToken(failedToken: string | null): Promise<string | null> {
+    if (!failedToken || failedToken === this.supabaseKey) {
+      return Promise.resolve(null)
+    }
+    if (this._refreshIssuedToken !== null) {
+      if (failedToken === this._refreshIssuedToken) {
+        return Promise.resolve(null)
+      }
+      return Promise.resolve(
+        isSameTokenPrincipal(failedToken, this._refreshIssuedToken, this.supabaseKey)
+          ? this._refreshIssuedToken
+          : null
+      )
+    }
+    if (this._unauthorizedRefreshPromise) {
+      return this._unauthorizedRefreshPromise
+    }
+
+    const startGeneration = this._authGeneration
+    if (!this._getRefreshingPromise()) {
+      this._refreshIssuedToken = null
+    }
+    let refreshPromise: Promise<string | null> | null = null
+    refreshPromise = (async () => {
+      // Yield a microtask so `_unauthorizedRefreshPromise` is assigned before
+      // a synchronous throw inside `accessToken()` can run `finally`.
+      await Promise.resolve()
+      try {
+        if (this.accessToken) {
+          const next = (await this.accessToken()) ?? null
+          if (this._authGeneration !== startGeneration) {
+            return null
+          }
+          return isSameTokenPrincipal(failedToken, next, this.supabaseKey) ? next : null
+        }
+
+        const { data: sessionData } = await this.auth.getSession()
+        if (this._authGeneration !== startGeneration) {
+          return null
+        }
+        const currentToken = sessionData.session?.access_token ?? null
+        if (currentToken && currentToken !== failedToken) {
+          return isSameTokenPrincipal(failedToken, currentToken, this.supabaseKey)
+            ? currentToken
+            : null
+        }
+
+        const { data, error } = await this.auth.refreshSession()
+        if (error || this._authGeneration !== startGeneration) {
+          return null
+        }
+        const refreshed = data.session?.access_token ?? null
+        return isSameTokenPrincipal(failedToken, refreshed, this.supabaseKey) ? refreshed : null
+      } catch {
+        return null
+      } finally {
+        if (this._unauthorizedRefreshPromise === refreshPromise) {
+          this._unauthorizedRefreshPromise = null
+          if (!this._getRefreshingPromise()) {
+            this._refreshIssuedToken = null
+          }
+        }
+      }
+    })()
+
+    this._unauthorizedRefreshPromise = refreshPromise
+    return refreshPromise
+  }
+
   private _initSupabaseAuthClient(
     {
       autoRefreshToken,
@@ -717,7 +805,14 @@ export default class SupabaseClient<
 
   private _listenForAuthEvents() {
     const data = this.auth.onAuthStateChange((event, session) => {
-      this._handleTokenChanged(event, 'CLIENT', session?.access_token)
+      let userId: string | undefined
+      try {
+        userId = session?.user?.id
+      } catch {
+        // userStorage sessions can carry userNotAvailableProxy which throws on property access.
+        userId = undefined
+      }
+      this._handleTokenChanged(event, 'CLIENT', session?.access_token, userId)
     })
     return data
   }
@@ -725,8 +820,44 @@ export default class SupabaseClient<
   private _handleTokenChanged(
     event: AuthChangeEvent,
     source: 'CLIENT' | 'STORAGE',
-    token?: string
+    token?: string,
+    userId?: string
   ) {
+    if (event === 'SIGNED_OUT') {
+      this._authGeneration += 1
+      this._authUserId = undefined
+      this._unauthorizedRefreshPromise = null
+      this._refreshIssuedToken = null
+    } else if (event === 'SIGNED_IN') {
+      if (this._authUserId !== undefined && userId !== this._authUserId) {
+        this._authGeneration += 1
+        this._unauthorizedRefreshPromise = null
+        this._refreshIssuedToken = null
+      }
+      if (userId !== undefined) {
+        this._authUserId = userId
+      }
+    } else if (event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
+      if (event === 'TOKEN_REFRESHED') {
+        const refreshingPromise = this._getRefreshingPromise()
+        if (this._unauthorizedRefreshPromise || refreshingPromise) {
+          const issued = token ?? null
+          this._refreshIssuedToken = issued
+          if (refreshingPromise) {
+            const clearIssuedToken = () => {
+              if (this._refreshIssuedToken === issued && !this._unauthorizedRefreshPromise) {
+                this._refreshIssuedToken = null
+              }
+            }
+            refreshingPromise.then(clearIssuedToken, clearIssuedToken)
+          }
+        }
+      }
+      if (userId !== undefined) {
+        this._authUserId = userId
+      }
+    }
+
     // Every event but SIGNED_OUT carries the current session. MFA_CHALLENGE_VERIFIED,
     // PASSWORD_RECOVERY and USER_UPDATED can bring a new access token too (aal2, recovery).
     if (event !== 'SIGNED_OUT' && this.changedAccessToken !== token) {
