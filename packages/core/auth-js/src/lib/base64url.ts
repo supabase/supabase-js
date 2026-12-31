@@ -204,7 +204,7 @@ export function stringToUTF8(str: string, emit: (byte: number) => void) {
       // most UTF-16 codepoints are Unicode codepoints, except values in this
       // range where the next UTF-16 codepoint needs to be combined with the
       // current one to get the Unicode codepoint
-      const highSurrogate = ((codepoint - 0xd800) * 0x400) & 0xffff
+      const highSurrogate = (codepoint - 0xd800) * 0x400
       const lowSurrogate = (str.charCodeAt(i + 1) - 0xdc00) & 0xffff
       codepoint = (lowSurrogate | highSurrogate) + 0x10000
       i += 1
