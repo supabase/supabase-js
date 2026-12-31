@@ -972,6 +972,83 @@ describe('Duplicate postgres_changes bindings', () => {
     expect(channel.bindings.postgres_changes.length).toBe(1)
   })
 
+  test('should keep distinct select arrays whose comma-joined strings collide', async () => {
+    const firstFilter = { ...pgFilter, select: ['first,last'] }
+    const secondFilter = { ...pgFilter, select: ['first', 'last'] }
+    const firstCallback = vi.fn()
+    const secondCallback = vi.fn()
+    const subscribeSpy = vi.fn()
+
+    channel.on('postgres_changes', firstFilter, firstCallback)
+    channel.on('postgres_changes', secondFilter, secondCallback)
+    // An exact duplicate must still be ignored.
+    channel.on('postgres_changes', { ...secondFilter, select: ['first', 'last'] }, vi.fn())
+    channel.subscribe(subscribeSpy)
+
+    expect(channel.joinPush.payload().config.postgres_changes).toEqual([firstFilter, secondFilter])
+
+    testSetup.mockServer.emit(
+      'message',
+      phxJoinReply(channel, {
+        postgres_changes: [
+          { ...firstFilter, id: 'server-id-1' },
+          { ...secondFilter, id: 'server-id-2' },
+        ],
+      })
+    )
+
+    await waitForChannelSubscribed(channel)
+    expect(channel.bindings.postgres_changes.map(({ id, callback }) => ({ id, callback }))).toEqual(
+      [
+        { id: 'server-id-1', callback: firstCallback },
+        { id: 'server-id-2', callback: secondCallback },
+      ]
+    )
+    expect(subscribeSpy).not.toHaveBeenCalledWith('CHANNEL_ERROR', expect.any(Error))
+
+    const data = {
+      type: 'INSERT',
+      schema: 'public',
+      table: 'comments',
+      commit_timestamp: '2023-01-01T00:00:00Z',
+      errors: [],
+    }
+    channel.channelAdapter.getChannel().trigger(
+      'postgres_changes',
+      {
+        ids: ['server-id-1'],
+        data: {
+          ...data,
+          columns: [{ name: 'first,last', type: 'text' }],
+          record: { 'first,last': 'combined' },
+        },
+      },
+      '1'
+    )
+    expect(firstCallback).toHaveBeenCalledTimes(1)
+    expect(firstCallback.mock.calls[0][0].new).toEqual({ 'first,last': 'combined' })
+    expect(secondCallback).not.toHaveBeenCalled()
+
+    channel.channelAdapter.getChannel().trigger(
+      'postgres_changes',
+      {
+        ids: ['server-id-2'],
+        data: {
+          ...data,
+          columns: [
+            { name: 'first', type: 'text' },
+            { name: 'last', type: 'text' },
+          ],
+          record: { first: 'Ada', last: 'Lovelace' },
+        },
+      },
+      '2'
+    )
+    expect(firstCallback).toHaveBeenCalledTimes(1)
+    expect(secondCallback).toHaveBeenCalledTimes(1)
+    expect(secondCallback.mock.calls[0][0].new).toEqual({ first: 'Ada', last: 'Lovelace' })
+  })
+
   test('should not deduplicate broadcast or presence bindings', () => {
     const broadcastCallback1 = vi.fn()
     const broadcastCallback2 = vi.fn()
