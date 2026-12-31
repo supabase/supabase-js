@@ -22,6 +22,11 @@
   "main": "dist/main/index.js",
   "module": "dist/module/index.js",
   "types": "dist/module/index.d.ts",
+  "sideEffects": [
+    "./dist/main/GoTrueClient.js",
+    "./dist/module/GoTrueClient.js",
+    "./src/GoTrueClient.ts"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/supabase/supabase-js.git",
