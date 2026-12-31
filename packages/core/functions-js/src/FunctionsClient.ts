@@ -225,8 +225,14 @@ export class FunctionsClient {
       let body: any
       // HTTP header names are case-insensitive, so detect a caller-supplied Content-Type
       // regardless of casing — otherwise the SDK injects a second, conflicting Content-Type.
-      const hasContentTypeHeader =
-        !!headers && Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')
+      // Check both invoke-level and client-level headers: a client-level
+      // 'content-type' merged in below would otherwise combine with the default.
+      const hasContentTypeHeader = [headers, this.headers].some(
+        (source) =>
+          !!source && Object.keys(source).some((key) => key.toLowerCase() === 'content-type')
+      )
+      const isReadableStream =
+        typeof ReadableStream !== 'undefined' && functionArgs instanceof ReadableStream
       if (functionArgs && !hasContentTypeHeader) {
         if (
           (typeof Blob !== 'undefined' && functionArgs instanceof Blob) ||
@@ -235,6 +241,9 @@ export class FunctionsClient {
           // will work for File as File inherits Blob
           // also works for ArrayBuffer as it is the same underlying structure as a Blob
           _headers['Content-Type'] = (functionArgs as Blob).type || 'application/octet-stream'
+          body = functionArgs
+        } else if (isReadableStream) {
+          _headers['Content-Type'] = 'application/octet-stream'
           body = functionArgs
         } else if (typeof functionArgs === 'string') {
           // plain string
@@ -255,7 +264,8 @@ export class FunctionsClient {
           typeof functionArgs !== 'string' &&
           !(typeof Blob !== 'undefined' && functionArgs instanceof Blob) &&
           !(functionArgs instanceof ArrayBuffer) &&
-          !(typeof FormData !== 'undefined' && functionArgs instanceof FormData)
+          !(typeof FormData !== 'undefined' && functionArgs instanceof FormData) &&
+          !isReadableStream
         ) {
           body = JSON.stringify(functionArgs)
         } else {
@@ -272,10 +282,18 @@ export class FunctionsClient {
         // If user provided their own signal, we need to respect both
         if (signal) {
           effectiveSignal = timeoutController.signal
-          // If the user's signal is aborted, abort our timeout controller too.
-          // Store the listener so we can clean it up in finally.
-          onAbort = () => timeoutController!.abort()
-          signal.addEventListener('abort', onAbort)
+          if (signal.aborted) {
+            // An 'abort' listener never fires for an already-aborted signal,
+            // so propagate the existing state (and reason) up front —
+            // otherwise fetch gets a live signal and can send the body
+            // before the timer fires.
+            timeoutController.abort(signal.reason)
+          } else {
+            // If the user's signal is aborted, abort our timeout controller too.
+            // Store the listener so we can clean it up in finally.
+            onAbort = () => timeoutController!.abort(signal.reason)
+            signal.addEventListener('abort', onAbort)
+          }
         } else {
           effectiveSignal = timeoutController.signal
         }
@@ -290,7 +308,10 @@ export class FunctionsClient {
         headers: { ..._headers, ...this.headers, ...headers },
         body,
         signal: effectiveSignal,
-      }).catch((fetchError) => {
+        // Node's fetch (undici) requires duplex: 'half' for stream bodies;
+        // storage-js sets it the same way. Not in the standard RequestInit type.
+        ...(isReadableStream ? { duplex: 'half' } : {}),
+      } as RequestInit).catch((fetchError) => {
         throw new FunctionsFetchError(fetchError)
       })
 
