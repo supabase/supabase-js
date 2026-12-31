@@ -1,4 +1,10 @@
-import { StorageClient } from '../src/index'
+import {
+  StorageClient,
+  type AbortIncompleteMultipartUpload,
+  type BucketLifecycleConfiguration,
+  type LifecycleRule,
+  type NoncurrentVersionExpiration,
+} from '../src/index'
 import { StorageApiError, StorageUnknownError } from '../src/lib/common/errors'
 
 // Create a simple Response implementation for testing
@@ -728,8 +734,9 @@ describe('Bucket API Error Handling', () => {
     })
 
     it('replaces lifecycle configuration via PUT /bucket/{id}/lifecycle', async () => {
+      const expectedBody = JSON.stringify(lifecycleConfiguration)
       const fetchMock = jest.fn().mockResolvedValue(
-        new Response(JSON.stringify(lifecycleConfiguration), {
+        new Response(expectedBody, {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })
@@ -745,7 +752,7 @@ describe('Bucket API Error Handling', () => {
         `${LIFECYCLE_URL}/bucket/${BUCKET}/lifecycle`,
         expect.objectContaining({
           method: 'PUT',
-          body: JSON.stringify(lifecycleConfiguration),
+          body: expectedBody,
         })
       )
     })
@@ -809,6 +816,211 @@ describe('Bucket API Error Handling', () => {
         `${LIFECYCLE_URL}/bucket/my%3Fbucket/lifecycle`,
         expect.objectContaining({ method: 'GET' })
       )
+    })
+
+    it('supports abortIncompleteMultipartUpload-only rules on PUT and GET', async () => {
+      const multipartAction: AbortIncompleteMultipartUpload = { daysAfterInitiation: 7 }
+      const requestConfig: BucketLifecycleConfiguration = {
+        rules: [
+          {
+            status: 'Enabled',
+            filter: {},
+            abortIncompleteMultipartUpload: multipartAction,
+          },
+        ],
+      }
+      const responseConfig: BucketLifecycleConfiguration = {
+        rules: [
+          {
+            id: 'generated-rule-id',
+            status: 'Enabled',
+            filter: {},
+            abortIncompleteMultipartUpload: multipartAction,
+          },
+        ],
+      }
+
+      const expectedRequestBody = JSON.stringify(requestConfig)
+      const fetchMock = jest
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify(responseConfig), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify(responseConfig), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+      global.fetch = fetchMock
+
+      const client = new StorageClient(LIFECYCLE_URL, { apikey: 'service-role-token' })
+      const putResult = await client.updateBucketLifecycle(BUCKET, requestConfig)
+
+      expect(putResult.error).toBeNull()
+      expect(putResult.data).toEqual(responseConfig)
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        1,
+        `${LIFECYCLE_URL}/bucket/${BUCKET}/lifecycle`,
+        expect.objectContaining({
+          method: 'PUT',
+          body: expectedRequestBody,
+        })
+      )
+
+      const getResult = await client.getBucketLifecycle(BUCKET)
+
+      expect(getResult.error).toBeNull()
+      expect(getResult.data).toEqual(responseConfig)
+      expect(getResult.data?.rules[0].abortIncompleteMultipartUpload).toEqual({
+        daysAfterInitiation: 7,
+      })
+      expect(getResult.data?.rules[0].noncurrentVersionExpiration).toBeUndefined()
+    })
+
+    it('supports combined rules with both noncurrentVersionExpiration and abortIncompleteMultipartUpload', async () => {
+      const noncurrentAction: NoncurrentVersionExpiration = {
+        noncurrentDays: 30,
+        newerNoncurrentVersions: 2,
+      }
+      const multipartAction: AbortIncompleteMultipartUpload = {
+        daysAfterInitiation: 7,
+      }
+      const combinedConfiguration: BucketLifecycleConfiguration = {
+        rules: [
+          {
+            id: 'combined-rule',
+            status: 'Enabled',
+            filter: {},
+            noncurrentVersionExpiration: noncurrentAction,
+            abortIncompleteMultipartUpload: multipartAction,
+          },
+          {
+            id: 'disabled-multipart-only',
+            status: 'Disabled',
+            filter: {},
+            abortIncompleteMultipartUpload: { daysAfterInitiation: 14 },
+          },
+        ],
+      }
+
+      const expectedBody = JSON.stringify(combinedConfiguration)
+      const fetchMock = jest
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(expectedBody, {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(expectedBody, {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+      global.fetch = fetchMock
+
+      const client = new StorageClient(LIFECYCLE_URL, { apikey: 'service-role-token' })
+      const putResult = await client.updateBucketLifecycle(BUCKET, combinedConfiguration)
+
+      expect(putResult.error).toBeNull()
+      expect(putResult.data).toEqual(combinedConfiguration)
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        1,
+        `${LIFECYCLE_URL}/bucket/${BUCKET}/lifecycle`,
+        expect.objectContaining({
+          method: 'PUT',
+          body: expectedBody,
+        })
+      )
+
+      const getResult = await client.getBucketLifecycle(BUCKET)
+
+      expect(getResult.error).toBeNull()
+      expect(getResult.data).toEqual(combinedConfiguration)
+    })
+
+    it('passes payload through and surfaces service validation errors as StorageApiError', async () => {
+      const invalidConfiguration: BucketLifecycleConfiguration = {
+        rules: [
+          {
+            id: 'invalid-days',
+            status: 'Enabled',
+            filter: {},
+            abortIncompleteMultipartUpload: { daysAfterInitiation: 0 },
+          },
+        ],
+      }
+      const expectedBody = JSON.stringify(invalidConfiguration)
+      const fetchMock = jest.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            statusCode: '400',
+            error: 'InvalidParameter',
+            message: 'daysAfterInitiation must be between 1 and 2147483647',
+            code: 'InvalidParameter',
+          }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+      global.fetch = fetchMock
+
+      const client = new StorageClient(LIFECYCLE_URL, { apikey: 'service-role-token' })
+      const { data, error } = await client.updateBucketLifecycle(BUCKET, invalidConfiguration)
+
+      expect(data).toBeNull()
+      expect(error).toBeInstanceOf(StorageApiError)
+      expect(error?.message).toBe('daysAfterInitiation must be between 1 and 2147483647')
+      expect((error as StorageApiError).code).toBe('InvalidParameter')
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${LIFECYCLE_URL}/bucket/${BUCKET}/lifecycle`,
+        expect.objectContaining({
+          method: 'PUT',
+          body: expectedBody,
+        })
+      )
+    })
+
+    it('supports extensible LifecycleRule interface typing', () => {
+      interface NamedLifecycleRule extends LifecycleRule {
+        label: string
+      }
+
+      const noncurrentOnly: LifecycleRule = {
+        status: 'Enabled',
+        filter: {},
+        noncurrentVersionExpiration: { noncurrentDays: 30 },
+      }
+      const multipartOnly: LifecycleRule = {
+        status: 'Enabled',
+        filter: {},
+        abortIncompleteMultipartUpload: { daysAfterInitiation: 7 },
+      }
+      const bothActions: NamedLifecycleRule = {
+        label: 'combined',
+        id: 'both',
+        status: 'Disabled',
+        filter: {},
+        noncurrentVersionExpiration: { noncurrentDays: 30, newerNoncurrentVersions: 2 },
+        abortIncompleteMultipartUpload: { daysAfterInitiation: 7 },
+      }
+
+      const summarizeRule = (rule: LifecycleRule): { noncurrent?: number; multipart?: number } => ({
+        ...(rule.noncurrentVersionExpiration
+          ? { noncurrent: rule.noncurrentVersionExpiration.noncurrentDays }
+          : {}),
+        ...(rule.abortIncompleteMultipartUpload
+          ? { multipart: rule.abortIncompleteMultipartUpload.daysAfterInitiation }
+          : {}),
+      })
+
+      expect(summarizeRule(noncurrentOnly)).toEqual({ noncurrent: 30 })
+      expect(summarizeRule(multipartOnly)).toEqual({ multipart: 7 })
+      expect(summarizeRule(bothActions)).toEqual({ noncurrent: 30, multipart: 7 })
     })
   })
 })

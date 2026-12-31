@@ -413,10 +413,11 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
    *
    * Fails with `NoSuchLifecycleConfiguration` when the bucket has no policy.
    *
-   * These rules expire previous versions of objects, not the current one.
-   * Turn versioning on or there is nothing for the policy to act on.
-   * Standard buckets only. Returns `FeatureNotEnabled` if lifecycle is off
-   * for the project.
+   * `noncurrentVersionExpiration` rules expire previous versions of objects
+   * (including those retained after versioning is suspended), while
+   * `abortIncompleteMultipartUpload` rules abort incomplete multipart uploads
+   * regardless of versioning. Standard buckets only. Returns `FeatureNotEnabled`
+   * if lifecycle is off for the project.
    *
    * @category Storage
    * @subcategory File Buckets
@@ -442,6 +443,14 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
    *         "noncurrentVersionExpiration": {
    *           "noncurrentDays": 30,
    *           "newerNoncurrentVersions": 2
+   *         }
+   *       },
+   *       {
+   *         "id": "abort-incomplete-uploads",
+   *         "status": "Enabled",
+   *         "filter": {},
+   *         "abortIncompleteMultipartUpload": {
+   *           "daysAfterInitiation": 7
    *         }
    *       }
    *     ]
@@ -478,10 +487,11 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
    * is overwritten. Send at least one rule. Call {@link deleteBucketLifecycle}
    * to remove the policy.
    *
-   * Each rule currently supports only `noncurrentVersionExpiration`. `filter`
-   * is required and must be `{}`. Prefix filters, tag filters, and current-object
-   * expiration are rejected. Rule IDs must be unique. Omit `id` and the
-   * server generates one.
+   * Each rule requires at least one action: `noncurrentVersionExpiration`,
+   * `abortIncompleteMultipartUpload`, or both. `filter` is required and must be
+   * `{}`. Prefix filters, tag filters, transitions, and current-object
+   * expiration are rejected. Rule IDs must be unique (max 255 characters). Omit
+   * `id` and the server generates one.
    *
    * Standard buckets only. Returns `FeatureNotEnabled` if lifecycle is off
    * for the project.
@@ -505,6 +515,14 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
    *         noncurrentVersionExpiration: {
    *           noncurrentDays: 30,
    *           newerNoncurrentVersions: 2,
+   *         },
+   *       },
+   *       {
+   *         id: 'abort-incomplete-uploads',
+   *         status: 'Enabled',
+   *         filter: {},
+   *         abortIncompleteMultipartUpload: {
+   *           daysAfterInitiation: 7,
    *         },
    *       },
    *     ],
