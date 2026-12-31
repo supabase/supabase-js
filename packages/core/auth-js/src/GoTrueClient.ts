@@ -5,6 +5,8 @@ import {
   DEFAULT_HEADERS,
   EXPIRY_MARGIN_MS,
   GOTRUE_URL,
+  JWKS_REFETCH_WAIT_INITIAL,
+  JWKS_REFETCH_WAIT_MAX,
   JWKS_TTL,
   PKCE_FLOW_ID_PARAM,
   REFRESH_FAILURE_COOLDOWN_MS,
@@ -233,7 +235,15 @@ async function lockNoOp<R>(name: string, acquireTimeout: number, fn: () => Promi
  * the same JWKS cache, significantly speeding up getClaims() with asymmetric
  * JWTs.
  */
-const GLOBAL_JWKS: { [storageKey: string]: { cachedAt: number; jwks: { keys: JWK[] } } } = {}
+const GLOBAL_JWKS: {
+  [storageKey: string]: {
+    cachedAt: number
+    jwks: { keys: JWK[] }
+    /** Backoff for forced refetches of a fresh set, see `fetchJwk`. */
+    refetchWaitMs?: number
+    refetchNotBefore?: number
+  }
+} = {}
 
 // Warn once per JS realm, not per client instance — server-side apps can
 // construct many clients per process and must not be spammed.
@@ -6662,24 +6672,59 @@ export default class GoTrueClient {
     if (jwk && this.jwks_cached_at + JWKS_TTL > now) {
       return jwk
     }
+
+    // A kid missing from a fresh set forces a refetch, so a key that was just
+    // rotated in verifies at once. Refetches that do not find their kid are
+    // backed off (1s doubling to 16s), so tokens with made-up kids cannot
+    // cause one JWKS request each. Inside the wait the kid is treated as
+    // unknown and getClaims() falls back to getUser().
+    const forced = !jwk && this.jwks_cached_at + JWKS_TTL > now
+    const entry = GLOBAL_JWKS[this.storageKey]
+    if (forced && entry?.refetchNotBefore !== undefined && now < entry.refetchNotBefore) {
+      return null
+    }
+    const backOff = () => {
+      const current = GLOBAL_JWKS[this.storageKey]
+      if (!current) return
+      const waitMs = current.refetchWaitMs
+        ? Math.min(current.refetchWaitMs * 2, JWKS_REFETCH_WAIT_MAX)
+        : JWKS_REFETCH_WAIT_INITIAL
+      current.refetchWaitMs = waitMs
+      current.refetchNotBefore = now + waitMs
+    }
+
     // jwk isn't cached in memory so we need to fetch it from the well-known endpoint
-    const { data, error } = await _request(this.fetch, 'GET', `${this.url}/.well-known/jwks.json`, {
-      headers: this.headers,
-    })
-    if (error) {
+    let data: { keys?: JWK[] }
+    try {
+      const response = await _request(this.fetch, 'GET', `${this.url}/.well-known/jwks.json`, {
+        headers: this.headers,
+      })
+      if (response.error) {
+        throw response.error
+      }
+      data = response.data
+    } catch (error) {
+      if (forced) backOff()
       throw error
     }
     if (!data.keys || data.keys.length === 0) {
+      if (forced) backOff()
       return null
     }
 
-    this.jwks = data
+    this.jwks = data as { keys: JWK[] }
     this.jwks_cached_at = now
 
     // Find the signing key
     jwk = data.keys.find((key: any) => key.kid === kid)
     if (!jwk) {
+      if (forced) backOff()
       return null
+    }
+    if (forced) {
+      const current = GLOBAL_JWKS[this.storageKey]
+      current.refetchWaitMs = undefined
+      current.refetchNotBefore = undefined
     }
     return jwk
   }
