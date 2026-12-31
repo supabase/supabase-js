@@ -1325,6 +1325,66 @@ describe('purgeCache', () => {
   })
 })
 
+describe('createSignedUploadUrl', () => {
+  const API_URL = 'http://localhost:8000/storage/v1'
+  const BUCKET = 'avatars'
+  const PATH = 'folder/cat.jpg'
+
+  const jwtWithExp = (exp: number) => {
+    const b64url = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+    return `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ exp })}.sig`
+  }
+
+  const mockSignResponse = (token: string) => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ url: `/object/upload/sign/${BUCKET}/${PATH}?token=${token}` }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+    return new StorageClient(API_URL, { apikey: 'service-role-token' })
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('returns expiresAt from the token JWT exp claim', async () => {
+    const exp = 1983812996
+    const client = mockSignResponse(jwtWithExp(exp))
+
+    const { data, error } = await client.from(BUCKET).createSignedUploadUrl(PATH)
+
+    expect(error).toBeNull()
+    expect(data?.path).toBe(PATH)
+    expect(data?.token).toBeDefined()
+    expect(data?.signedUrl).toContain(`${API_URL}/object/upload/sign/${BUCKET}/${PATH}`)
+    expect(data?.expiresAt).toBe(exp)
+  })
+
+  it('leaves expiresAt undefined when the token is not a decodable JWT', async () => {
+    const client = mockSignResponse('not-a-jwt-token')
+
+    const { data, error } = await client.from(BUCKET).createSignedUploadUrl(PATH)
+
+    expect(error).toBeNull()
+    expect(data?.token).toBe('not-a-jwt-token')
+    expect(data?.expiresAt).toBeUndefined()
+  })
+
+  it('leaves expiresAt undefined when the JWT payload has no exp claim', async () => {
+    const b64url = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+    const client = mockSignResponse(`${b64url({ alg: 'HS256' })}.${b64url({ sub: 'u1' })}.sig`)
+
+    const { data, error } = await client.from(BUCKET).createSignedUploadUrl(PATH)
+
+    expect(error).toBeNull()
+    expect(data?.expiresAt).toBeUndefined()
+  })
+})
+
 describe('StorageFileApi Edge Cases', () => {
   let storage: StorageClient
 
