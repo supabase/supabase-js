@@ -122,4 +122,68 @@ describe('PKCE flow id auto-detection in the browser', () => {
     // only this flow's slot was consumed
     expect(store[`${storageKey}-flow-${FLOW_ID}-code-verifier`]).toBeUndefined()
   })
+
+  it('emits SIGNED_IN once when detectSessionInUrl consumes a PKCE callback', async () => {
+    window.history.replaceState(null, '', `/auth/callback?code=some-code&sb_flow_id=${FLOW_ID}`)
+    const storageKey = 'test-pkce-events-signin'
+    const store: { [key: string]: string } = {}
+    seedFlow(store, storageKey)
+    const tokenBodies: Array<{ [key: string]: string }> = []
+    const client = new GoTrueClient({
+      url: AUTH_URL,
+      storageKey,
+      autoRefreshToken: false,
+      persistSession: true,
+      detectSessionInUrl: true,
+      skipAutoInitialize: true,
+      storage: memoryLocalStorageAdapter(store),
+      flowType: 'pkce',
+      fetch: syntheticFetch(tokenBodies, true),
+    })
+
+    const events: string[] = []
+    const initPromise = client.initialize()
+    client.onAuthStateChange((event) => {
+      events.push(event)
+    })
+    await initPromise
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(tokenBodies).toHaveLength(1)
+    expect(events.filter((event) => event === 'SIGNED_IN')).toHaveLength(1)
+  })
+
+  it('emits PASSWORD_RECOVERY once when detectSessionInUrl consumes a recovery PKCE callback', async () => {
+    window.history.replaceState(null, '', `/auth/callback?code=some-code&sb_flow_id=${FLOW_ID}`)
+    const storageKey = 'test-pkce-events-recovery'
+    const store: { [key: string]: string } = {}
+    seedFlow(store, storageKey)
+    store[`${storageKey}-flow-${FLOW_ID}-code-verifier`] = JSON.stringify(
+      'verifier-own-flow/recovery'
+    )
+    const tokenBodies: Array<{ [key: string]: string }> = []
+    const client = new GoTrueClient({
+      url: AUTH_URL,
+      storageKey,
+      autoRefreshToken: false,
+      persistSession: true,
+      detectSessionInUrl: true,
+      skipAutoInitialize: true,
+      storage: memoryLocalStorageAdapter(store),
+      flowType: 'pkce',
+      fetch: syntheticFetch(tokenBodies, true),
+    })
+
+    const events: string[] = []
+    const initPromise = client.initialize()
+    client.onAuthStateChange((event) => {
+      events.push(event)
+    })
+    await initPromise
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(tokenBodies).toHaveLength(1)
+    expect(events.filter((event) => event === 'PASSWORD_RECOVERY')).toHaveLength(1)
+    expect(events.filter((event) => event === 'SIGNED_IN')).toHaveLength(0)
+  })
 })

@@ -2017,7 +2017,8 @@ export default class GoTrueClient {
 
   private async _exchangeCodeForSession(
     authCode: string,
-    options?: { flowId?: string }
+    options?: { flowId?: string },
+    notify = true
   ): Promise<
     | {
         data: { session: Session; user: User; redirectType: string | null }
@@ -2079,7 +2080,7 @@ export default class GoTrueClient {
           error: invalidTokenError,
         })
       }
-      if (data.session) {
+      if (data.session && notify) {
         await this._saveSession(data.session)
         await this._notifyAllSubscribers(
           redirectType === 'recovery' ? 'PASSWORD_RECOVERY' : 'SIGNED_IN',
@@ -3894,9 +3895,13 @@ export default class GoTrueClient {
       if (callbackUrlType === 'pkce') {
         this._debug('#_initialize()', 'begin', 'is PKCE flow', true)
         if (!params.code) throw new AuthPKCEGrantCodeExchangeError('No code detected.')
-        const { data, error } = await this._exchangeCodeForSession(params.code, {
-          flowId: params[PKCE_FLOW_ID_PARAM],
-        })
+        const { data, error } = await this._exchangeCodeForSession(
+          params.code,
+          { flowId: params[PKCE_FLOW_ID_PARAM] },
+          // _initialize() persists the session and emits the auth event once
+          // after this returns; notifying here too would emit it twice.
+          false
+        )
         if (error) throw error
 
         const url = new URL(window.location.href)
