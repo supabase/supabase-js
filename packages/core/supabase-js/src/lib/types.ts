@@ -241,6 +241,16 @@ export type SupabaseClientOptions<SchemaName> = {
      * @default false
      */
     skipAutoInitialize?: SupabaseAuthClientOptions['skipAutoInitialize']
+    /**
+     * How far the device clock runs ahead of the auth server's clock, in
+     * milliseconds (negative when behind), so session expiry is judged by
+     * server time. Change it later with `supabase.auth.setClockOffset()`, which
+     * describes what the offset affects. Only set it on clients that run in the
+     * user's browser or app.
+     *
+     * @default 0
+     */
+    clockOffsetMs?: SupabaseAuthClientOptions['clockOffsetMs']
   }
   /**
    * Options passed to the realtime-js instance

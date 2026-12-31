@@ -171,6 +171,21 @@ export type GoTrueClientOptions = {
   skipAutoInitialize?: boolean
 
   /**
+   * How far the device clock runs ahead of the auth server's clock, in
+   * milliseconds (negative when behind). Session expiry is judged by server
+   * time, so a device clock set ahead no longer makes fresh sessions look
+   * expired. Applied before the client restores a stored session.
+   *
+   * Change it later with `setClockOffset`, which describes what the offset
+   * affects. Keep it current, measure it against your own server, and only set
+   * it on clients that run in the user's browser or app, never from request
+   * input on a server. Limited to 24 hours either way.
+   *
+   * @default 0
+   */
+  clockOffsetMs?: number
+
+  /**
    * Opt-in flags for experimental features. These APIs may change without
    * notice and are disabled by default.
    *

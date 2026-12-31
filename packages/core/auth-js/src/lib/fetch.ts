@@ -250,13 +250,13 @@ async function _handleRequest(
   }
 }
 
-export function _sessionResponse(data: GoTrueSessionData): AuthResponse {
+export function _sessionResponse(data: GoTrueSessionData, now: number = Date.now()): AuthResponse {
   let session = null
   if (hasSession(data)) {
     session = { ...data } as Session
 
     if (!data.expires_at) {
-      session.expires_at = expiresAt(data.expires_in!)
+      session.expires_at = expiresAt(data.expires_in!, now)
     }
   }
 
@@ -266,8 +266,11 @@ export function _sessionResponse(data: GoTrueSessionData): AuthResponse {
   return { data: { session, user }, error: null }
 }
 
-export function _sessionResponsePassword(data: GoTrueSessionPasswordData): AuthResponsePassword {
-  const response = _sessionResponse(data) as AuthResponsePassword
+export function _sessionResponsePassword(
+  data: GoTrueSessionPasswordData,
+  now: number = Date.now()
+): AuthResponsePassword {
+  const response = _sessionResponse(data, now) as AuthResponsePassword
 
   if (
     !response.error &&
