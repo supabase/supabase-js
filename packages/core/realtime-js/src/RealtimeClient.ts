@@ -389,7 +389,8 @@ export default class RealtimeClient {
   }
 
   /**
-   * Unsubscribes, removes and tears down all channels
+   * Unsubscribes, removes and tears down all channels, then disconnects the socket unless a
+   * channel was created while they were leaving.
    *
    * @category Realtime
    */
@@ -401,7 +402,10 @@ export default class RealtimeClient {
     })
 
     const result = await Promise.all(promises)
-    await this.disconnect()
+    // A channel created while the others were leaving still needs the connection.
+    if (this.channels.length === 0) {
+      await this.disconnect()
+    }
     return result
   }
 

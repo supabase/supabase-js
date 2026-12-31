@@ -103,6 +103,21 @@ describe('channel', () => {
     expect(testSetup.client.socketAdapter.getSocket().channels.length).toBe(0)
   })
 
+  test('removeAllChannels keeps the connection for a channel subscribed while it runs', async () => {
+    testSetup.connect()
+    await testSetup.socketConnected()
+    const oldChannel = testSetup.client.channel('old').subscribe()
+    await waitForChannelSubscribed(oldChannel)
+
+    const removal = testSetup.client.removeAllChannels()
+    const newChannel = testSetup.client.channel('new').subscribe()
+
+    expect(await removal).toEqual(['ok'])
+    expect(testSetup.client.getChannels()).toEqual([newChannel])
+    expect(testSetup.client.isConnected()).toBe(true)
+    await waitForChannelSubscribed(newChannel)
+  })
+
   test('allows to create second channel with given topic after first one unsubscribed', async () => {
     const channel1 = testSetup.client.channel('topic').subscribe()
     await waitForChannelSubscribed(channel1)
