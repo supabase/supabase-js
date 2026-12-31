@@ -568,6 +568,60 @@ describe('PostgreSQL payload transformation', () => {
     expect(transformedPayload.errors).toStrictEqual([])
   })
 
+  test('should pass record values through as the server sent them', () => {
+    const callbackSpy = vi.fn()
+
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, callbackSpy)
+
+    const record = {
+      json_string: '12',
+      jsonb_bool_string: 'true',
+      jsonb_array_string: '[1]',
+      jsonb_object: { a: 1 },
+      flag: true,
+      amount: 1.5,
+      tags: ['a', 'b'],
+      created_at: '2019-09-10T00:00:00',
+      ratio: 'Infinity',
+      missing: null,
+    }
+    const oldRecord = { json_string: '"quoted"', amount: 2 }
+
+    channel.channelAdapter.getChannel().trigger(
+      'postgres_changes',
+      {
+        ids: ['values123'],
+        data: {
+          type: 'UPDATE',
+          schema: 'public',
+          table: 'items',
+          commit_timestamp: '2023-01-01T00:00:00Z',
+          errors: [],
+          columns: [
+            { name: 'json_string', type: 'json' },
+            { name: 'jsonb_bool_string', type: 'jsonb' },
+            { name: 'jsonb_array_string', type: 'jsonb' },
+            { name: 'jsonb_object', type: 'jsonb' },
+            { name: 'flag', type: 'bool' },
+            { name: 'amount', type: 'numeric' },
+            { name: 'tags', type: '_text' },
+            { name: 'created_at', type: 'timestamp' },
+            { name: 'ratio', type: 'float8' },
+            { name: 'missing', type: 'int4' },
+          ],
+          record,
+          old_record: oldRecord,
+        },
+      },
+      '1'
+    )
+
+    expect(callbackSpy).toHaveBeenCalledTimes(1)
+    const payload = callbackSpy.mock.calls[0][0]
+    expect(payload.new).toStrictEqual(record)
+    expect(payload.old).toStrictEqual(oldRecord)
+  })
+
   test('should pass through non-postgres payloads unchanged', () => {
     const callbackSpy = vi.fn()
 
