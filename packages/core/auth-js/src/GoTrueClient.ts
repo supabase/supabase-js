@@ -6646,14 +6646,18 @@ export default class GoTrueClient {
     }
   }
 
-  private async fetchJwk(kid: string, jwks: { keys: JWK[] } = { keys: [] }): Promise<JWK | null> {
+  private async fetchJwk(
+    kid: string,
+    jwks: { keys: JWK[] } = { keys: [] },
+    getNowMs?: () => number
+  ): Promise<JWK | null> {
     // try fetching from the supplied jwks
     let jwk = jwks.keys.find((key) => key.kid === kid)
     if (jwk) {
       return jwk
     }
 
-    const now = Date.now()
+    const now = getNowMs ? getNowMs() : Date.now()
 
     // try fetching from cache
     jwk = this.jwks.keys.find((key) => key.kid === kid)
@@ -6674,7 +6678,9 @@ export default class GoTrueClient {
     }
 
     this.jwks = data
-    this.jwks_cached_at = now
+    // The cache is shared by every client with this storage key, so its age is
+    // measured from the real write time, never from a caller-supplied `now`.
+    this.jwks_cached_at = Date.now()
 
     // Find the signing key
     jwk = data.keys.find((key: any) => key.kid === kid)
@@ -6707,6 +6713,7 @@ export default class GoTrueClient {
    * - If your project is using asymmetric JWT signing keys, then the verification is done locally usually without a network request using the [WebCrypto API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API).
    * - A network request is sent to your project's JWT signing key discovery endpoint `https://project-id.supabase.co/auth/v1/.well-known/jwks.json`, which is cached locally. If your environment is ephemeral, such as a Lambda function that is destroyed after every request, a network request will be sent for each new invocation. Supabase provides a network-edge cache providing fast responses for these situations.
    * - If the user's access token is about to expire when calling this function, the user's session will first be refreshed before validating the JWT.
+   * - With a `jwt` argument, `getClaims()` reads the clock only to check `exp` and the age of the cached JWKS. Pass `now` to supply the time yourself, for example a request-scoped time in a framework that restricts clock reads during prerendering. With `allowExpired: true` and a `jwks` that contains the signing key, it reads no clock at all, and the caller can check `claims.exp` itself. Without a `jwt` argument, the session is loaded through `getSession()`, which still reads the clock to decide whether to refresh.
    * - If your project is using a symmetric secret to sign the JWT, it always sends a request similar to `getUser()` to validate the JWT at the server before returning the decoded token. This is also used if the WebCrypto API is not available in the environment. Make sure you polyfill it in such situations.
    * - The returned claims can be customized per project using the [Custom Access Token Hook](/docs/guides/auth/auth-hooks/custom-access-token-hook).
    *
@@ -6762,6 +6769,14 @@ export default class GoTrueClient {
 
       /** If set, this JSON Web Key Set is going to have precedence over the cached value available on the server. */
       jwks?: { keys: JWK[] }
+
+      /**
+       * The current time in seconds since the epoch, or a function that
+       * returns it. Used instead of `Date.now()` to check the `exp` claim and
+       * the age of the cached JWKS. The function is called at most once, and
+       * only when one of those checks runs.
+       */
+      now?: number | (() => number)
     } = {}
   ): Promise<
     | {
@@ -6788,11 +6803,30 @@ export default class GoTrueClient {
         raw: { header: rawHeader, payload: rawPayload },
       } = decodeJWT(token)
 
+      // Resolve `options.now` lazily and at most once, so a function is only
+      // called when a clock check actually runs. A value that is not a finite
+      // number fails closed, because NaN would pass every expiry comparison.
+      const now = options?.now
+      let nowSeconds: number | undefined
+      const getNowSeconds =
+        now === undefined
+          ? undefined
+          : (): number => {
+              if (nowSeconds === undefined) {
+                const resolved = typeof now === 'function' ? now() : now
+                if (typeof resolved !== 'number' || !Number.isFinite(resolved)) {
+                  throw new AuthInvalidJwtError('Invalid current time')
+                }
+                nowSeconds = resolved
+              }
+              return nowSeconds
+            }
+
       if (!options?.allowExpired) {
         // Reject expired JWTs should only happen if jwt argument was passed.
         // Rethrow as AuthInvalidJwtError so the outer catch converts it to { data, error }.
         try {
-          validateExp(payload.exp)
+          validateExp(payload.exp, getNowSeconds?.())
         } catch (e) {
           throw new AuthInvalidJwtError(e instanceof Error ? e.message : 'JWT validation failed')
         }
@@ -6804,7 +6838,11 @@ export default class GoTrueClient {
         !header.kid ||
         !('crypto' in globalThis && 'subtle' in globalThis.crypto)
           ? null
-          : await this.fetchJwk(header.kid, options?.keys ? { keys: options.keys } : options?.jwks)
+          : await this.fetchJwk(
+              header.kid,
+              options?.keys ? { keys: options.keys } : options?.jwks,
+              getNowSeconds && (() => getNowSeconds() * 1000)
+            )
 
       // If symmetric algorithm or WebCrypto API is unavailable, fallback to getUser()
       if (!signingKey) {
