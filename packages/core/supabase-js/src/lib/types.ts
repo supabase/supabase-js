@@ -241,6 +241,16 @@ export type SupabaseClientOptions<SchemaName> = {
      * @default false
      */
     skipAutoInitialize?: SupabaseAuthClientOptions['skipAutoInitialize']
+    /**
+     * How long before the access token expires, in milliseconds, the session
+     * is refreshed by `getSession()`, `getClaims()` and the auto refresh tick.
+     * In an SSR app, a wider margin in the browser than on the server makes
+     * the browser refresh first while a tab is open. A margin wider than the
+     * default is capped at half of the access token lifetime.
+     *
+     * @default 90000
+     */
+    refreshMarginMs?: SupabaseAuthClientOptions['refreshMarginMs']
   }
   /**
    * Options passed to the realtime-js instance

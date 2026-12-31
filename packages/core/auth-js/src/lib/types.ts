@@ -171,6 +171,26 @@ export type GoTrueClientOptions = {
   skipAutoInitialize?: boolean
 
   /**
+   * How long before the access token expires, in milliseconds, the session is
+   * considered expired and gets refreshed. Applies to `getSession()` (and so
+   * `getClaims()` and `getUser()` without a JWT), to the session recovery on
+   * initialization, and to the auto refresh tick, which runs every 30 seconds
+   * and refreshes once the token expires within this margin.
+   *
+   * In an SSR app, giving the browser client a wider margin than the server
+   * client makes the browser refresh first while a tab is open, so the browser
+   * and the server don't both spend the same single-use refresh token.
+   *
+   * A margin wider than the default is capped at half of the session's
+   * access token lifetime (`expires_in`), so a short JWT expiry can't make
+   * every `getSession()` call refresh. Negative or non-finite values fall back
+   * to the default.
+   *
+   * @default 90000
+   */
+  refreshMarginMs?: number
+
+  /**
    * Opt-in flags for experimental features. These APIs may change without
    * notice and are disabled by default.
    *
