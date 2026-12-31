@@ -51,6 +51,20 @@ describe('endpointURL', () => {
     assert.equal(client.endpointURL(), `${testSetup.wssUrl}?apikey=${DEFAULT_API_KEY}&vsn=1.0.0`)
   })
 
+  test('accepts a relative endpoint that inherits host and protocol from the page', () => {
+    const { protocol, host } = window.location
+    const socketUrl = `${protocol.replace('http', 'ws')}//${host}/socket/websocket`
+
+    const client = new RealtimeClient('/socket', { params: { apikey: DEFAULT_API_KEY } })
+    assert.equal(client.endpointURL(), `${socketUrl}?apikey=${DEFAULT_API_KEY}&vsn=${DEFAULT_VSN}`)
+    assert.equal(client.httpEndpoint, `${protocol}//${host}/api/broadcast`)
+
+    const protocolRelative = new RealtimeClient('//example.com/socket', {
+      params: { apikey: DEFAULT_API_KEY },
+    })
+    assert.equal(protocolRelative.httpEndpoint, `${protocol}//example.com/api/broadcast`)
+  })
+
   test('errors out with unsupported version', () => {
     expect(
       () =>
