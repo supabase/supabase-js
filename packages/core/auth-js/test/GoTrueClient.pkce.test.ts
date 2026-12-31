@@ -428,4 +428,102 @@ describe('overlapping PKCE flows', () => {
     expect(tokenBodies).toHaveLength(1)
     expect(tokenBodies[0].code_verifier).toEqual(JSON.parse(jar[slotKey(storageKey, flowId)]))
   })
+
+  it.each([
+    {
+      label: 'HTTP 400 API error',
+      respond: async () =>
+        ({
+          ok: false,
+          status: 400,
+          headers: new Headers(),
+          json: () =>
+            Promise.resolve({
+              error: 'manual_linking_disabled',
+              error_description: 'Manual linking is disabled',
+            }),
+        }) as unknown as Response,
+      expectedErrorName: 'AuthApiError',
+    },
+    {
+      label: 'network failure',
+      respond: async () => {
+        throw new TypeError('Failed to fetch')
+      },
+      expectedErrorName: 'AuthRetryableFetchError',
+    },
+  ])(
+    'preserves the pending PKCE verifier when linkIdentity() with an ID token fails ($label)',
+    async ({ respond, expectedErrorName }) => {
+      const store: { [key: string]: string } = {}
+      const storage = memoryLocalStorageAdapter(store)
+      const tokenBodies: Array<{ [key: string]: string }> = []
+
+      const syntheticFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/token?grant_type=id_token')) {
+          return respond()
+        }
+        if (url.includes('/token?grant_type=pkce')) {
+          tokenBodies.push(JSON.parse(String(init?.body)))
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            json: () => Promise.resolve({ ...SYNTHETIC_SESSION }),
+          } as unknown as Response
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: () => Promise.resolve({}),
+        } as unknown as Response
+      }) as typeof fetch
+
+      const client = new GoTrueClient({
+        url: AUTH_URL,
+        autoRefreshToken: false,
+        persistSession: true,
+        storage,
+        flowType: 'pkce',
+        fetch: syntheticFetch,
+      })
+      // @ts-expect-error 'Allow access to protected storageKey'
+      const storageKey: string = client.storageKey
+
+      await client.signInWithOAuth({
+        provider: 'github',
+        options: {
+          redirectTo: 'https://app.example.test/auth/callback',
+          skipBrowserRedirect: true,
+        },
+      })
+      const pendingVerifier = await getItemAsync(storage, `${storageKey}-code-verifier`)
+      expect(pendingVerifier).toEqual(expect.any(String))
+
+      await storage.setItem(
+        storageKey,
+        JSON.stringify({
+          ...SYNTHETIC_SESSION,
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+        })
+      )
+
+      const { data: linkData, error: linkError } = await client.linkIdentity({
+        provider: 'google',
+        token: 'synthetic-id-token',
+      })
+      expect(linkData).toEqual({ user: null, session: null })
+      expect(linkError?.name).toBe(expectedErrorName)
+
+      expect(await getItemAsync(storage, `${storageKey}-code-verifier`)).toEqual(pendingVerifier)
+      expect(slotKeys(store, storageKey)).toHaveLength(1)
+
+      const { error: exchangeError } = await client.exchangeCodeForSession('code-from-oauth')
+      expect(exchangeError).toBeNull()
+      expect(tokenBodies).toHaveLength(1)
+      expect(tokenBodies[0].code_verifier).toEqual(pendingVerifier)
+    }
+  )
 })
