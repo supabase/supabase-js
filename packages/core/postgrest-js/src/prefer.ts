@@ -35,6 +35,21 @@ function splitPreferences(value: string | null): string[] {
 }
 
 /**
+ * The `missing` preference for a bulk insert or upsert's `defaultToNull` option.
+ *
+ * An unset option sends nothing, so a client-level `Prefer: missing=...` still
+ * applies, and without one the server's own default (`null`) does. An explicit
+ * `true` sends `missing=null`, so it also replaces a client-level
+ * `missing=default`.
+ *
+ * @param defaultToNull - The caller's `defaultToNull` option
+ */
+export function missingPreference(defaultToNull: boolean | undefined): string | null {
+  if (defaultToNull === undefined) return null
+  return defaultToNull ? 'missing=null' : 'missing=default'
+}
+
+/**
  * Set `preferences` on `headers`, keeping every preference already there whose
  * key is not among them.
  *

@@ -117,7 +117,7 @@ export default class PostgrestTransformBuilder<
       })
       .join('')
     this.url.searchParams.set('select', cleanedColumns)
-    this.headers.append('Prefer', 'return=representation')
+    applyPreferences(this.headers, ['return=representation'])
     return this as unknown as PostgrestFilterBuilder<
       ClientOptions,
       Schema,
