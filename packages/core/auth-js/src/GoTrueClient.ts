@@ -198,7 +198,7 @@ polyfillGlobalThis() // Make "globalThis" available
 
 const DEFAULT_OPTIONS: Omit<
   Required<GoTrueClientOptions>,
-  'fetch' | 'storage' | 'userStorage' | 'lock'
+  'fetch' | 'storage' | 'userStorage' | 'lock' | 'refreshCoordinator'
 > = {
   url: GOTRUE_URL,
   storageKey: STORAGE_KEY,
@@ -379,6 +379,10 @@ export default class GoTrueClient {
    */
   protected lockAcquireTimeout: number
   /**
+   * Wraps the network part of a token refresh. See `GoTrueClientOptions.refreshCoordinator`.
+   */
+  protected refreshCoordinator: GoTrueClientOptions['refreshCoordinator'] | null = null
+  /**
    * Opt-in flags for experimental features. Defaults to an empty object.
    * See `GoTrueClientOptions.experimental`.
    */
@@ -456,6 +460,7 @@ export default class GoTrueClient {
     // (including supabase-js tests) read it off the client to verify option
     // flow-through.
     this.lockAcquireTimeout = settings.lockAcquireTimeout
+    this.refreshCoordinator = settings.refreshCoordinator ?? null
 
     // TODO(v3): remove. Legacy opt-in path preserved for backwards
     // compatibility with callers passing a custom `lock` (typically React
@@ -5107,7 +5112,9 @@ export default class GoTrueClient {
       // snapshots*, not when the input token disagrees with what's stored.
       const storedAtStart = (await getItemAsync(this.storage, this.storageKey)) as Session | null
 
-      const { data, error } = await this._refreshAccessToken(refreshToken)
+      const { data, error } = this.refreshCoordinator
+        ? await this.refreshCoordinator(refreshToken, () => this._refreshAccessToken(refreshToken))
+        : await this._refreshAccessToken(refreshToken)
       if (error) throw error
       if (!data.session) throw new AuthSessionMissingError()
 
