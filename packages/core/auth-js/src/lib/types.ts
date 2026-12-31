@@ -107,6 +107,30 @@ export type GoTrueClientOptions = {
   detectSessionInUrl?: boolean | ((url: URL, params: { [parameter: string]: string }) => boolean)
   /* Set to "true" if you want to automatically refresh the token before expiring. */
   autoRefreshToken?: boolean
+  /**
+   * Maximum number of consecutive retryable auto-refresh failures (such as
+   * network errors, DNS failures, or 5xx responses) before the background
+   * auto-refresh ticker stops attempting further refreshes.
+   *
+   * Defaults to `undefined`, preserving the existing behavior of retrying
+   * indefinitely so transient connectivity drops never silently disable
+   * background token refresh. When set to a positive integer `N`, after `N`
+   * consecutive retryable failures the ticker stops while keeping the stored
+   * session intact, and `onAutoRefreshError` (if provided) is called with the
+   * last `AuthError`.
+   *
+   * The counter resets on any successful refresh (including `refreshSession()`
+   * or a cross-tab `TOKEN_REFRESHED` broadcast), when a new session is saved,
+   * when `startAutoRefresh()` is called, or when the session is removed.
+   * Non-positive or non-finite values are ignored.
+   */
+  autoRefreshMaxFailures?: number
+  /**
+   * Optional callback invoked when background auto-refresh stops after
+   * reaching `autoRefreshMaxFailures` consecutive retryable failures.
+   * Receives the last `AuthError` from the failed refresh attempt.
+   */
+  onAutoRefreshError?: (error: AuthError) => void
   /* Set to "true" if you want to automatically save the user session into local storage. If set to false, session will just be saved in memory. */
   persistSession?: boolean
   /* Provide your own local storage implementation to use instead of the browser's local storage. */

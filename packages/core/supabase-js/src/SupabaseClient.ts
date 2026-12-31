@@ -663,6 +663,8 @@ export default class SupabaseClient<
   private _initSupabaseAuthClient(
     {
       autoRefreshToken,
+      autoRefreshMaxFailures,
+      onAutoRefreshError,
       persistSession,
       detectSessionInUrl,
       storage,
@@ -688,6 +690,8 @@ export default class SupabaseClient<
       headers: { ...authHeaders, ...headers },
       storageKey: storageKey,
       autoRefreshToken,
+      autoRefreshMaxFailures,
+      onAutoRefreshError,
       persistSession,
       detectSessionInUrl,
       storage,
