@@ -33,7 +33,9 @@ export type IsStringOperator<Path extends string> = Path extends `${string}->>${
   ? true
   : false
 
-const PostgrestReservedCharsRegexp = new RegExp('[,()]')
+// `"` and `\` are not reserved, but a bare value that starts with `"` is parsed
+// as a quoted one, so any value carrying either is quoted and escaped too.
+const PostgrestReservedCharsRegexp = /[,()"\\]/
 
 // PostgREST reads these query keys as request options, not filters: the
 // first set as a whole key, the second also as the last segment after an
@@ -54,6 +56,32 @@ function filterKey(column: string): string {
   }
   return column
 }
+
+// A `{...}` filter value is a Postgres array literal, not a PostgREST list, so
+// it has its own set of characters that end an element. Whitespace is included
+// because Postgres trims it off an unquoted element, and the empty string
+// because `{}` is an empty array rather than an array holding one empty value.
+// `null` in any casing is the SQL NULL token, so the text has to be quoted to
+// stay text.
+const PostgrestArrayLiteralReservedCharsRegexp = /[,{}"\\\s]|^$|^null$/i
+
+/**
+ * Quotes an element of a Postgres array literal when it carries a character
+ * that would otherwise change how Postgres parses the literal.
+ *
+ * Only strings are quoted, so a real `null` value still reaches Postgres bare
+ * and stays SQL NULL. The string `'null'` is quoted for the opposite reason:
+ * bare, Postgres would read it as SQL NULL rather than as text.
+ */
+const quoteArrayLiteralElement = (value: unknown): string => {
+  if (typeof value !== 'string') return `${value}`
+  if (!PostgrestArrayLiteralReservedCharsRegexp.test(value)) return value
+
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+}
+
+const toArrayLiteral = (values: readonly unknown[]): string =>
+  values.map(quoteArrayLiteralElement).join(',')
 
 // Match relationship filters with `table.column` syntax and resolve underlying
 // column value. If not matched, fallback to generic type.
@@ -569,7 +597,7 @@ export default class PostgrestFilterBuilder<
   ): this
   likeAllOf(column: string, patterns: readonly string[]): this
   likeAllOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `like(all).{${patterns.join(',')}}`)
+    this.appendFilter(column, `like(all).{${toArrayLiteral(patterns)}}`)
     return this
   }
 
@@ -588,7 +616,7 @@ export default class PostgrestFilterBuilder<
   ): this
   likeAnyOf(column: string, patterns: readonly string[]): this
   likeAnyOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `like(any).{${patterns.join(',')}}`)
+    this.appendFilter(column, `like(any).{${toArrayLiteral(patterns)}}`)
     return this
   }
 
@@ -658,7 +686,7 @@ export default class PostgrestFilterBuilder<
   ): this
   ilikeAllOf(column: string, patterns: readonly string[]): this
   ilikeAllOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `ilike(all).{${patterns.join(',')}}`)
+    this.appendFilter(column, `ilike(all).{${toArrayLiteral(patterns)}}`)
     return this
   }
 
@@ -677,7 +705,7 @@ export default class PostgrestFilterBuilder<
   ): this
   ilikeAnyOf(column: string, patterns: readonly string[]): this
   ilikeAnyOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `ilike(any).{${patterns.join(',')}}`)
+    this.appendFilter(column, `ilike(any).{${toArrayLiteral(patterns)}}`)
     return this
   }
 
@@ -859,8 +887,9 @@ export default class PostgrestFilterBuilder<
     const cleanedValues = Array.from(new Set(values))
       .map((s) => {
         // handle postgrest reserved characters
-        // https://postgrest.org/en/v7.0.0/api.html#reserved-characters
-        if (typeof s === 'string' && PostgrestReservedCharsRegexp.test(s)) return `"${s}"`
+        // https://postgrest.org/en/stable/references/api/url_grammar.html#reserved-characters
+        if (typeof s === 'string' && PostgrestReservedCharsRegexp.test(s))
+          return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
         else return `${s}`
       })
       .join(',')
@@ -887,8 +916,9 @@ export default class PostgrestFilterBuilder<
     const cleanedValues = Array.from(new Set(values))
       .map((s) => {
         // handle postgrest reserved characters
-        // https://postgrest.org/en/v7.0.0/api.html#reserved-characters
-        if (typeof s === 'string' && PostgrestReservedCharsRegexp.test(s)) return `"${s}"`
+        // https://postgrest.org/en/stable/references/api/url_grammar.html#reserved-characters
+        if (typeof s === 'string' && PostgrestReservedCharsRegexp.test(s))
+          return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
         else return `${s}`
       })
       .join(',')
@@ -1037,7 +1067,7 @@ export default class PostgrestFilterBuilder<
       this.appendFilter(column, `cs.${value}`)
     } else if (Array.isArray(value)) {
       // array
-      this.appendFilter(column, `cs.{${value.join(',')}}`)
+      this.appendFilter(column, `cs.{${toArrayLiteral(value)}}`)
     } else {
       // json
       this.appendFilter(column, `cs.${JSON.stringify(value)}`)
@@ -1186,7 +1216,7 @@ export default class PostgrestFilterBuilder<
       this.appendFilter(column, `cd.${value}`)
     } else if (Array.isArray(value)) {
       // array
-      this.appendFilter(column, `cd.{${value.join(',')}}`)
+      this.appendFilter(column, `cd.{${toArrayLiteral(value)}}`)
     } else {
       // json
       this.appendFilter(column, `cd.${JSON.stringify(value)}`)
@@ -1613,7 +1643,7 @@ export default class PostgrestFilterBuilder<
       this.appendFilter(column, `ov.${value}`)
     } else {
       // array
-      this.appendFilter(column, `ov.{${value.join(',')}}`)
+      this.appendFilter(column, `ov.{${toArrayLiteral(value)}}`)
     }
     return this
   }
