@@ -1,5 +1,8 @@
 import RealtimeClient, {
+  RealtimeBroadcastMessage,
   RealtimeClientOptions,
+  RealtimeHttpSendOptions,
+  RealtimeHttpSendResponse,
   RealtimeMessage,
   RealtimeRemoveChannelResponse,
   WebSocketLikeConstructor,
@@ -32,12 +35,15 @@ import WebSocketFactory, { WebSocketLike } from './lib/websocket-factory'
 
 export {
   RealtimePresence,
+  RealtimeBroadcastMessage,
   RealtimeBroadcastPersist,
   RealtimeChannel,
   RealtimeChannelOptions,
   RealtimeChannelSendResponse,
   RealtimeClient,
   RealtimeClientOptions,
+  RealtimeHttpSendOptions,
+  RealtimeHttpSendResponse,
   RealtimeMessage,
   RealtimePostgresChangesFilter,
   RealtimePostgresChangesFilterOperator,

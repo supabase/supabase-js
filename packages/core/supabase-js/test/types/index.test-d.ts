@@ -2,6 +2,8 @@ import { expectError, expectType } from 'tsd'
 import {
   PostgrestQueryBuilderOptions,
   PostgrestSingleResponse,
+  RealtimeBroadcastMessage,
+  RealtimeHttpSendResponse,
   SupabaseClient,
   createClient,
   DatabaseWithoutInternals,
@@ -322,4 +324,14 @@ const supabase = createClient<Database>(URL, KEY)
   expectType<typeof withOptions>(supabase.from('users').select())
   expectError(supabase.from('users', { retry: 'never' }))
   expectError(supabase.from('users', { unknownOption: true }))
+}
+
+// realtime batch HTTP broadcast
+{
+  const messages: RealtimeBroadcastMessage[] = [
+    { topic: 'user:1', event: 'notify', payload: { id: 1 }, private: true },
+  ]
+  expectType<Promise<RealtimeHttpSendResponse>>(
+    supabase.realtime.httpSendMany(messages, { timeout: 2000 })
+  )
 }
