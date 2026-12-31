@@ -32,6 +32,11 @@ export default abstract class PostgrestBuilder<
   // Retry configuration - enabled by default
   protected retryEnabled: boolean = true
 
+  // The response promise returned by execute(), created on its first call.
+  private executed?: Promise<
+    ThrowOnError extends true ? PostgrestResponseSuccess<Result> : PostgrestSingleResponse<Result>
+  >
+
   /**
    * Creates a builder configured for a specific PostgREST request.
    *
@@ -365,6 +370,55 @@ export default abstract class PostgrestBuilder<
           : PostgrestSingleResponse<Result>
       >
     ).then(onfulfilled, onrejected)
+  }
+
+  /**
+   * Send the request once and return a promise of the response.
+   *
+   * A builder is a description of a request, not a promise: every `await` or
+   * `then()` on it sends a new request. `execute()` sends the request on its
+   * first call and returns the same `Promise` from every later call, so the
+   * result can be handed to APIs that expect a stable promise, such as React's
+   * `use()` and `cache()`.
+   *
+   * Changes made to the builder after the first `execute()` call don't affect
+   * the promise it returned. Finish the query, including `throwOnError()`,
+   * before calling it.
+   *
+   * @category Database
+   * @subcategory Using modifiers
+   *
+   * @example Share one request between callers
+   * ```ts
+   * import { cache } from 'react'
+   *
+   * const getCountries = cache(() => supabase.from('countries').select('id, name').execute())
+   *
+   * // Both calls resolve from the same request
+   * const [first, second] = await Promise.all([getCountries(), getCountries()])
+   * ```
+   *
+   * @example Await the same request twice
+   * ```ts
+   * const request = supabase.from('countries').select().execute()
+   *
+   * const { data } = await request
+   * const { data: again } = await request // no second request
+   * ```
+   */
+  execute(): Promise<
+    ThrowOnError extends true ? PostgrestResponseSuccess<Result> : PostgrestSingleResponse<Result>
+  > {
+    if (!this.executed) {
+      // Run against a snapshot, so later changes to this builder (headers,
+      // throwOnError, maybeSingle) cannot alter how the response is processed.
+      const snapshot: this = Object.assign(Object.create(Object.getPrototypeOf(this)), this, {
+        url: new URL(this.url.toString()),
+        headers: new Headers(this.headers),
+      })
+      this.executed = Promise.resolve(snapshot.then())
+    }
+    return this.executed
   }
 
   /**
