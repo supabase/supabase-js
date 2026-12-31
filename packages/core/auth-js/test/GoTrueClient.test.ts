@@ -4247,31 +4247,98 @@ describe('Branch Coverage Improvements', () => {
 
   describe('JWKS Initialization', () => {
     test('should use existing JWKS cache when available', () => {
-      const storageKey = 'test-jwks-existing-' + Date.now()
-
       // Create a client to populate the JWKS cache
       const firstClient = new GoTrueClient({
         url: GOTRUE_URL_SIGNUP_ENABLED_AUTO_CONFIRM_ON,
         autoRefreshToken: false,
         persistSession: false,
-        storageKey,
+        storageKey: 'test-jwks-existing-a-' + Date.now(),
       })
 
-      // Verify JWKS was initialized
-      expect(firstClient['jwks']).toEqual({ keys: [] })
-      expect(firstClient['jwks_cached_at']).toBe(Number.MIN_SAFE_INTEGER)
-
-      // Create a second client with the same storage key
+      // Create a second client for the same URL with a different storage key
       const secondClient = new GoTrueClient({
         url: GOTRUE_URL_SIGNUP_ENABLED_AUTO_CONFIRM_ON,
         autoRefreshToken: false,
         persistSession: false,
-        storageKey,
+        storageKey: 'test-jwks-existing-b-' + Date.now(),
       })
 
-      // Should use the same JWKS cache
+      // Should use the same JWKS cache, because the cache is keyed on the JWKS URL
       expect(secondClient['jwks']).toEqual(firstClient['jwks'])
       expect(secondClient['jwks_cached_at']).toBe(firstClient['jwks_cached_at'])
+    })
+  })
+
+  describe('JWKS cache isolation', () => {
+    const jwksFetch = (kid: string, n: string) =>
+      jest.fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>(
+        async () =>
+          new Response(JSON.stringify({ keys: [{ kid, kty: 'RSA', n, e: 'AQAB' }] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+      )
+
+    test('does not share cached keys between URLs that share a storage key', async () => {
+      const suffix = Date.now()
+      const storageKey = `test-jwks-shared-key-${suffix}`
+      const urlA = `http://jwks-a-${suffix}.test/auth/v1`
+      const urlB = `http://jwks-b-${suffix}.test/auth/v1`
+      const fetchA = jwksFetch('kid1', 'attacker-key')
+      const fetchB = jwksFetch('kid1', 'victim-key')
+
+      const clientA = new GoTrueClient({
+        url: urlA,
+        autoRefreshToken: false,
+        persistSession: false,
+        storageKey,
+        fetch: fetchA,
+      })
+      const clientB = new GoTrueClient({
+        url: urlB,
+        autoRefreshToken: false,
+        persistSession: false,
+        storageKey,
+        fetch: fetchB,
+      })
+
+      const keyA = await clientA['fetchJwk']('kid1')
+      expect(keyA).toMatchObject({ kid: 'kid1', n: 'attacker-key' })
+
+      // Client B must fetch its own JWKS, not reuse the key client A cached
+      const keyB = await clientB['fetchJwk']('kid1')
+      expect(fetchB).toHaveBeenCalledTimes(1)
+      expect(fetchB.mock.calls[0][0]).toBe(`${urlB}/.well-known/jwks.json`)
+      expect(keyB).toMatchObject({ kid: 'kid1', n: 'victim-key' })
+    })
+
+    test('shares cached keys between clients for the same URL', async () => {
+      const suffix = Date.now()
+      const url = `http://jwks-same-${suffix}.test/auth/v1`
+      const firstFetch = jwksFetch('kid1', 'project-key')
+      const secondFetch = jwksFetch('kid1', 'project-key')
+
+      const firstClient = new GoTrueClient({
+        url,
+        autoRefreshToken: false,
+        persistSession: false,
+        storageKey: `test-jwks-same-a-${suffix}`,
+        fetch: firstFetch,
+      })
+      const secondClient = new GoTrueClient({
+        url,
+        autoRefreshToken: false,
+        persistSession: false,
+        storageKey: `test-jwks-same-b-${suffix}`,
+        fetch: secondFetch,
+      })
+
+      await firstClient['fetchJwk']('kid1')
+      const key = await secondClient['fetchJwk']('kid1')
+
+      expect(firstFetch).toHaveBeenCalledTimes(1)
+      expect(secondFetch).not.toHaveBeenCalled()
+      expect(key).toMatchObject({ kid: 'kid1', n: 'project-key' })
     })
   })
 
