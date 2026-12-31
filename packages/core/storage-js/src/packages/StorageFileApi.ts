@@ -1,6 +1,6 @@
 import { StorageApiError, StorageError } from '../lib/common/errors'
 import { get, post, put, remove, Fetch } from '../lib/common/fetch'
-import { setHeader } from '../lib/common/headers'
+import { deleteHeader, setHeader } from '../lib/common/headers'
 import { encodeStoragePath, recursiveToCamel } from '../lib/common/helpers'
 import BaseApiClient from '../lib/common/BaseApiClient'
 import {
@@ -92,6 +92,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   > {
     return this.handleOperation(async () => {
       let body
+      let isMultipart = false
       const options = mergeFileOptions(fileOptions)
       let headers: Record<string, string> = {
         ...this.headers,
@@ -104,6 +105,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         (typeof Blob !== 'undefined' && fileBody instanceof Blob) ||
         (typeof FormData !== 'undefined' && fileBody instanceof FormData)
       ) {
+        isMultipart = true
         body = this.prepareUploadFormData(fileBody, options)
       } else {
         body = fileBody
@@ -133,6 +135,13 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         for (const [key, value] of Object.entries(fileOptions.headers)) {
           headers = setHeader(headers, key, value)
         }
+      }
+
+      if (isMultipart) {
+        // A multipart body needs fetch to generate the boundary in the
+        // Content-Type header; any inherited or caller-supplied JSON/text
+        // content type would break parsing of the body.
+        headers = deleteHeader(headers, 'Content-Type')
       }
 
       const cleanPath = this._removeEmptyFolders(path)
@@ -280,6 +289,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       const url = new URL(this._getRequestUrl('object/upload/sign', cleanPath))
       url.searchParams.set('token', token)
       let body
+      let isMultipart = false
       const options = mergeFileOptions(fileOptions)
       let headers: Record<string, string> = {
         ...this.headers,
@@ -292,6 +302,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         (typeof Blob !== 'undefined' && fileBody instanceof Blob) ||
         (typeof FormData !== 'undefined' && fileBody instanceof FormData)
       ) {
+        isMultipart = true
         body = this.prepareUploadFormData(fileBody, options)
       } else {
         body = fileBody
@@ -318,6 +329,10 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         for (const [key, value] of Object.entries(fileOptions.headers)) {
           headers = setHeader(headers, key, value)
         }
+      }
+
+      if (isMultipart) {
+        headers = deleteHeader(headers, 'Content-Type')
       }
 
       const data = await put(this.fetch, url.toString(), body as object, {
