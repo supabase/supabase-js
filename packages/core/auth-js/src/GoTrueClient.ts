@@ -35,6 +35,7 @@ import {
   _sessionResponsePassword,
   _ssoResponse,
   _userResponse,
+  isAbortedFetchError,
 } from './lib/fetch'
 import {
   appendFlowIdToRedirectTo,
@@ -4860,6 +4861,8 @@ export default class GoTrueClient {
           return (
             error &&
             isAuthRetryableFetchError(error) &&
+            // an aborted request is not sent again: whoever aborted it does not want it
+            !isAbortedFetchError(error) &&
             // retryable only if the request can be sent before the backoff overflows the tick duration
             Date.now() + nextBackOffInterval - startedAt < AUTO_REFRESH_TICK_DURATION_MS
           )
