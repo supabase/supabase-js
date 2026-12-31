@@ -576,7 +576,7 @@ export function getAlgorithm(
         hash: { name: 'SHA-512' },
       }
     default:
-      throw new Error('Invalid alg claim')
+      throw new AuthInvalidJwtError('Invalid alg claim')
   }
 }
 
