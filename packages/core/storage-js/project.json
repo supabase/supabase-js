@@ -1,6 +1,14 @@
 {
   "name": "@supabase/storage-js",
   "targets": {
+    "test:ci": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "tsc -p test/types/tsconfig.json && tsc -p test/types/tsconfig.node.json",
+        "cwd": "{projectRoot}"
+      }
+    },
     "test:clean-pre": {
       "executor": "nx:run-commands",
       "options": {
