@@ -623,6 +623,25 @@ describe('Channel Lifecycle Management', () => {
       )
     })
 
+    test.each(failingTypes)(
+      'fails to add %s listener while the channel is errored',
+      async (type) => {
+        const ch = testSetup.client.channel('channel').subscribe()
+        await waitForChannelSubscribed(ch)
+
+        // Drop the socket; the channel waits in `errored` until it can rejoin.
+        testSetup.mockServer
+          .clients()
+          .forEach((c) => c.close({ code: 1006, reason: '', wasClean: false }))
+        await vi.waitFor(() => expect(ch.state).toBe(CHANNEL_STATES.errored))
+
+        // @ts-ignore: simplify typing
+        expect(() => ch.on(type, {}, () => {})).toThrow(
+          `cannot add \`${type}\` callbacks for realtime:channel after \`subscribe()\`.`
+        )
+      }
+    )
+
     test.each(passingTypes)('succeeds to add %s listener after `subscribe`', (type) => {
       const ch = testSetup.client.channel('channel').subscribe()
       // @ts-ignore: simplify typing
