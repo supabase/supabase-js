@@ -6,6 +6,7 @@ import {
   DEFAULT_VERSION,
   DEFAULT_TIMEOUT,
   DEFAULT_VSN,
+  SOCKET_STATES,
   VSN_1_0_0,
   VSN_2_0_0,
 } from './lib/constants'
@@ -240,6 +241,7 @@ export default class RealtimeClient {
   private _pendingWorkerHeartbeatRef: string | null = null
   private _pendingDisconnectTimer: ReturnType<typeof setTimeout> | null = null
   private _disconnectOnEmptyChannelsAfterMs: number = 0
+  private _tokenWaiters: Set<() => void> = new Set()
 
   /**
    * Initializes the Socket.
@@ -687,6 +689,33 @@ export default class RealtimeClient {
         }
       })
     }
+
+    this._tokenWaiters.forEach((wake) => wake())
+  }
+
+  /**
+   * Returns `undefined` if a join can be sent now. With an `accessToken` callback that has not
+   * produced a token yet, returns a promise that resolves once a token is applied, the callback
+   * gives none, or `timeout` passes. Private channels reject a join sent without the token.
+   * @internal
+   */
+  _waitForFirstToken(timeout: number): Promise<void> | undefined {
+    if (!this.accessToken || this.accessTokenValue) {
+      return undefined
+    }
+
+    return new Promise((resolve) => {
+      const wake = () => {
+        clearTimeout(timer)
+        this._tokenWaiters.delete(wake)
+        resolve()
+      }
+      const timer = setTimeout(wake, timeout)
+      this._tokenWaiters.add(wake)
+      if (!this._authPromise) {
+        this._setAuthSafely('join')
+      }
+    })
   }
 
   /**
@@ -737,6 +766,24 @@ export default class RealtimeClient {
         this._pendingWorkerHeartbeatRef = null
       }
     })
+    this.socketAdapter.onError(() => this._closeIfNeverOpened())
+  }
+
+  /**
+   * After a failed handshake, the built-in WebSocket of Node.js 23, and of 22 before 22.24.0,
+   * fires `error` but never `close` and stays CONNECTING. The socket reconnects only from `close`,
+   * so run the close handling ourselves. Other transports have left CONNECTING by then.
+   * @internal
+   */
+  private _closeIfNeverOpened() {
+    const socket = this.socketAdapter.getSocket()
+    const conn = socket.conn as WebSocket | null
+    setTimeout(() => {
+      if (socket.conn !== conn || conn?.readyState !== SOCKET_STATES.connecting) {
+        return
+      }
+      conn.onclose?.({ code: 1006, reason: 'error without close', wasClean: false } as CloseEvent)
+    }, 0)
   }
 
   /** @internal */
