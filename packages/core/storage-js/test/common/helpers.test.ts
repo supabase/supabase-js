@@ -133,6 +133,19 @@ describe('Common Helpers', () => {
   })
 
   describe('recursiveToCamel', () => {
+    it('preserves non-plain objects while converting surrounding keys', () => {
+      const values = [
+        new Date('2025-01-01T00:00:00.000Z'),
+        /abc/,
+        new Map([['key', 1]]),
+        new Set([1]),
+        new Uint8Array([1, 2]),
+      ]
+      const result = recursiveToCamel({ nested_values: values }) as { nestedValues: unknown[] }
+
+      values.forEach((value, index) => expect(result.nestedValues[index]).toBe(value))
+    })
+
     it('should convert snake_case keys to camelCase', () => {
       const input = { snake_case: 'value', another_key: 'test' }
       const expected = { snakeCase: 'value', anotherKey: 'test' }
