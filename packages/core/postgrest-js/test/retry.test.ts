@@ -447,6 +447,39 @@ describe('Automatic Retries', () => {
       expect(delaysSeen).toContain(1000)
     })
 
+    it('should fall back to exponential backoff for a free-text Retry-After header Date.parse would misread', async () => {
+      const delaysSeen: number[] = []
+      const originalSleep = globalThis.setTimeout
+      jest.spyOn(globalThis, 'setTimeout').mockImplementation((fn, delay) => {
+        delaysSeen.push(delay as number)
+        return originalSleep(fn, 0) // Run immediately for testing
+      })
+
+      fetchMock
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          statusText: 'Service Unavailable',
+          headers: new Headers({ 'Retry-After': 'retry in 5' }),
+          text: () => Promise.resolve('{}'),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          headers: new Headers(),
+          text: () => Promise.resolve('[]'),
+        })
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      const result = await runWithTimers(client.from('users').select())
+
+      expect(result.error).toBeNull()
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      // First-retry backoff, not an immediate retry.
+      expect(delaysSeen).toContain(1000)
+    })
+
     it('should drain the response body before retrying', async () => {
       const textMock = jest.fn().mockResolvedValue(
         JSON.stringify({
