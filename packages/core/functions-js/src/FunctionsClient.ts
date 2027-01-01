@@ -274,9 +274,15 @@ export class FunctionsClient {
         if (signal) {
           effectiveSignal = timeoutController.signal
           // If the user's signal is aborted, abort our timeout controller too.
-          // Store the listener so we can clean it up in finally.
-          onAbort = () => timeoutController!.abort()
-          signal.addEventListener('abort', onAbort)
+          // An already-aborted signal never fires 'abort' again, so mirror its
+          // state up front. Forward the caller's reason in both cases.
+          if (signal.aborted) {
+            timeoutController.abort(signal.reason)
+          } else {
+            // Store the listener so we can clean it up in finally.
+            onAbort = () => timeoutController!.abort(signal.reason)
+            signal.addEventListener('abort', onAbort)
+          }
         } else {
           effectiveSignal = timeoutController.signal
         }
