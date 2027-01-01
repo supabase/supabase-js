@@ -1,6 +1,7 @@
 import PostgrestTransformBuilder from './PostgrestTransformBuilder'
 import { JsonPathToAccessor, JsonPathToType } from './select-query-parser/utils'
 import { ClientServerOptions, GenericSchema } from './types/common/common'
+import { formatArrayLiteral, formatListValue } from './filterValues'
 
 type FilterOperator =
   | 'eq'
@@ -32,8 +33,6 @@ type FilterOperator =
 export type IsStringOperator<Path extends string> = Path extends `${string}->>${string}`
   ? true
   : false
-
-const PostgrestReservedCharsRegexp = new RegExp('[,()]')
 
 // PostgREST reads these query keys as request options, not filters: the
 // first set as a whole key, the second also as the last segment after an
@@ -569,7 +568,7 @@ export default class PostgrestFilterBuilder<
   ): this
   likeAllOf(column: string, patterns: readonly string[]): this
   likeAllOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `like(all).{${patterns.join(',')}}`)
+    this.appendFilter(column, `like(all).${formatArrayLiteral(patterns)}`)
     return this
   }
 
@@ -588,7 +587,7 @@ export default class PostgrestFilterBuilder<
   ): this
   likeAnyOf(column: string, patterns: readonly string[]): this
   likeAnyOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `like(any).{${patterns.join(',')}}`)
+    this.appendFilter(column, `like(any).${formatArrayLiteral(patterns)}`)
     return this
   }
 
@@ -658,7 +657,7 @@ export default class PostgrestFilterBuilder<
   ): this
   ilikeAllOf(column: string, patterns: readonly string[]): this
   ilikeAllOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `ilike(all).{${patterns.join(',')}}`)
+    this.appendFilter(column, `ilike(all).${formatArrayLiteral(patterns)}`)
     return this
   }
 
@@ -677,7 +676,7 @@ export default class PostgrestFilterBuilder<
   ): this
   ilikeAnyOf(column: string, patterns: readonly string[]): this
   ilikeAnyOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `ilike(any).{${patterns.join(',')}}`)
+    this.appendFilter(column, `ilike(any).${formatArrayLiteral(patterns)}`)
     return this
   }
 
@@ -856,14 +855,7 @@ export default class PostgrestFilterBuilder<
             never
     >
   ): this {
-    const cleanedValues = Array.from(new Set(values))
-      .map((s) => {
-        // handle postgrest reserved characters
-        // https://postgrest.org/en/v7.0.0/api.html#reserved-characters
-        if (typeof s === 'string' && PostgrestReservedCharsRegexp.test(s)) return `"${s}"`
-        else return `${s}`
-      })
-      .join(',')
+    const cleanedValues = Array.from(new Set(values)).map(formatListValue).join(',')
     this.appendFilter(column, `in.(${cleanedValues})`)
     return this
   }
@@ -884,14 +876,7 @@ export default class PostgrestFilterBuilder<
           : never
     >
   ): this {
-    const cleanedValues = Array.from(new Set(values))
-      .map((s) => {
-        // handle postgrest reserved characters
-        // https://postgrest.org/en/v7.0.0/api.html#reserved-characters
-        if (typeof s === 'string' && PostgrestReservedCharsRegexp.test(s)) return `"${s}"`
-        else return `${s}`
-      })
-      .join(',')
+    const cleanedValues = Array.from(new Set(values)).map(formatListValue).join(',')
     this.appendFilter(column, `not.in.(${cleanedValues})`)
     return this
   }
@@ -1037,7 +1022,7 @@ export default class PostgrestFilterBuilder<
       this.appendFilter(column, `cs.${value}`)
     } else if (Array.isArray(value)) {
       // array
-      this.appendFilter(column, `cs.{${value.join(',')}}`)
+      this.appendFilter(column, `cs.${formatArrayLiteral(value)}`)
     } else {
       // json
       this.appendFilter(column, `cs.${JSON.stringify(value)}`)
@@ -1186,7 +1171,7 @@ export default class PostgrestFilterBuilder<
       this.appendFilter(column, `cd.${value}`)
     } else if (Array.isArray(value)) {
       // array
-      this.appendFilter(column, `cd.{${value.join(',')}}`)
+      this.appendFilter(column, `cd.${formatArrayLiteral(value)}`)
     } else {
       // json
       this.appendFilter(column, `cd.${JSON.stringify(value)}`)
@@ -1613,7 +1598,7 @@ export default class PostgrestFilterBuilder<
       this.appendFilter(column, `ov.${value}`)
     } else {
       // array
-      this.appendFilter(column, `ov.{${value.join(',')}}`)
+      this.appendFilter(column, `ov.${formatArrayLiteral(value)}`)
     }
     return this
   }
