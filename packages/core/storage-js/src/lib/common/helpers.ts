@@ -54,10 +54,10 @@ export const isPlainObject = (value: object): boolean => {
  * @param item - Object to convert
  * @returns Converted object with camelCase keys
  */
-export const recursiveToCamel = (item: Record<string, any>): unknown => {
+export const recursiveToCamel = (item: unknown): unknown => {
   if (Array.isArray(item)) {
     return item.map((el) => recursiveToCamel(el))
-  } else if (typeof item === 'function' || item !== Object(item)) {
+  } else if (typeof item !== 'object' || item === null || !isPlainObject(item)) {
     return item
   }
 
