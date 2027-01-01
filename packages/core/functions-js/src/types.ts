@@ -132,6 +132,7 @@ export type FunctionInvokeOptions = {
     | Blob
     | ArrayBuffer
     | FormData
+    | URLSearchParams
     | ReadableStream<Uint8Array>
     | Record<string, any>
     | string

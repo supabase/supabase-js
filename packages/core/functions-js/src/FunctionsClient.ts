@@ -245,6 +245,13 @@ export class FunctionsClient {
           // don't set content-type headers
           // Request will automatically add the right boundary value
           body = functionArgs
+        } else if (
+          typeof URLSearchParams !== 'undefined' &&
+          functionArgs instanceof URLSearchParams
+        ) {
+          // don't set content-type headers
+          // fetch sends it as application/x-www-form-urlencoded
+          body = functionArgs
         } else {
           // default, assume this is JSON
           _headers['Content-Type'] = 'application/json'
@@ -256,7 +263,8 @@ export class FunctionsClient {
           typeof functionArgs !== 'string' &&
           !(typeof Blob !== 'undefined' && functionArgs instanceof Blob) &&
           !(functionArgs instanceof ArrayBuffer) &&
-          !(typeof FormData !== 'undefined' && functionArgs instanceof FormData)
+          !(typeof FormData !== 'undefined' && functionArgs instanceof FormData) &&
+          !(typeof URLSearchParams !== 'undefined' && functionArgs instanceof URLSearchParams)
         ) {
           body = JSON.stringify(functionArgs)
         } else {
