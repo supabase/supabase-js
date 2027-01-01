@@ -66,4 +66,77 @@ describe('FunctionsClient', () => {
       expect(addedFn).toBe(removedFn)
     })
   })
+
+  describe('invoke – caller signal when timeout is also set', () => {
+    // Behaves like fetch against a server: rejects right away if the signal is
+    // already aborted. Otherwise it answers immediately, or, with `pending`,
+    // waits until the signal aborts. Records whether the signal was aborted at
+    // call time.
+    const abortAwareFetch = ({ pending = false } = {}) => {
+      const abortedAtCall: boolean[] = []
+      const fetch = jest.fn((_url: string, init: RequestInit) => {
+        const signal = init.signal as AbortSignal
+        abortedAtCall.push(signal.aborted)
+        if (signal.aborted) {
+          return Promise.reject(signal.reason)
+        }
+        if (!pending) {
+          return Promise.resolve({
+            ok: true,
+            headers: { get: () => 'application/json' },
+            json: () => Promise.resolve({ ok: true }),
+          })
+        }
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason))
+        })
+      })
+      return { fetch, abortedAtCall }
+    }
+
+    it('does not send the request when the signal is already aborted', async () => {
+      const { fetch: mockFetch, abortedAtCall } = abortAwareFetch()
+      const client = new FunctionsClient('http://localhost', { customFetch: mockFetch as any })
+      const controller = new AbortController()
+      controller.abort()
+
+      const { data, error } = await client.invoke('test-fn', {
+        timeout: 5000,
+        signal: controller.signal,
+      })
+
+      expect(abortedAtCall).toEqual([true])
+      expect(data).toBeNull()
+      expect(error).not.toBeNull()
+    })
+
+    it('forwards the abort reason of an already-aborted signal', async () => {
+      const { fetch: mockFetch } = abortAwareFetch()
+      const client = new FunctionsClient('http://localhost', { customFetch: mockFetch as any })
+      const controller = new AbortController()
+      const reason = new Error('cancelled by caller')
+      controller.abort(reason)
+
+      await client.invoke('test-fn', { timeout: 5000, signal: controller.signal })
+
+      const [, init] = mockFetch.mock.calls[0]
+      expect((init.signal as AbortSignal).reason).toBe(reason)
+    })
+
+    it('forwards the abort reason when the signal aborts during the request', async () => {
+      const { fetch: mockFetch } = abortAwareFetch({ pending: true })
+      const client = new FunctionsClient('http://localhost', { customFetch: mockFetch as any })
+      const controller = new AbortController()
+      const reason = new Error('cancelled by caller')
+
+      const result = client.invoke('test-fn', { timeout: 5000, signal: controller.signal })
+      controller.abort(reason)
+      const { data, error } = await result
+
+      const [, init] = mockFetch.mock.calls[0]
+      expect((init.signal as AbortSignal).reason).toBe(reason)
+      expect(data).toBeNull()
+      expect(error).not.toBeNull()
+    })
+  })
 })
