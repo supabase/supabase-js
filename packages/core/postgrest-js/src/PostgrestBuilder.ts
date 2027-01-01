@@ -269,6 +269,11 @@ export default abstract class PostgrestBuilder<
         headers[key] = value
       })
 
+      // A reused builder can change while fetch is pending. Plans describe the query,
+      // so their arrays are independent of the requested row count.
+      const accept = headers.accept
+      const maybeSingle = this.isMaybeSingle && !accept?.startsWith('application/vnd.pgrst.plan+')
+
       // Only the fetch itself is retried — processResponse errors must never trigger retries
       const res = await fetchWithRetry(
         _fetch,
@@ -284,7 +289,7 @@ export default abstract class PostgrestBuilder<
         this.retryEnabled
       )
 
-      return await this.processResponse(res)
+      return await this.processResponse(res, accept, maybeSingle)
     }
 
     let res = executeWithRetry()
@@ -370,7 +375,11 @@ export default abstract class PostgrestBuilder<
   /**
    * Process a fetch response and return the standardized postgrest response.
    */
-  private async processResponse(res: Response): Promise<{
+  private async processResponse(
+    res: Response,
+    accept: string | undefined,
+    maybeSingle: boolean
+  ): Promise<{
     success: boolean
     error: any
     data: any
@@ -389,12 +398,9 @@ export default abstract class PostgrestBuilder<
         const body = await res.text()
         if (body === '') {
           // Prefer: return=minimal
-        } else if (this.headers.get('Accept') === 'text/csv') {
+        } else if (accept === 'text/csv') {
           data = body
-        } else if (
-          this.headers.get('Accept') &&
-          this.headers.get('Accept')?.includes('application/vnd.pgrst.plan+text')
-        ) {
+        } else if (accept?.includes('application/vnd.pgrst.plan+text')) {
           data = body
         } else {
           try {
@@ -418,7 +424,7 @@ export default abstract class PostgrestBuilder<
       }
 
       // Fix for https://github.com/supabase/postgrest-js/issues/361 — applies to all methods.
-      if (this.isMaybeSingle && Array.isArray(data)) {
+      if (maybeSingle && Array.isArray(data)) {
         if (data.length > 1) {
           error = {
             // https://github.com/PostgREST/postgrest/blob/a867d79c42419af16c18c3fb019eba8df992626f/src/PostgREST/Error.hs#L553
