@@ -263,23 +263,22 @@ await storageClient.analytics.deleteBucket('analytics-data')
 
 #### Handling Files
 
-- Upload a file to an existing bucket:
+- Upload a file and download it from the same bucket:
+
+  Pass `data.path` (`folder/file.txt`) to `download()`. Using `data.fullPath` (`bucket/folder/file.txt`) would include the bucket twice because `from('bucket')` already sets it.
 
   ```js
-  const fileBody = ... // load your file here
+  const bucket = storageClient.from('bucket')
+  const fileBody = new Blob(['Hello'], { type: 'text/plain' })
 
-  const { data, error } = await storageClient.from('bucket').upload('path/to/file', fileBody)
+  const { data, error } = await bucket.upload('folder/file.txt', fileBody)
+  if (error) throw error
+
+  const { data: file, error: downloadError } = await bucket.download(data.path)
+  if (downloadError) throw downloadError
+
+  console.log(await file.text()) // Hello
   ```
-
-  > Note:  
-  > The path in `data.Key` is prefixed by the bucket ID and is not the value which should be passed to the `download` method in order to fetch the file.  
-  > To fetch the file via the `download` method, use `data.path` and `data.bucketId` as follows:
-  >
-  > ```javascript
-  > const { data, error } = await storageClient.from('bucket').upload('/folder/file.txt', fileBody)
-  > // check for errors
-  > const { data2, error2 } = await storageClient.from(data.bucketId).download(data.path)
-  > ```
 
   > Note: The `upload` method also accepts a map of optional parameters. For a complete list see the [Supabase API reference](https://supabase.com/docs/reference/javascript/storage-from-upload).
 
