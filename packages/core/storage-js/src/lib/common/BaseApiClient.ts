@@ -48,6 +48,17 @@ export default abstract class BaseApiClient<TError extends StorageError = Storag
   }
 
   /**
+   * Passes this client's `throwOnError()` setting on to a client created from it.
+   *
+   * @param client - The newly created client
+   * @returns The same client
+   */
+  protected withErrorMode<T extends BaseApiClient>(client: T): T {
+    client.shouldThrowOnError = this.shouldThrowOnError
+    return client
+  }
+
+  /**
    * Set an HTTP header for the request.
    * Creates a shallow copy of headers to avoid mutating shared state.
    *
