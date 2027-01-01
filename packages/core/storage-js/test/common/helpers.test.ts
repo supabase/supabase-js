@@ -190,6 +190,23 @@ describe('Common Helpers', () => {
       const fn = () => {}
       expect(recursiveToCamel(fn as any)).toBe(fn)
     })
+
+    it('should preserve non-plain objects like Date, RegExp, and Uint8Array', () => {
+      const createdAt = new Date('2025-01-01T00:00:00.000Z')
+      const regexPat = /abc/
+      const binData = new Uint8Array([1, 2])
+      const input = {
+        created_at: createdAt,
+        regex_pat: regexPat,
+        bin_data: binData,
+        nested_obj: { inner_key: 'value' },
+      }
+      const result = recursiveToCamel(input) as Record<string, any>
+      expect(result.createdAt).toBe(createdAt)
+      expect(result.regexPat).toBe(regexPat)
+      expect(result.binData).toBe(binData)
+      expect(result.nestedObj).toEqual({ innerKey: 'value' })
+    })
   })
 
   describe('isValidBucketName', () => {
