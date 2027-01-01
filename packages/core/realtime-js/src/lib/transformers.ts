@@ -256,9 +256,8 @@ export const httpEndpointURL = (socketUrl: string): string => {
 
   wsUrl.pathname = wsUrl.pathname
     .replace(/\/+$/, '') // remove all trailing slashes
-    .replace(/\/socket\/websocket$/i, '') // remove the socket/websocket path
-    .replace(/\/socket$/i, '') // remove the socket path
-    .replace(/\/websocket$/i, '') // remove the websocket path
+    // Strip one transport suffix without consuming a matching segment of the mount path.
+    .replace(/\/(?:socket\/websocket|socket|websocket)$/i, '')
 
   if (wsUrl.pathname === '' || wsUrl.pathname === '/') {
     wsUrl.pathname = '/api/broadcast'
