@@ -379,6 +379,107 @@ describe('Automatic Retries', () => {
       expect(fetchMock).toHaveBeenCalledTimes(4) // 1 original + 3 retries
     })
 
+    it('should honour an HTTP-date Retry-After header', async () => {
+      const delaysSeen: number[] = []
+      const originalSleep = globalThis.setTimeout
+      jest.spyOn(globalThis, 'setTimeout').mockImplementation((fn, delay) => {
+        delaysSeen.push(delay as number)
+        return originalSleep(fn, 0) // Run immediately for testing
+      })
+
+      // RFC 9110 allows Retry-After as an HTTP-date, not only delay-seconds.
+      const retryAt = new Date(Date.now() + 2000).toUTCString()
+      fetchMock
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          statusText: 'Service Unavailable',
+          headers: new Headers({ 'Retry-After': retryAt }),
+          text: () => Promise.resolve('{}'),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          headers: new Headers(),
+          text: () => Promise.resolve('[]'),
+        })
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      const result = await runWithTimers(client.from('users').select())
+
+      expect(result.error).toBeNull()
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      // toUTCString() drops milliseconds, so the delay is 1000-2000ms.
+      expect(delaysSeen.some((delay) => delay > 0 && delay <= 2000)).toBe(true)
+    })
+
+    it('should fall back to exponential backoff for an invalid Retry-After header', async () => {
+      const delaysSeen: number[] = []
+      const originalSleep = globalThis.setTimeout
+      jest.spyOn(globalThis, 'setTimeout').mockImplementation((fn, delay) => {
+        delaysSeen.push(delay as number)
+        return originalSleep(fn, 0) // Run immediately for testing
+      })
+
+      fetchMock
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          statusText: 'Service Unavailable',
+          headers: new Headers({ 'Retry-After': 'soon' }),
+          text: () => Promise.resolve('{}'),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          headers: new Headers(),
+          text: () => Promise.resolve('[]'),
+        })
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      const result = await runWithTimers(client.from('users').select())
+
+      expect(result.error).toBeNull()
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      // First-retry backoff, not an immediate retry.
+      expect(delaysSeen).toContain(1000)
+    })
+
+    it('should fall back to exponential backoff for a free-text Retry-After header Date.parse would misread', async () => {
+      const delaysSeen: number[] = []
+      const originalSleep = globalThis.setTimeout
+      jest.spyOn(globalThis, 'setTimeout').mockImplementation((fn, delay) => {
+        delaysSeen.push(delay as number)
+        return originalSleep(fn, 0) // Run immediately for testing
+      })
+
+      fetchMock
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          statusText: 'Service Unavailable',
+          headers: new Headers({ 'Retry-After': 'retry in 5' }),
+          text: () => Promise.resolve('{}'),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          headers: new Headers(),
+          text: () => Promise.resolve('[]'),
+        })
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      const result = await runWithTimers(client.from('users').select())
+
+      expect(result.error).toBeNull()
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      // First-retry backoff, not an immediate retry.
+      expect(delaysSeen).toContain(1000)
+    })
+
     it('should drain the response body before retrying', async () => {
       const textMock = jest.fn().mockResolvedValue(
         JSON.stringify({
