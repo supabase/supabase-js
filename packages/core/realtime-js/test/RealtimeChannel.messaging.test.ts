@@ -1173,7 +1173,10 @@ describe('httpSend', () => {
           () => 'resolved',
           (error: Error) => error.message
         ),
-        new Promise<string>((resolve) => setTimeout(() => resolve('hung'), 1000)),
+        // The abort fires at 50 ms; this sentinel only exists to turn a hang
+        // into a readable assertion, so keep it far enough away that a slow
+        // runner cannot win the race.
+        new Promise<string>((resolve) => setTimeout(() => resolve('hung'), 2000)),
       ])
 
       expect(outcome).not.toBe('hung')
