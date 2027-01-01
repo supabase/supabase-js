@@ -41,9 +41,13 @@ function parseRetryAfter(value: string, attemptCount: number): number {
   let delay: number
   if (/^\d+$/.test(trimmed)) {
     delay = Number(trimmed) * 1000
-  } else if (/[A-Za-z]/.test(trimmed) && !Number.isNaN(Date.parse(trimmed))) {
-    // Every HTTP-date form contains letters; requiring one keeps values
-    // like "2.5" (which Date.parse reads as a date) on the fallback path.
+  } else if (
+    /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? /.test(trimmed) &&
+    !Number.isNaN(Date.parse(trimmed))
+  ) {
+    // Every HTTP-date form starts with a weekday name. Requiring that
+    // shape keeps free text Date.parse would still read as a (past) date,
+    // like "retry in 5", on the exponential-backoff fallback path.
     delay = Math.max(0, Date.parse(trimmed) - Date.now())
   } else {
     return getRetryDelay(attemptCount)
