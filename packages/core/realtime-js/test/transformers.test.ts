@@ -152,6 +152,17 @@ test('toArray with non-array strings', () => {
   assert.strictEqual(toArray('missing_opening}', 'text'), 'missing_opening}')
 })
 
+test('httpEndpointURL removes only one transport suffix from a prefixed path', () => {
+  assert.strictEqual(
+    httpEndpointURL('wss://example.com/team/socket/socket/websocket/'),
+    'https://example.com/team/socket/api/broadcast'
+  )
+  assert.strictEqual(
+    httpEndpointURL('ws://example.com/team/websocket/socket'),
+    'http://example.com/team/websocket/api/broadcast'
+  )
+})
+
 test('httpEndpointURL', () => {
   // Test basic ws to http conversion
   assert.strictEqual(
