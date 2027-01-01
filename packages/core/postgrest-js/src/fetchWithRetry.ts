@@ -29,6 +29,30 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /**
+ * Parse a `Retry-After` header value into a delay in milliseconds.
+ *
+ * RFC 9110 allows two forms: delay-seconds (`Retry-After: 120`) and an
+ * HTTP-date (`Retry-After: Wed, 21 Oct 2015 07:28:00 GMT`). A value in
+ * neither form is ignored and the exponential backoff delay is used
+ * instead of retrying immediately.
+ */
+function parseRetryAfter(value: string, attemptCount: number): number {
+  const trimmed = value.trim()
+  let delay: number
+  if (/^\d+$/.test(trimmed)) {
+    delay = Number(trimmed) * 1000
+  } else if (/[A-Za-z]/.test(trimmed) && !Number.isNaN(Date.parse(trimmed))) {
+    // Every HTTP-date form contains letters; requiring one keeps values
+    // like "2.5" (which Date.parse reads as a date) on the fallback path.
+    delay = Math.max(0, Date.parse(trimmed) - Date.now())
+  } else {
+    return getRetryDelay(attemptCount)
+  }
+  // setTimeout overflows (and fires immediately) above 2^31 - 1 ms.
+  return Math.min(delay, 2_147_483_647)
+}
+
+/**
  * Check if a request should be retried based on method and status code.
  */
 function shouldRetry(
@@ -137,7 +161,7 @@ export async function fetchWithRetry(
       const retryAfterHeader = res.headers?.get('Retry-After') ?? null
       const delay =
         retryAfterHeader !== null
-          ? Math.max(0, parseInt(retryAfterHeader, 10) || 0) * 1000
+          ? parseRetryAfter(retryAfterHeader, attemptCount)
           : getRetryDelay(attemptCount)
       await res.text()
       attemptCount++
