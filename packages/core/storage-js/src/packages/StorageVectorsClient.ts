@@ -130,7 +130,9 @@ export class StorageVectorsClient extends VectorBucketApi {
    * ```
    */
   from(vectorBucketName: string): VectorBucketScope {
-    return new VectorBucketScope(this.url, this.headers, vectorBucketName, this.fetch)
+    return this.withErrorMode(
+      new VectorBucketScope(this.url, this.headers, vectorBucketName, this.fetch)
+    )
   }
 
   /**
@@ -424,12 +426,8 @@ export class VectorBucketScope extends VectorIndexApi {
    * ```
    */
   index(indexName: string): VectorIndexScope {
-    return new VectorIndexScope(
-      this.url,
-      this.headers,
-      this.vectorBucketName,
-      indexName,
-      this.fetch
+    return this.withErrorMode(
+      new VectorIndexScope(this.url, this.headers, this.vectorBucketName, indexName, this.fetch)
     )
   }
 }

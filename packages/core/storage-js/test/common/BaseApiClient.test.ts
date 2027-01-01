@@ -66,6 +66,40 @@ describe('BaseApiClient', () => {
     })
   })
 
+  describe('throwOnError on clients created from a client', () => {
+    const failingFetch = () =>
+      Promise.resolve(Response.json({ error: { message: 'nope', type: 'T' } }, { status: 400 }))
+    const calls: [string, (storage: StorageClient) => PromiseLike<unknown>][] = [
+      ['from()', (s) => s.from('b').list()],
+      ['from().download()', (s) => s.from('b').download('a.txt')],
+      ['vectors', (s) => s.vectors.listBuckets()],
+      ['vectors.from()', (s) => s.vectors.from('b').listIndexes()],
+      ['vectors.from().index()', (s) => s.vectors.from('b').index('i').listVectors()],
+      ['analytics', (s) => s.analytics.listBuckets()],
+      ['analytics.from()', (s) => s.analytics.from('b').listNamespaces()],
+    ]
+
+    it.each(calls)('%s rejects when enabled on the storage client', async (_name, call) => {
+      const storage = new StorageClient('http://test.com', {}, failingFetch).throwOnError()
+      await expect(Promise.resolve(call(storage))).rejects.toThrow('nope')
+    })
+
+    it.each(calls)('%s returns the error by default', async (_name, call) => {
+      const storage = new StorageClient('http://test.com', {}, failingFetch)
+      await expect(call(storage)).resolves.toMatchObject({
+        data: null,
+        error: { message: 'nope' },
+      })
+    })
+
+    it('does not leak from a created client back to its parent', () => {
+      const storage = new StorageClient('http://test.com', {}, failingFetch)
+      storage.from('b').throwOnError()
+      expect(storage['shouldThrowOnError']).toBe(false)
+      expect(storage.from('b')['shouldThrowOnError']).toBe(false)
+    })
+  })
+
   describe('throwOnError', () => {
     it('should enable throwing errors', () => {
       expect(client['shouldThrowOnError']).toBe(false)
