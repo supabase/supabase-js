@@ -1,4 +1,4 @@
-import { StorageClient } from '../src/index'
+import { StorageClient, type SearchOptions } from '../src/index'
 
 // Unit test (custom fetch capture) — proves that list() applies DEFAULT_SEARCH_OPTIONS
 // including the nested sortBy default, even when the caller overrides only part of it.
@@ -19,6 +19,21 @@ describe('StorageFileApi.list() default sortBy merge', () => {
       typeof captured?.body === 'string' ? JSON.parse(captured.body) : (captured?.body as any)
     return { client, sentBody }
   }
+
+  test('keeps defaults when optional fields are explicitly undefined', async () => {
+    const { client, sentBody } = makeClient()
+    await client.from('bucket').list('folder', {
+      limit: undefined,
+      offset: undefined,
+      sortBy: { column: undefined, order: 'desc' },
+    } as unknown as SearchOptions)
+    expect(sentBody()).toEqual({
+      prefix: 'folder',
+      limit: 100,
+      offset: 0,
+      sortBy: { column: 'name', order: 'desc' },
+    })
+  })
 
   test('applies the full default sortBy when no options are given', async () => {
     const { client, sentBody } = makeClient()

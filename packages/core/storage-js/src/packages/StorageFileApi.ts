@@ -36,11 +36,14 @@ const DEFAULT_FILE_OPTIONS: FileOptions = {
   upsert: false,
 }
 
-function mergeFileOptions(fileOptions?: FileOptions): FileOptions {
-  const definedOptions = Object.fromEntries(
-    Object.entries(fileOptions ?? {}).filter(([, value]) => value !== undefined)
+function definedOptions(options?: object) {
+  return Object.fromEntries(
+    Object.entries(options ?? {}).filter(([, value]) => value !== undefined)
   )
-  return { ...DEFAULT_FILE_OPTIONS, ...definedOptions }
+}
+
+function mergeFileOptions(fileOptions?: FileOptions): FileOptions {
+  return { ...DEFAULT_FILE_OPTIONS, ...definedOptions(fileOptions) }
 }
 
 type FileBody =
@@ -1409,9 +1412,14 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       // Deep-merge `sortBy` so overriding only one of its keys (e.g. `column`) keeps the
       // default for the other (e.g. `order`), matching how the top-level defaults behave.
       const sortBy = options?.sortBy
-        ? { ...DEFAULT_SEARCH_OPTIONS.sortBy, ...options.sortBy }
+        ? { ...DEFAULT_SEARCH_OPTIONS.sortBy, ...definedOptions(options.sortBy) }
         : DEFAULT_SEARCH_OPTIONS.sortBy
-      const body = { ...DEFAULT_SEARCH_OPTIONS, ...options, sortBy, prefix: path || '' }
+      const body = {
+        ...DEFAULT_SEARCH_OPTIONS,
+        ...definedOptions(options),
+        sortBy,
+        prefix: path || '',
+      }
       return await post(
         this.fetch,
         `${this.url}/object/list/${this.bucketId}`,
