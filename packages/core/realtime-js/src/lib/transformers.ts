@@ -179,7 +179,7 @@ export const toBoolean = (value: RecordValue): RecordValue => {
 export const toNumber = (value: RecordValue): RecordValue => {
   if (typeof value === 'string') {
     const parsedValue = parseFloat(value)
-    if (!Number.isNaN(parsedValue)) {
+    if (!Number.isNaN(parsedValue) || value === 'NaN') {
       return parsedValue
     }
   }
