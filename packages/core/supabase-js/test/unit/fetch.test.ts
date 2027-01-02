@@ -829,5 +829,170 @@ describe('fetch module', () => {
         warnSpy.mockRestore()
       })
     })
+
+    describe('Request inputs', () => {
+      const originalHeaders = globalThis.Headers
+      const originalRequest = globalThis.Request
+
+      beforeEach(() => {
+        ;(global as any).Headers = originalHeaders
+        ;(global as any).Request = originalRequest
+      })
+
+      afterEach(() => {
+        ;(global as any).Headers = originalHeaders
+        ;(global as any).Request = originalRequest
+        _unregisterTraceContextExtractor()
+        _resetTracingRuntimeWarning()
+        _resetNonW3CPropagatorWarning()
+      })
+
+      test('preserves headers from a Request input when init is omitted', async () => {
+        const customFetch = jest.fn().mockResolvedValue({ ok: true })
+        const authFetch = fetchWithAuth(
+          'test-key',
+          'https://myproject.supabase.co',
+          jest.fn().mockResolvedValue('session-jwt'),
+          customFetch
+        )
+
+        const req = new Request('https://myproject.supabase.co/rest/v1/table', {
+          headers: {
+            'x-custom': 'value',
+            'content-type': 'application/json',
+          },
+        })
+        await authFetch(req)
+
+        const [, init] = customFetch.mock.calls[0]
+        const headers = new Headers(init.headers)
+        expect(headers.get('x-custom')).toBe('value')
+        expect(headers.get('content-type')).toBe('application/json')
+        expect(headers.get('apikey')).toBe('test-key')
+        expect(headers.get('Authorization')).toBe('Bearer session-jwt')
+      })
+
+      test('preserves headers from a Request input when init omits headers', async () => {
+        const customFetch = jest.fn().mockResolvedValue({ ok: true })
+        const authFetch = fetchWithAuth(
+          'test-key',
+          'https://myproject.supabase.co',
+          jest.fn().mockResolvedValue('session-jwt'),
+          customFetch
+        )
+
+        const req = new Request('https://myproject.supabase.co/rest/v1/table', {
+          headers: { 'x-custom': 'from-request' },
+        })
+        await authFetch(req, { method: 'POST' })
+
+        const [, init] = customFetch.mock.calls[0]
+        const headers = new Headers(init.headers)
+        expect(init.method).toBe('POST')
+        expect(headers.get('x-custom')).toBe('from-request')
+        expect(headers.get('apikey')).toBe('test-key')
+        expect(headers.get('Authorization')).toBe('Bearer session-jwt')
+      })
+
+      test('does not overwrite explicit apikey and Authorization headers on a Request input', async () => {
+        const customFetch = jest.fn().mockResolvedValue({ ok: true })
+        const authFetch = fetchWithAuth(
+          'test-key',
+          'https://myproject.supabase.co',
+          jest.fn().mockResolvedValue('session-jwt'),
+          customFetch
+        )
+
+        const req = new Request('https://myproject.supabase.co/rest/v1/table', {
+          headers: {
+            apikey: 'request-apikey',
+            Authorization: 'Bearer request-jwt',
+          },
+        })
+        await authFetch(req)
+
+        const [, init] = customFetch.mock.calls[0]
+        const headers = new Headers(init.headers)
+        expect(headers.get('apikey')).toBe('request-apikey')
+        expect(headers.get('Authorization')).toBe('Bearer request-jwt')
+      })
+
+      test('does not overwrite explicit trace headers on a Request input when tracePropagation is enabled', async () => {
+        const activeTraceparent = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+        const requestTraceparent = '00-11111111111111111111111111111111-2222222222222222-01'
+        registerTraceContextExtractor(() => ({
+          traceparent: activeTraceparent,
+          tracestate: 'active=1',
+          baggage: 'active=true',
+        }))
+
+        const customFetch = jest.fn().mockResolvedValue({ ok: true })
+        const authFetch = fetchWithAuth(
+          'test-key',
+          'https://myproject.supabase.co',
+          jest.fn().mockResolvedValue('session-jwt'),
+          customFetch,
+          { enabled: true, respectSamplingDecision: false }
+        )
+
+        const req = new Request('https://myproject.supabase.co/rest/v1/table', {
+          headers: {
+            traceparent: requestTraceparent,
+            tracestate: 'request=1',
+            baggage: 'request=true',
+          },
+        })
+        await authFetch(req)
+
+        const [, init] = customFetch.mock.calls[0]
+        const headers = new Headers(init.headers)
+        expect(headers.get('traceparent')).toBe(requestTraceparent)
+        expect(headers.get('tracestate')).toBe('request=1')
+        expect(headers.get('baggage')).toBe('request=true')
+      })
+
+      test('prefers init.headers over Request.headers per the Fetch spec', async () => {
+        const customFetch = jest.fn().mockResolvedValue({ ok: true })
+        const authFetch = fetchWithAuth(
+          'test-key',
+          'https://myproject.supabase.co',
+          jest.fn().mockResolvedValue('session-jwt'),
+          customFetch
+        )
+
+        const req = new Request('https://myproject.supabase.co/rest/v1/table', {
+          headers: { 'x-from-request': 'old' },
+        })
+        await authFetch(req, { headers: { 'x-from-init': 'new' } })
+
+        const [, init] = customFetch.mock.calls[0]
+        const headers = new Headers(init.headers)
+        expect(headers.get('x-from-init')).toBe('new')
+        expect(headers.get('x-from-request')).toBeNull()
+        expect(headers.get('apikey')).toBe('test-key')
+        expect(headers.get('Authorization')).toBe('Bearer session-jwt')
+      })
+
+      test('works when global Request constructor is unavailable', async () => {
+        delete (global as any).Request
+        const customFetch = jest.fn().mockResolvedValue({ ok: true })
+        const authFetch = fetchWithAuth(
+          'test-key',
+          'https://myproject.supabase.co',
+          jest.fn().mockResolvedValue('session-jwt'),
+          customFetch
+        )
+
+        await authFetch('https://myproject.supabase.co/rest/v1/table', {
+          headers: { 'x-custom': 'ok' },
+        })
+
+        const [, init] = customFetch.mock.calls[0]
+        const headers = new Headers(init.headers)
+        expect(headers.get('x-custom')).toBe('ok')
+        expect(headers.get('apikey')).toBe('test-key')
+        expect(headers.get('Authorization')).toBe('Bearer session-jwt')
+      })
+    })
   })
 })
