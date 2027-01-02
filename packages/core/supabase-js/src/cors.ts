@@ -35,6 +35,7 @@
  * - apikey: Project API key
  * - content-type: Standard HTTP content type
  * - x-retry-count: Retry attempt number sent by postgrest-js on retried requests
+ * - x-region: Region sent by functions-js when `invoke()` is called with a region
  * - traceparent: W3C trace context sent when `tracePropagation` is enabled
  * - tracestate: Vendor-specific trace data sent alongside traceparent
  * - baggage: W3C baggage sent alongside traceparent
@@ -45,6 +46,7 @@ const SUPABASE_HEADERS = [
   'apikey',
   'content-type',
   'x-retry-count',
+  'x-region',
   'traceparent',
   'tracestate',
   'baggage',
