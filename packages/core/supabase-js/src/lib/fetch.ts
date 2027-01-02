@@ -11,15 +11,17 @@ import type { TracePropagationOptions } from './types'
 
 type Fetch = typeof fetch
 
+const getInitialHeaders = (input: RequestInfo | URL, init?: RequestInit): HeadersInit | undefined =>
+  init?.headers ??
+  (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined)
+
 export const resolveFetch = (customFetch?: Fetch): Fetch => {
   const baseFetch: Fetch = customFetch ?? ((...args) => fetch(...args))
   if (!isCloudflareWorkers()) {
     return (...args) => baseFetch(...args)
   }
   return (input, init) => {
-    const headers = new Headers(
-      init?.headers ?? (input instanceof Request ? input.headers : undefined)
-    )
+    const headers = new Headers(getInitialHeaders(input, init))
     if (!headers.has('Accept-Encoding')) {
       headers.set('Accept-Encoding', 'gzip')
     }
@@ -91,7 +93,7 @@ export const fetchWithAuth = (
 
   return async (input, init) => {
     const realToken = await getAccessToken()
-    let headers = new HeadersConstructor(init?.headers)
+    let headers = new HeadersConstructor(getInitialHeaders(input, init))
 
     if (!headers.has('apikey')) {
       headers.set('apikey', supabaseKey)
