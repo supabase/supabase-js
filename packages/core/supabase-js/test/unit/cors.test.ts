@@ -26,6 +26,7 @@ describe('CORS Module', () => {
           'apikey',
           'content-type',
           'x-retry-count',
+          'x-region',
           'traceparent',
           'tracestate',
           'baggage',
