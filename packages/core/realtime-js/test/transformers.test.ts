@@ -109,6 +109,9 @@ test('convertCell', () => {
 
   assert.deepEqual(convertCell('_int4', '{1,2,3,4}'), [1, 2, 3, 4])
 
+  assert.strictEqual(convertCell('float8', 'NaN'), NaN)
+  assert.deepStrictEqual(convertCell('_float8', '{NaN,1}'), [NaN, 1])
+
   // Test uncovered branches
   assert.strictEqual(convertCell('timestamp', '2021-01-01 12:00:00'), '2021-01-01T12:00:00')
   assert.strictEqual(convertCell('unknown_type', 'value'), 'value')
